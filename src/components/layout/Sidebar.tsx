@@ -129,21 +129,6 @@ export function Sidebar() {
           </Link>
         </div>
 
-        {/* Botón de Acción Primaria Rápida (+ Nueva Orden) */}
-        <div className="px-3 pt-3.5 pb-1 shrink-0">
-          <Link
-            href="/tablero?nuevaOrden=1"
-            style={{ backgroundColor: empresa?.color_primario || "#2563EB" }}
-            className={`flex items-center justify-center gap-2 text-white font-bold text-xs rounded-xl py-2.5 px-3 shadow-sm hover:opacity-95 active:scale-98 transition-all cursor-pointer ${
-              isCollapsed ? "px-0" : ""
-            }`}
-            title="Crear Nueva Orden de Servicio"
-          >
-            <Plus size={15} strokeWidth={2.5} className="shrink-0" />
-            {!isCollapsed && <span>Nueva Orden</span>}
-          </Link>
-        </div>
-
         {/* Navigation Links */}
         <nav className="flex-1 overflow-y-auto py-3 px-2.5 no-scrollbar flex flex-col gap-3.5">
           {/* Grupo 1: Operación */}

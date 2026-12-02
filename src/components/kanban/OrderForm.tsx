@@ -330,9 +330,14 @@ export function OrderForm({
       setError("No se encontró el cliente del sistema 'Público en general'.");
       return;
     }
-    setSelectedClientId(publicoGeneralClient.id);
-    const defaultVeh = publicoGeneralClient.vehiculos?.[0];
-    setSelectedVehicleId(defaultVeh?.id || "");
+    if (selectedClientId === publicoGeneralClient.id) {
+      setSelectedClientId("");
+      setSelectedVehicleId("");
+    } else {
+      setSelectedClientId(publicoGeneralClient.id);
+      const defaultVeh = publicoGeneralClient.vehiculos?.[0];
+      setSelectedVehicleId(defaultVeh?.id || "");
+    }
     setShowQuickCreateClient(false);
     setShowQuickCreateVehicle(false);
     setError("");
@@ -824,22 +829,7 @@ export function OrderForm({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                Cliente Titular
-              </label>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowQuickCreateClient((v) => !v);
-                  setShowQuickCreateVehicle(false);
-                  setQuickClientError("");
-                }}
-                className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
-              >
-                <Plus size={12} /> Nuevo cliente
-              </button>
-            </div>
+            <label className={labelClasses}>Cliente Titular</label>
             <Combobox
               value={selectedClientId}
               onChange={(cid) => {
@@ -896,24 +886,7 @@ export function OrderForm({
           </div>
 
           <div>
-            <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                Vehículo a Ingresar
-              </label>
-              {selectedClientId && availableVehicles.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowQuickCreateVehicle((v) => !v);
-                    setShowQuickCreateClient(false);
-                    setQuickVehicleError("");
-                  }}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
-                >
-                  <Plus size={12} /> Nuevo auto
-                </button>
-              )}
-            </div>
+            <label className={labelClasses}>Vehículo a Ingresar</label>
             {selectedClientId && availableVehicles.length === 0 ? (
               <button
                 type="button"
