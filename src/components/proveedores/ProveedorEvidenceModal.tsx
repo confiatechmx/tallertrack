@@ -1,20 +1,15 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   X,
-  Upload,
   Camera,
   FileText,
   CheckCircle2,
   AlertCircle,
   Loader2,
-  Calendar,
-  ShieldCheck,
-  Building2,
   Hash,
   DollarSign,
-  Image as ImageIcon,
   CheckSquare,
   Square,
   Wand2,
@@ -22,7 +17,17 @@ import {
   Link as LinkIcon,
   Package,
 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/Button";
+import { CustomSelect, SelectOption } from "@/components/ui/Select";
 import { ProveedorService, Proveedor, CompraProveedorInsert } from "@/services/proveedorService";
+import {
+  addDaysLocal,
+  addMonthsLocal,
+  getCategoriaConfig,
+  getLocalDateString,
+} from "@/lib/proveedoresUtils";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 
 export interface RefaccionItemParaTicket {
   id: string;
@@ -45,11 +50,30 @@ interface ProveedorEvidenceModalProps {
   cotizacionId?: string;
   defaultDescripcion?: string;
   defaultMonto?: number;
+  defaultProveedorId?: string;
+  proveedoresIniciales?: Proveedor[];
   refaccionesDisponibles?: RefaccionItemParaTicket[];
   serviciosDisponibles?: Array<{ id: string; nombre: string; precio?: number; cantidad?: number }>;
   preselectedRefaccionId?: string;
   onCompraRegistrada?: (compra: any, refaccionIdsSeleccionadas?: string[], servicioIdsSeleccionados?: string[]) => void;
 }
+
+type FuentePago = "CAJA_CHICA" | "FONDO_RESERVA" | "TRANSFERENCIA" | "CREDITO_PENDIENTE";
+
+const FUENTE_PAGO_OPTIONS: SelectOption<FuentePago>[] = [
+  { value: "CAJA_CHICA", label: "Efectivo de Caja Chica (Genera Vale)" },
+  { value: "FONDO_RESERVA", label: "Fondo 2: Reserva Taller" },
+  { value: "CREDITO_PENDIENTE", label: "A Crédito (Pendiente / Pasivo CxP)" },
+  { value: "TRANSFERENCIA", label: "Transferencia SPEI del Taller" },
+];
+
+const GARANTIA_OPTIONS: SelectOption<number>[] = [
+  { value: 1, label: "1 Mes (30 días)" },
+  { value: 3, label: "3 Meses (90 días)" },
+  { value: 6, label: "6 Meses" },
+  { value: 12, label: "1 Año (12 meses)" },
+  { value: 24, label: "2 Años" },
+];
 
 export function ProveedorEvidenceModal({
   isOpen,
@@ -61,39 +85,49 @@ export function ProveedorEvidenceModal({
   cotizacionId,
   defaultDescripcion = "",
   defaultMonto = 0,
+  defaultProveedorId,
+  proveedoresIniciales,
   refaccionesDisponibles = [],
   serviciosDisponibles = [],
   preselectedRefaccionId,
   onCompraRegistrada,
 }: ProveedorEvidenceModalProps) {
   const [activeTab, setActiveTab] = useState<"NUEVO" | "EXISTENTE">("NUEVO");
-  const [proveedores, setProveedores] = useState<Proveedor[]>([]);
+  const [proveedores, setProveedores] = useState<Proveedor[]>(proveedoresIniciales || []);
   const [loadingProveedores, setLoadingProveedores] = useState(false);
   const [comprasOrden, setComprasOrden] = useState<any[]>([]);
-  const [loadingComprasOrden, setLoadingComprasOrden] = useState(false);
   const [selectedTicketExistenteId, setSelectedTicketExistenteId] = useState<string>("");
 
-  // Form states para nuevo ticket
-  const [proveedorId, setProveedorId] = useState<string>("");
+  const [proveedorId, setProveedorId] = useState<string>(defaultProveedorId || "");
   const [folioTicket, setFolioTicket] = useState<string>("");
   const [descripcion, setDescripcion] = useState<string>(defaultDescripcion);
   const [isDescripcionCustom, setIsDescripcionCustom] = useState(false);
   const [montoCosto, setMontoCosto] = useState<string>(defaultMonto > 0 ? String(defaultMonto) : "");
-  const [fuentePago, setFuentePago] = useState<"CAJA_CHICA" | "FONDO_RESERVA" | "TRANSFERENCIA" | "CREDITO_PENDIENTE">("CAJA_CHICA");
+  const [fuentePago, setFuentePago] = useState<FuentePago>("CAJA_CHICA");
   const [mesesGarantia, setMesesGarantia] = useState<number>(1);
   const [notasGarantia, setNotasGarantia] = useState<string>("");
 
-  // Conceptos seleccionados para vincular a este ticket (Refacciones y Servicios)
   const [selectedRefaccionIds, setSelectedRefaccionIds] = useState<string[]>([]);
   const [selectedServicioIds, setSelectedServicioIds] = useState<string[]>([]);
 
-  // File upload state
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Helper para armar concepto automático desde los items seleccionados
+  const { handleBackdropClick } = useModalDismiss({
+    isOpen,
+    onClose,
+    disabled: isSubmitting,
+  });
+
+  // Limpiar ObjectURL para evitar fugas de memoria
+  useEffect(() => {
+    return () => {
+      if (previewUrl) URL.revokeObjectURL(previewUrl);
+    };
+  }, [previewUrl]);
+
   const generarConcepto = (refIds: string[], servIds: string[]): string => {
     const nombres: string[] = [];
     refaccionesDisponibles
@@ -110,102 +144,110 @@ export function ProveedorEvidenceModal({
     return nombres.join(", ");
   };
 
+  const applyProveedorDefaults = (prov?: Proveedor) => {
+    if (!prov) return;
+    setMesesGarantia(prov.meses_garantia_default || 1);
+    setFuentePago(prov.dias_credito > 0 ? "CREDITO_PENDIENTE" : "CAJA_CHICA");
+  };
+
   useEffect(() => {
-    if (isOpen && empresaId) {
+    if (!isOpen || !empresaId) return;
+
+    setErrorMsg(null);
+    setFolioTicket("");
+    setNotasGarantia("");
+    setSelectedFile(null);
+    setPreviewUrl(null);
+    setActiveTab("NUEVO");
+    setIsDescripcionCustom(false);
+
+    if (proveedoresIniciales && proveedoresIniciales.length > 0) {
+      setProveedores(proveedoresIniciales);
+      const targetId = defaultProveedorId || proveedoresIniciales[0].id;
+      setProveedorId(targetId);
+      applyProveedorDefaults(proveedoresIniciales.find((p) => p.id === targetId));
+    } else {
       cargarProveedores();
-      if (ordenServicioId) {
-        cargarComprasOrden();
-      }
-      setIsDescripcionCustom(false);
-
-      // Preseleccionar refacciones
-      let initialRefIds: string[] = [];
-      if (preselectedRefaccionId) {
-        initialRefIds = [preselectedRefaccionId];
-      } else if (refaccionesDisponibles.length > 0) {
-        const sinTicket = refaccionesDisponibles
-          .filter((r) => !r.compra_proveedor_id)
-          .map((r) => r.id);
-        initialRefIds = sinTicket.length > 0 ? sinTicket : refaccionesDisponibles.map((r) => r.id);
-      }
-      setSelectedRefaccionIds(initialRefIds);
-      setSelectedServicioIds([]);
-
-      // Prellenar concepto si hay items seleccionados
-      const autoConcepto = generarConcepto(initialRefIds, []);
-      if (autoConcepto) {
-        setDescripcion(autoConcepto);
-      } else if (defaultDescripcion) {
-        setDescripcion(defaultDescripcion);
-      }
-
-      if (defaultMonto > 0) {
-        setMontoCosto(String(defaultMonto));
-      } else {
-        const autoSuma = refaccionesDisponibles
-          .filter((r) => initialRefIds.includes(r.id))
-          .reduce((acc, r) => acc + Number(r.costo_unitario || 0) * Number(r.cantidad || 1), 0);
-        if (autoSuma > 0) {
-          setMontoCosto(String(autoSuma.toFixed(2)));
-        } else {
-          setMontoCosto("");
-        }
-      }
     }
-  }, [isOpen, empresaId, ordenServicioId, defaultDescripcion, defaultMonto, preselectedRefaccionId, refaccionesDisponibles, serviciosDisponibles]);
+
+    if (ordenServicioId) {
+      cargarComprasOrden();
+    } else {
+      setComprasOrden([]);
+    }
+
+    let initialRefIds: string[] = [];
+    if (preselectedRefaccionId) {
+      initialRefIds = [preselectedRefaccionId];
+    } else if (refaccionesDisponibles.length > 0) {
+      const sinTicket = refaccionesDisponibles
+        .filter((r) => !r.compra_proveedor_id)
+        .map((r) => r.id);
+      initialRefIds = sinTicket.length > 0 ? sinTicket : refaccionesDisponibles.map((r) => r.id);
+    }
+    setSelectedRefaccionIds(initialRefIds);
+    setSelectedServicioIds([]);
+
+    const autoConcepto = generarConcepto(initialRefIds, []);
+    setDescripcion(autoConcepto || defaultDescripcion || "");
+
+    if (defaultMonto > 0) {
+      setMontoCosto(String(defaultMonto));
+    } else {
+      const autoSuma = refaccionesDisponibles
+        .filter((r) => initialRefIds.includes(r.id))
+        .reduce((acc, r) => acc + Number(r.costo_unitario || 0) * Number(r.cantidad || 1), 0);
+      setMontoCosto(autoSuma > 0 ? String(autoSuma.toFixed(2)) : "");
+    }
+  }, [
+    isOpen,
+    empresaId,
+    ordenServicioId,
+    defaultDescripcion,
+    defaultMonto,
+    defaultProveedorId,
+    preselectedRefaccionId,
+  ]);
 
   const cargarProveedores = async () => {
     setLoadingProveedores(true);
     const { data } = await ProveedorService.obtenerProveedores(empresaId);
     setProveedores(data);
-    if (data.length > 0 && !proveedorId) {
-      setProveedorId(data[0].id);
-      setMesesGarantia(data[0].meses_garantia_default || 1);
-      if (data[0].dias_credito > 0) {
-        setFuentePago("CREDITO_PENDIENTE");
-      }
+    if (data.length > 0) {
+      const targetId = defaultProveedorId || proveedorId || data[0].id;
+      setProveedorId(targetId);
+      applyProveedorDefaults(data.find((p) => p.id === targetId) || data[0]);
     }
     setLoadingProveedores(false);
   };
 
   const cargarComprasOrden = async () => {
     if (!ordenServicioId) return;
-    setLoadingComprasOrden(true);
     const { data } = await ProveedorService.obtenerComprasPorOrden(ordenServicioId);
     setComprasOrden(data);
     if (data.length > 0) {
       setSelectedTicketExistenteId(data[0].id);
     }
-    setLoadingComprasOrden(false);
   };
 
   const handleProveedorChange = (id: string) => {
     setProveedorId(id);
-    const prov = proveedores.find((p) => p.id === id);
-    if (prov) {
-      setMesesGarantia(prov.meses_garantia_default || 1);
-      if (prov.dias_credito > 0) {
-        setFuentePago("CREDITO_PENDIENTE");
-      } else {
-        setFuentePago("CAJA_CHICA");
-      }
-    }
+    applyProveedorDefaults(proveedores.find((p) => p.id === id));
   };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
     setSelectedFile(file);
     if (file.type.startsWith("image/")) {
-      const url = URL.createObjectURL(file);
-      setPreviewUrl(url);
+      setPreviewUrl(URL.createObjectURL(file));
     } else {
       setPreviewUrl(null);
     }
   };
 
-  // Alternar selección de una refacción
   const toggleRefaccion = (id: string) => {
     const next = selectedRefaccionIds.includes(id)
       ? selectedRefaccionIds.filter((item) => item !== id)
@@ -213,12 +255,10 @@ export function ProveedorEvidenceModal({
     setSelectedRefaccionIds(next);
 
     if (!isDescripcionCustom) {
-      const nuevo = generarConcepto(next, selectedServicioIds);
-      setDescripcion(nuevo || defaultDescripcion || "");
+      setDescripcion(generarConcepto(next, selectedServicioIds) || defaultDescripcion || "");
     }
   };
 
-  // Alternar selección de un servicio
   const toggleServicio = (id: string) => {
     const next = selectedServicioIds.includes(id)
       ? selectedServicioIds.filter((item) => item !== id)
@@ -226,12 +266,10 @@ export function ProveedorEvidenceModal({
     setSelectedServicioIds(next);
 
     if (!isDescripcionCustom) {
-      const nuevo = generarConcepto(selectedRefaccionIds, next);
-      setDescripcion(nuevo || defaultDescripcion || "");
+      setDescripcion(generarConcepto(selectedRefaccionIds, next) || defaultDescripcion || "");
     }
   };
 
-  // Seleccionar todas o ninguna
   const totalDisponibles = refaccionesDisponibles.length + serviciosDisponibles.length;
   const totalSeleccionados = selectedRefaccionIds.length + selectedServicioIds.length;
 
@@ -248,13 +286,11 @@ export function ProveedorEvidenceModal({
       setSelectedRefaccionIds(allRefIds);
       setSelectedServicioIds(allServIds);
       if (!isDescripcionCustom) {
-        const nuevo = generarConcepto(allRefIds, allServIds);
-        setDescripcion(nuevo || defaultDescripcion || "");
+        setDescripcion(generarConcepto(allRefIds, allServIds) || defaultDescripcion || "");
       }
     }
   };
 
-  // Sumar costos de las refacciones seleccionadas
   const autoSumarCostosSeleccionados = () => {
     const total = refaccionesDisponibles
       .filter((r) => selectedRefaccionIds.includes(r.id))
@@ -264,7 +300,17 @@ export function ProveedorEvidenceModal({
     }
   };
 
-  // Submit: Crear nuevo ticket y vincular
+  const proveedorOptions: SelectOption<string>[] = useMemo(() => {
+    return proveedores.map((p) => {
+      const cat = getCategoriaConfig(p.categoria);
+      return {
+        value: p.id,
+        label: `${p.nombre_comercial} ${p.dias_credito > 0 ? `(${p.dias_credito}d)` : "(Contado)"}`,
+        description: cat.shortLabel,
+      };
+    });
+  }, [proveedores]);
+
   const handleSubmitNuevoTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!proveedorId) {
@@ -295,6 +341,7 @@ export function ProveedorEvidenceModal({
           empresaId,
           proveedorId
         );
+        if (uploadRes.error) throw new Error(uploadRes.error);
         evidenciaUrl = uploadRes.publicUrl;
         storagePath = uploadRes.storagePath;
         evidenciaTipo = selectedFile.type.includes("pdf") ? "PDF" : "IMAGE";
@@ -302,12 +349,9 @@ export function ProveedorEvidenceModal({
 
       const prov = proveedores.find((p) => p.id === proveedorId);
       const diasCredito = prov?.dias_credito || 0;
-      const today = new Date();
-      const fechaLimitePago = new Date(today);
-      fechaLimitePago.setDate(today.getDate() + diasCredito);
-
-      const fechaVencGarantia = new Date(today);
-      fechaVencGarantia.setMonth(today.getMonth() + mesesGarantia);
+      const fechaCompra = getLocalDateString();
+      const fechaLimitePago = addDaysLocal(fechaCompra, diasCredito);
+      const fechaVencGarantia = addMonthsLocal(fechaCompra, mesesGarantia);
 
       const totalItemsCount = selectedRefaccionIds.length + selectedServicioIds.length;
       const defaultDesc = `Ticket #${folioTicket.trim()} (${totalItemsCount} conceptos)`;
@@ -326,13 +370,13 @@ export function ProveedorEvidenceModal({
         estatus_pago: fuentePago === "CREDITO_PENDIENTE" ? "PENDIENTE" : "PAGADO",
         monto_pagado: fuentePago === "CREDITO_PENDIENTE" ? 0.0 : Number(numericMonto.toFixed(2)),
         monto_saldo_pendiente: fuentePago === "CREDITO_PENDIENTE" ? Number(numericMonto.toFixed(2)) : 0.0,
-        fecha_compra: today.toISOString().split("T")[0],
-        fecha_limite_pago: fechaLimitePago.toISOString().split("T")[0],
+        fecha_compra: fechaCompra,
+        fecha_limite_pago: fechaLimitePago,
         evidencia_url: evidenciaUrl,
         evidencia_storage_path: storagePath,
         evidencia_tipo: evidenciaTipo,
         meses_garantia: mesesGarantia,
-        fecha_vencimiento_garantia: fechaVencGarantia.toISOString().split("T")[0],
+        fecha_vencimiento_garantia: fechaVencGarantia,
         estatus_garantia: "VIGENTE",
         notas_garantia: notasGarantia.trim() || null,
       };
@@ -340,15 +384,12 @@ export function ProveedorEvidenceModal({
       const res = await ProveedorService.registrarCompraProveedor(compraData);
       if (res.error || !res.data) throw new Error(res.error || "Error al crear compra");
 
-      // Vincular todas las refacciones seleccionadas
       if (selectedRefaccionIds.length > 0) {
         await ProveedorService.vincularRefaccionesATicket(res.data, selectedRefaccionIds);
       }
 
-      if (onCompraRegistrada) {
-        onCompraRegistrada(res.data, selectedRefaccionIds, selectedServicioIds);
-      }
-
+      toast.success(`Ticket #${folioTicket.trim()} registrado correctamente`);
+      onCompraRegistrada?.(res.data, selectedRefaccionIds, selectedServicioIds);
       onClose();
     } catch (err: any) {
       console.error("Error al registrar evidencia:", err);
@@ -358,7 +399,6 @@ export function ProveedorEvidenceModal({
     }
   };
 
-  // Submit: Vincular a ticket existente en la orden
   const handleVincularExistente = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTicketExistenteId) {
@@ -383,11 +423,8 @@ export function ProveedorEvidenceModal({
       if (selectedRefaccionIds.length > 0) {
         await ProveedorService.vincularRefaccionesATicket(compra, selectedRefaccionIds);
       }
-
-      if (onCompraRegistrada) {
-        onCompraRegistrada(compra, selectedRefaccionIds, selectedServicioIds);
-      }
-
+      toast.success("Conceptos vinculados al ticket");
+      onCompraRegistrada?.(compra, selectedRefaccionIds, selectedServicioIds);
       onClose();
     } catch (err: any) {
       console.error("Error al vincular a ticket existente:", err);
@@ -400,41 +437,50 @@ export function ProveedorEvidenceModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in">
-      <div className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
-        {/* Header Superior */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/80">
+    <div
+      onClick={handleBackdropClick}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/75"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="evidence-modal-title"
+    >
+      <div className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-zinc-200 overflow-hidden flex flex-col max-h-[92vh]">
+        {/* Header */}
+        <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-200 bg-zinc-50 shrink-0">
           <div className="flex items-center gap-2.5">
-            <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center font-bold">
-              <Receipt className="w-5 h-5 text-primary" />
+            <div className="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center border border-blue-200">
+              <Receipt className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-slate-800 text-sm">
-                Comprobante de Compra y Garantía de Proveedor
+              <h3 id="evidence-modal-title" className="font-bold text-zinc-900 text-sm sm:text-base">
+                Comprobante de Compra y Garantía
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-zinc-600">
                 1 Ticket ampara múltiples refacciones con su póliza de garantía
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            disabled={isSubmitting}
+            className="p-2 text-zinc-500 hover:text-zinc-900 rounded-xl hover:bg-zinc-200/70 transition-colors cursor-pointer"
+            title="Cerrar (Esc)"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Pestañas de Modo (si la orden ya tiene tickets registrados) */}
+        {/* Pestañas de Modo */}
         {ordenServicioId && comprasOrden.length > 0 && (
-          <div className="flex border-b border-slate-200 bg-slate-100/70 p-1.5 gap-1.5 px-6">
+          <div className="flex border-b border-zinc-200 bg-zinc-100 p-1.5 gap-1.5 px-6 shrink-0">
             <button
               type="button"
               onClick={() => setActiveTab("NUEVO")}
-              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === "NUEVO"
-                  ? "bg-white text-primary shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white text-blue-700 shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
               <Receipt className="w-3.5 h-3.5" />
@@ -443,10 +489,10 @@ export function ProveedorEvidenceModal({
             <button
               type="button"
               onClick={() => setActiveTab("EXISTENTE")}
-              className={`flex-1 py-1.5 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                 activeTab === "EXISTENTE"
-                  ? "bg-white text-primary shadow-xs"
-                  : "text-slate-600 hover:text-slate-900"
+                  ? "bg-white text-blue-700 shadow-xs"
+                  : "text-zinc-600 hover:text-zinc-900"
               }`}
             >
               <LinkIcon className="w-3.5 h-3.5" />
@@ -455,39 +501,34 @@ export function ProveedorEvidenceModal({
           </div>
         )}
 
-        {/* Form Body: NUEVO TICKET */}
         {activeTab === "NUEVO" ? (
-          <form onSubmit={handleSubmitNuevoTicket} className="p-6 overflow-y-auto space-y-4">
+          <form onSubmit={handleSubmitNuevoTicket} className="p-5 sm:p-6 overflow-y-auto space-y-4">
             {errorMsg && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
-            {/* SELECCIÓN DE REFACCIONES Y SERVICIOS AMPARADOS */}
             {(refaccionesDisponibles.length > 0 || serviciosDisponibles.length > 0) && (
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-1.5">
-                    <Package className="w-4 h-4 text-primary" />
-                    <span className="text-xs font-bold text-slate-800">
-                      Conceptos amparados por este ticket ({totalSeleccionados}/{totalDisponibles})
+                    <Package className="w-4 h-4 text-blue-600" />
+                    <span className="text-xs font-bold text-zinc-900">
+                      Conceptos amparados ({totalSeleccionados}/{totalDisponibles})
                     </span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={toggleSelectAll}
-                      className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
-                    >
-                      {totalSeleccionados === totalDisponibles ? "Deseleccionar todos" : "Marcar todos"}
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={toggleSelectAll}
+                    className="text-xs font-bold text-blue-700 hover:underline cursor-pointer"
+                  >
+                    {totalSeleccionados === totalDisponibles ? "Deseleccionar todos" : "Marcar todos"}
+                  </button>
                 </div>
 
-                <div className="max-h-48 overflow-y-auto space-y-1.5 divide-y divide-slate-200/60 pr-1">
-                  {/* Refacciones */}
+                <div className="max-h-48 overflow-y-auto space-y-1.5 divide-y divide-zinc-200/70 pr-1">
                   {refaccionesDisponibles.map((r) => {
                     const isSelected = selectedRefaccionIds.includes(r.id);
                     const subtotal = Number(r.costo_unitario || 0) * Number(r.cantidad || 1);
@@ -496,25 +537,25 @@ export function ProveedorEvidenceModal({
                         key={r.id}
                         onClick={() => toggleRefaccion(r.id)}
                         className={`pt-1.5 first:pt-0 flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors ${
-                          isSelected ? "bg-primary/5 border border-primary/20" : "hover:bg-slate-100/70"
+                          isSelected ? "bg-blue-50 border border-blue-200" : "hover:bg-zinc-100"
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-primary shrink-0" />
+                            <CheckSquare className="w-4 h-4 text-blue-600 shrink-0" />
                           ) : (
-                            <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                            <Square className="w-4 h-4 text-zinc-400 shrink-0" />
                           )}
                           <div className="truncate">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-slate-800 truncate">
+                              <span className="text-xs font-semibold text-zinc-900 truncate">
                                 {r.nombre}
                               </span>
-                              <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <span className="text-[10px] px-1.5 py-0.2 rounded font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
                                 Refacción
                               </span>
                             </div>
-                            <span className="text-[10px] text-slate-400 font-mono">
+                            <span className="text-[11px] text-zinc-600 font-mono">
                               Cant: {r.cantidad || 1} {r.numero_parte ? `• P/N: ${r.numero_parte}` : ""}
                               {r.folio_ticket_nota ? ` • Ticket previo #${r.folio_ticket_nota}` : ""}
                             </span>
@@ -522,7 +563,7 @@ export function ProveedorEvidenceModal({
                         </div>
 
                         <div className="text-right shrink-0 ml-2">
-                          <span className="text-xs font-bold font-mono text-slate-900">
+                          <span className="text-xs font-bold font-mono text-zinc-900">
                             ${subtotal.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                           </span>
                         </div>
@@ -530,7 +571,6 @@ export function ProveedorEvidenceModal({
                     );
                   })}
 
-                  {/* Servicios */}
                   {serviciosDisponibles.map((s) => {
                     const isSelected = selectedServicioIds.includes(s.id);
                     return (
@@ -538,25 +578,25 @@ export function ProveedorEvidenceModal({
                         key={s.id}
                         onClick={() => toggleServicio(s.id)}
                         className={`pt-1.5 first:pt-0 flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors ${
-                          isSelected ? "bg-primary/5 border border-primary/20" : "hover:bg-slate-100/70"
+                          isSelected ? "bg-blue-50 border border-blue-200" : "hover:bg-zinc-100"
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-primary shrink-0" />
+                            <CheckSquare className="w-4 h-4 text-blue-600 shrink-0" />
                           ) : (
-                            <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                            <Square className="w-4 h-4 text-zinc-400 shrink-0" />
                           )}
                           <div className="truncate">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-slate-800 truncate">
+                              <span className="text-xs font-semibold text-zinc-900 truncate">
                                 {s.nombre}
                               </span>
-                              <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-cyan-50 text-cyan-700 border border-cyan-200">
+                              <span className="text-[10px] px-1.5 py-0.2 rounded font-bold bg-cyan-50 text-cyan-800 border border-cyan-200">
                                 Servicio / Maquila
                               </span>
                             </div>
-                            <span className="text-[10px] text-slate-400 font-mono">
+                            <span className="text-[11px] text-zinc-600 font-mono">
                               Cant: {s.cantidad || 1}
                             </span>
                           </div>
@@ -564,7 +604,7 @@ export function ProveedorEvidenceModal({
 
                         {s.precio ? (
                           <div className="text-right shrink-0 ml-2">
-                            <span className="text-xs font-bold font-mono text-slate-500">
+                            <span className="text-xs font-bold font-mono text-zinc-600">
                               (P. Venta: ${Number(s.precio).toLocaleString("es-MX", { minimumFractionDigits: 2 })})
                             </span>
                           </div>
@@ -579,10 +619,9 @@ export function ProveedorEvidenceModal({
                     <button
                       type="button"
                       onClick={autoSumarCostosSeleccionados}
-                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded cursor-pointer transition-colors"
-                      title="Suma automáticamente el costo de las piezas marcadas al total del ticket"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-lg cursor-pointer transition-colors"
                     >
-                      <Wand2 className="w-3 h-3 text-emerald-600" />
+                      <Wand2 className="w-3.5 h-3.5 text-emerald-600" />
                       Auto-sumar costos al ticket ($)
                     </button>
                   </div>
@@ -593,76 +632,44 @@ export function ProveedorEvidenceModal({
             {/* Proveedor y Folio */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-zinc-800 mb-1.5">
                   Proveedor *
                 </label>
-                <select
-                  required
+                <CustomSelect
                   value={proveedorId}
-                  onChange={(e) => handleProveedorChange(e.target.value)}
-                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary font-medium"
-                >
-                  {loadingProveedores ? (
-                    <option>Cargando catálogo...</option>
-                  ) : (
-                    <>
-                      <optgroup label="Proveedores de Llantas">
-                        {proveedores
-                          .filter((p) => (p.categoria || "").toUpperCase() === "LLANTAS")
-                          .map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.nombre_comercial} {p.dias_credito > 0 ? `(${p.dias_credito}d crédito)` : "(Contado)"}
-                            </option>
-                          ))}
-                      </optgroup>
-                      <optgroup label="Suspensión, Amortiguadores y Refacciones">
-                        {proveedores
-                          .filter((p) => (p.categoria || "").toUpperCase() === "SUSPENSION")
-                          .map((p) => (
-                            <option key={p.id} value={p.id}>
-                              {p.nombre_comercial} {p.dias_credito > 0 ? `(${p.dias_credito}d crédito)` : "(Contado)"}
-                            </option>
-                          ))}
-                      </optgroup>
-                      {proveedores.some((p) => !["LLANTAS", "SUSPENSION"].includes((p.categoria || "").toUpperCase())) && (
-                        <optgroup label="Otros Insumos y Servicios">
-                          {proveedores
-                            .filter((p) => !["LLANTAS", "SUSPENSION"].includes((p.categoria || "").toUpperCase()))
-                            .map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.nombre_comercial} {p.dias_credito > 0 ? `(${p.dias_credito}d crédito)` : "(Contado)"}
-                              </option>
-                            ))}
-                        </optgroup>
-                      )}
-                    </>
-                  )}
-                </select>
+                  onChange={handleProveedorChange}
+                  options={proveedorOptions}
+                  disabled={loadingProveedores}
+                  placeholder={loadingProveedores ? "Cargando catálogo..." : "Selecciona proveedor..."}
+                  variant="touch"
+                  className="w-full"
+                  triggerClassName="w-full"
+                />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-zinc-800 mb-1.5">
                   Folio Ticket / Nota / Factura *
                 </label>
                 <div className="relative">
-                  <Hash className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <Hash className="w-4 h-4 text-zinc-500 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     required
                     placeholder="ej. T-84920"
                     value={folioTicket}
                     onChange={(e) => setFolioTicket(e.target.value)}
-                    className="w-full h-10 pl-9 pr-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary font-semibold text-slate-800"
+                    className="w-full h-12 pl-9 pr-3 text-sm bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-blue-600 font-bold text-zinc-900"
                   />
                 </div>
               </div>
             </div>
 
-            {/* Total del Ticket y Descripción */}
+            {/* Descripción y Monto */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="sm:col-span-2">
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-xs font-semibold text-slate-700">
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="text-xs font-bold text-zinc-800">
                     Descripción o Concepto del Ticket *
                   </label>
                   {(selectedRefaccionIds.length > 0 || selectedServicioIds.length > 0) && (
@@ -675,10 +682,9 @@ export function ProveedorEvidenceModal({
                           setIsDescripcionCustom(false);
                         }
                       }}
-                      className="text-[10px] font-semibold text-primary hover:underline cursor-pointer flex items-center gap-1"
-                      title="Rellena con la lista de conceptos vinculados seleccionados"
+                      className="text-[11px] font-bold text-blue-700 hover:underline cursor-pointer flex items-center gap-1"
                     >
-                      <Wand2 className="w-3 h-3 text-primary" />
+                      <Wand2 className="w-3 h-3" />
                       Llenar con seleccionados
                     </button>
                   )}
@@ -691,25 +697,25 @@ export function ProveedorEvidenceModal({
                     setDescripcion(e.target.value);
                     setIsDescripcionCustom(true);
                   }}
-                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary font-medium text-slate-800"
+                  className="w-full h-12 px-3.5 text-sm bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-blue-600 font-medium text-zinc-900"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Monto Total Ticket ($) *
+                <label className="block text-xs font-bold text-zinc-800 mb-1.5">
+                  Monto Total ($) *
                 </label>
                 <div className="relative">
-                  <DollarSign className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <DollarSign className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="number"
-                    step="any"
+                    step="0.01"
                     min="0.01"
                     required
                     placeholder="0.00"
                     value={montoCosto}
                     onChange={(e) => setMontoCosto(e.target.value)}
-                    className="w-full h-10 pl-9 pr-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary font-bold text-slate-900"
+                    className="w-full h-12 pl-9 pr-3 text-base bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-blue-600 font-mono font-black text-zinc-900"
                   />
                 </div>
               </div>
@@ -718,47 +724,44 @@ export function ProveedorEvidenceModal({
             {/* Fuente de Pago y Garantía */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-zinc-800 mb-1.5">
                   Fuente de Pago del Costo *
                 </label>
-                <select
+                <CustomSelect
                   value={fuentePago}
-                  onChange={(e: any) => setFuentePago(e.target.value)}
-                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary font-semibold"
-                >
-                  <option value="CAJA_CHICA">Efectivo de Caja Chica (Genera Vale)</option>
-                  <option value="FONDO_RESERVA">Fondo 2: Reserva Taller</option>
-                  <option value="CREDITO_PENDIENTE">A Crédito (Pendiente / Pasivo CxP)</option>
-                  <option value="TRANSFERENCIA">Transferencia SPEI del Taller</option>
-                </select>
+                  onChange={setFuentePago}
+                  options={FUENTE_PAGO_OPTIONS}
+                  variant="touch"
+                  className="w-full"
+                  triggerClassName="w-full"
+                />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-bold text-zinc-800 mb-1.5">
                   Garantía Otorgada por Proveedor
                 </label>
-                <select
+                <CustomSelect
                   value={mesesGarantia}
-                  onChange={(e) => setMesesGarantia(parseInt(e.target.value))}
-                  className="w-full h-10 px-3 text-xs bg-slate-50 border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary font-medium"
-                >
-                  <option value={1}>1 Mes (30 días)</option>
-                  <option value={3}>3 Meses (90 días)</option>
-                  <option value={6}>6 Meses</option>
-                  <option value={12}>1 Año (12 meses)</option>
-                  <option value={24}>2 Años</option>
-                </select>
+                  onChange={(v) => setMesesGarantia(Number(v) || 1)}
+                  options={GARANTIA_OPTIONS}
+                  variant="touch"
+                  className="w-full"
+                  triggerClassName="w-full"
+                />
               </div>
             </div>
 
-            {/* Adjuntar Evidencia (1 sola Foto o PDF para todo el ticket) */}
+            {/* Evidencia */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5 flex items-center justify-between">
-                <span>Foto del Ticket / Nota / Factura (1 sola evidencia)</span>
-                <span className="text-[11px] font-normal text-slate-500">Amparará todas las piezas marcadas</span>
+              <label className="text-xs font-bold text-zinc-800 mb-1.5 flex items-center justify-between">
+                <span>Foto del Ticket / Nota / Factura (Opcional)</span>
+                <span className="text-[11px] font-normal text-zinc-600">
+                  Amparará todas las piezas marcadas
+                </span>
               </label>
 
-              <div className="border-2 border-dashed border-slate-300 hover:border-primary rounded-xl p-4 text-center bg-slate-50/50 hover:bg-slate-50 transition-colors relative">
+              <div className="border-2 border-dashed border-zinc-300 hover:border-blue-500 rounded-xl p-4 text-center bg-zinc-50 hover:bg-zinc-100/70 transition-colors relative">
                 <input
                   type="file"
                   accept="image/*,application/pdf"
@@ -772,28 +775,28 @@ export function ProveedorEvidenceModal({
                     <img
                       src={previewUrl}
                       alt="Evidencia"
-                      className="max-h-36 rounded-lg shadow-xs border border-slate-200 object-contain"
+                      className="max-h-36 rounded-lg shadow-xs border border-zinc-200 object-contain"
                     />
-                    <span className="text-xs text-primary font-medium flex items-center gap-1">
+                    <span className="text-xs text-blue-700 font-semibold flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" /> Foto lista: {selectedFile?.name}
                     </span>
                   </div>
                 ) : selectedFile ? (
                   <div className="flex flex-col items-center gap-2">
-                    <FileText className="w-10 h-10 text-primary" />
-                    <span className="text-xs text-slate-700 font-semibold">{selectedFile.name}</span>
-                    <span className="text-[11px] text-slate-400">Clic para cambiar archivo</span>
+                    <FileText className="w-10 h-10 text-blue-600" />
+                    <span className="text-xs text-zinc-900 font-semibold">{selectedFile.name}</span>
+                    <span className="text-[11px] text-zinc-600">Clic para cambiar archivo</span>
                   </div>
                 ) : (
-                  <div className="flex flex-col items-center gap-2 text-slate-500">
-                    <div className="w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center text-slate-600">
+                  <div className="flex flex-col items-center gap-2 text-zinc-600">
+                    <div className="w-10 h-10 rounded-full bg-zinc-200/80 flex items-center justify-center text-zinc-700">
                       <Camera className="w-5 h-5" />
                     </div>
                     <div>
-                      <span className="text-xs font-semibold text-slate-700">
+                      <span className="text-xs font-bold text-zinc-800">
                         Toma una foto o selecciona archivo del ticket
                       </span>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
+                      <p className="text-[11px] text-zinc-600 mt-0.5">
                         JPG, PNG, WebP o PDF hasta 10MB
                       </p>
                     </div>
@@ -802,47 +805,42 @@ export function ProveedorEvidenceModal({
               </div>
             </div>
 
-            {/* Botones de acción */}
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <button
+            {/* Botones */}
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-200">
+              <Button
                 type="button"
+                variant="outline"
+                size="lg"
                 disabled={isSubmitting}
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                className="h-12 px-5"
               >
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                disabled={isSubmitting}
-                className="px-5 py-2 text-xs font-bold text-white bg-primary hover:bg-primary/90 rounded-lg shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                variant="default"
+                size="touch"
+                loading={isSubmitting}
+                leftIcon={!isSubmitting ? <CheckCircle2 className="w-4 h-4" /> : undefined}
               >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Guardando Ticket...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    Guardar Ticket y Vincular ({selectedRefaccionIds.length})
-                  </>
-                )}
-              </button>
+                {selectedRefaccionIds.length > 0
+                  ? `Guardar Ticket y Vincular (${selectedRefaccionIds.length})`
+                  : "Guardar Compra / Ticket"}
+              </Button>
             </div>
           </form>
         ) : (
-          /* PESTAÑA: VINCULAR A TICKET EXISTENTE */
-          <form onSubmit={handleVincularExistente} className="p-6 overflow-y-auto space-y-4">
+          <form onSubmit={handleVincularExistente} className="p-5 sm:p-6 overflow-y-auto space-y-4">
             {errorMsg && (
-              <div className="p-3 bg-red-50 border border-red-200 rounded-xl text-red-700 text-xs flex items-center gap-2">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center gap-2 font-medium">
+                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
                 <span>{errorMsg}</span>
               </div>
             )}
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-2">
+              <label className="block text-xs font-bold text-zinc-800 mb-2">
                 Selecciona el Ticket Registrado en esta Orden:
               </label>
               <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
@@ -854,36 +852,38 @@ export function ProveedorEvidenceModal({
                       onClick={() => setSelectedTicketExistenteId(c.id)}
                       className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
                         isSelected
-                          ? "bg-primary/5 border-primary shadow-xs ring-1 ring-primary"
-                          : "bg-white border-slate-200 hover:bg-slate-50"
+                          ? "bg-blue-50 border-blue-500 shadow-xs ring-1 ring-blue-300"
+                          : "bg-white border-zinc-200 hover:bg-zinc-50"
                       }`}
                     >
                       <div className="flex items-center gap-3">
-                        <div className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
-                          isSelected ? "bg-primary text-white" : "bg-slate-100 text-slate-600"
-                        }`}>
+                        <div
+                          className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
+                            isSelected ? "bg-blue-600 text-white" : "bg-zinc-100 text-zinc-700"
+                          }`}
+                        >
                           <Receipt className="w-4 h-4" />
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs text-slate-800">
+                            <span className="font-bold text-xs text-zinc-900">
                               Ticket #{c.folio_ticket_nota}
                             </span>
-                            <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-slate-100 text-slate-600">
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-zinc-100 text-zinc-700">
                               {c.proveedores?.nombre_comercial || "Proveedor"}
                             </span>
                           </div>
-                          <span className="text-[11px] text-slate-400">
+                          <span className="text-[11px] text-zinc-600">
                             {c.descripcion} • Garantía: {c.meses_garantia} meses
                           </span>
                         </div>
                       </div>
 
                       <div className="text-right">
-                        <span className="text-xs font-black font-mono text-slate-900 block">
+                        <span className="text-xs font-black font-mono text-zinc-900 block">
                           ${Number(c.monto_costo || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                         </span>
-                        <span className="text-[10px] text-slate-400">{c.fecha_compra}</span>
+                        <span className="text-[10px] text-zinc-600">{c.fecha_compra}</span>
                       </div>
                     </div>
                   );
@@ -891,24 +891,25 @@ export function ProveedorEvidenceModal({
               </div>
             </div>
 
-            {/* Refacciones a vincular */}
             {refaccionesDisponibles.length > 0 && (
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
-                    <Package className="w-4 h-4 text-primary" />
-                    Marcar refacciones que también venían en este ticket ({selectedRefaccionIds.length}/{refaccionesDisponibles.length})
+                  <span className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
+                    <Package className="w-4 h-4 text-blue-600" />
+                    Marcar refacciones ({selectedRefaccionIds.length}/{refaccionesDisponibles.length})
                   </span>
                   <button
                     type="button"
                     onClick={toggleSelectAll}
-                    className="text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                    className="text-xs font-bold text-blue-700 hover:underline cursor-pointer"
                   >
-                    {selectedRefaccionIds.length === refaccionesDisponibles.length ? "Deseleccionar todas" : "Marcar todas"}
+                    {selectedRefaccionIds.length === refaccionesDisponibles.length
+                      ? "Deseleccionar todas"
+                      : "Marcar todas"}
                   </button>
                 </div>
 
-                <div className="max-h-40 overflow-y-auto space-y-1.5 divide-y divide-slate-200/60 pr-1">
+                <div className="max-h-40 overflow-y-auto space-y-1.5 divide-y divide-zinc-200/70 pr-1">
                   {refaccionesDisponibles.map((r) => {
                     const isSelected = selectedRefaccionIds.includes(r.id);
                     return (
@@ -916,20 +917,20 @@ export function ProveedorEvidenceModal({
                         key={r.id}
                         onClick={() => toggleRefaccion(r.id)}
                         className={`pt-1.5 first:pt-0 flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors ${
-                          isSelected ? "bg-primary/5 border border-primary/20" : "hover:bg-slate-100/70"
+                          isSelected ? "bg-blue-50 border border-blue-200" : "hover:bg-zinc-100"
                         }`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
                           {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-primary shrink-0" />
+                            <CheckSquare className="w-4 h-4 text-blue-600 shrink-0" />
                           ) : (
-                            <Square className="w-4 h-4 text-slate-400 shrink-0" />
+                            <Square className="w-4 h-4 text-zinc-400 shrink-0" />
                           )}
-                          <span className="text-xs font-semibold text-slate-800 truncate">
+                          <span className="text-xs font-semibold text-zinc-900 truncate">
                             {r.nombre} {r.numero_parte ? `(${r.numero_parte})` : ""}
                           </span>
                         </div>
-                        <span className="text-xs font-mono font-bold text-slate-700">
+                        <span className="text-xs font-mono font-bold text-zinc-700">
                           x{r.cantidad || 1}
                         </span>
                       </div>
@@ -939,33 +940,26 @@ export function ProveedorEvidenceModal({
               </div>
             )}
 
-            {/* Botones de acción */}
-            <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
-              <button
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-200">
+              <Button
                 type="button"
+                variant="outline"
+                size="lg"
                 disabled={isSubmitting}
                 onClick={onClose}
-                className="px-4 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-lg transition-colors cursor-pointer"
+                className="h-12 px-5"
               >
                 Cancelar
-              </button>
-              <button
+              </Button>
+              <Button
                 type="submit"
-                disabled={isSubmitting}
-                className="px-5 py-2 text-xs font-bold text-white bg-primary hover:bg-primary/90 rounded-lg shadow-sm transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                variant="default"
+                size="touch"
+                loading={isSubmitting}
+                leftIcon={!isSubmitting ? <CheckCircle2 className="w-4 h-4" /> : undefined}
               >
-                {isSubmitting ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                    Vinculando...
-                  </>
-                ) : (
-                  <>
-                    <CheckCircle2 className="w-4 h-4" />
-                    Vincular Refacciones al Ticket ({selectedRefaccionIds.length})
-                  </>
-                )}
-              </button>
+                Vincular Refacciones al Ticket ({selectedRefaccionIds.length})
+              </Button>
             </div>
           </form>
         )}

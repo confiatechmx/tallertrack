@@ -13,23 +13,27 @@ import {
   Clock,
   ExternalLink,
   Download,
-  Upload,
   Camera,
   Car,
-  User,
   Package,
   Receipt,
   MessageCircle,
   Phone,
-  RefreshCw,
   Loader2,
-  FileSpreadsheet,
+  Ban,
 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/Button";
+import { Badge } from "@/components/ui/Badge";
+import { CustomSelect, SelectOption } from "@/components/ui/Select";
+import { useTenant } from "@/context/TenantContext";
 import {
   ProveedorService,
   DetalleTicketCompra,
   CompraConProveedor,
 } from "@/services/proveedorService";
+import { getLocalDateString } from "@/lib/proveedoresUtils";
+import { useModalDismiss } from "@/hooks/useModalDismiss";
 
 interface DetalleTicketProveedorModalProps {
   isOpen: boolean;
@@ -37,9 +41,18 @@ interface DetalleTicketProveedorModalProps {
   compraId: string | null;
   compraInicial?: CompraConProveedor | null;
   empresaId: string;
+  empresaNombre?: string;
   onAbonarClick?: (compra: DetalleTicketCompra) => void;
   onTicketActualizado?: () => void;
 }
+
+const GARANTIA_OPTIONS: SelectOption<string>[] = [
+  { value: "VIGENTE", label: "VIGENTE (En periodo de cobertura)", dotColor: "bg-emerald-500" },
+  { value: "EN_RECLAMACION", label: "EN RECLAMACIÓN (Pieza en revisión)", dotColor: "bg-amber-500" },
+  { value: "APLICADA", label: "APLICADA (Reemplazo / Nota de crédito)", dotColor: "bg-blue-500" },
+  { value: "EXPIRADA", label: "EXPIRADA (Plazo concluido)", dotColor: "bg-zinc-400" },
+  { value: "RECHAZADA", label: "RECHAZADA (Proveedor no procedió)", dotColor: "bg-rose-500" },
+];
 
 export function DetalleTicketProveedorModal({
   isOpen,
@@ -47,36 +60,53 @@ export function DetalleTicketProveedorModal({
   compraId,
   compraInicial,
   empresaId,
+  empresaNombre,
   onAbonarClick,
   onTicketActualizado,
 }: DetalleTicketProveedorModalProps) {
+  const { empresa } = useTenant();
+  const nombreTaller = empresaNombre || empresa?.nombre_comercial || "nuestro taller";
+
   const [detalle, setDetalle] = useState<DetalleTicketCompra | null>(
     (compraInicial as DetalleTicketCompra) || null
   );
   const [cargando, setCargando] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Estados para actualizar garantía
   const [estatusGarantia, setEstatusGarantia] = useState<string>("VIGENTE");
   const [notasGarantia, setNotasGarantia] = useState<string>("");
   const [guardandoGarantia, setGuardandoGarantia] = useState(false);
   const [garantiaActualizadaMsg, setGarantiaActualizadaMsg] = useState<string | null>(null);
 
-  // Estados para subir / cambiar evidencia
   const [subiendoEvidencia, setSubiendoEvidencia] = useState(false);
   const [subidaExitosa, setSubidaExitosa] = useState(false);
 
+  // Confirmación inline de anulación (cero modal anidado)
+  const [confirmandoAnulacion, setConfirmandoAnulacion] = useState(false);
+  const [motivoAnulacion, setMotivoAnulacion] = useState("");
+  const [anulando, setAnulando] = useState(false);
+
+  const busy = guardandoGarantia || subiendoEvidencia || anulando;
+
+  const { handleBackdropClick } = useModalDismiss({
+    isOpen,
+    onClose,
+    disabled: busy,
+  });
+
   useEffect(() => {
     if (isOpen && compraId) {
+      setConfirmandoAnulacion(false);
+      setMotivoAnulacion("");
       cargarDetalleTicket(compraId);
     } else if (!isOpen) {
       setErrorMsg(null);
       setGarantiaActualizadaMsg(null);
       setSubidaExitosa(false);
+      setConfirmandoAnulacion(false);
     }
   }, [isOpen, compraId]);
 
-  // Sincronizar datos si cambia compraInicial
   useEffect(() => {
     if (compraInicial && (!detalle || detalle.id !== compraInicial.id)) {
       setDetalle(compraInicial as DetalleTicketCompra);
@@ -108,6 +138,7 @@ export function DetalleTicketProveedorModal({
     if (!detalle) return;
     setGuardandoGarantia(true);
     setGarantiaActualizadaMsg(null);
+    setErrorMsg(null);
     try {
       const res = await ProveedorService.actualizarEstatusGarantia(
         detalle.id,
@@ -116,12 +147,13 @@ export function DetalleTicketProveedorModal({
       );
       if (res.error) throw new Error(res.error);
       setGarantiaActualizadaMsg("Garantía actualizada correctamente");
+      toast.success("Póliza de garantía actualizada");
       setDetalle({
         ...detalle,
         estatus_garantia: estatusGarantia,
         notas_garantia: notasGarantia,
       });
-      if (onTicketActualizado) onTicketActualizado();
+      onTicketActualizado?.();
     } catch (err: any) {
       setErrorMsg(err.message || "Error al actualizar garantía");
     } finally {
@@ -147,10 +179,11 @@ export function DetalleTicketProveedorModal({
         setDetalle({
           ...detalle,
           evidencia_url: res.publicUrl,
-          evidencia_tipo: file.type.includes("pdf") ? "PDF" : "FOTO",
+          evidencia_tipo: file.type.includes("pdf") ? "PDF" : "IMAGE",
         });
         setSubidaExitosa(true);
-        if (onTicketActualizado) onTicketActualizado();
+        toast.success("Comprobante archivado exitosamente");
+        onTicketActualizado?.();
       }
     } catch (err: any) {
       setErrorMsg(err.message || "Error al subir comprobante");
@@ -159,55 +192,99 @@ export function DetalleTicketProveedorModal({
     }
   };
 
+  const handleAnularTicket = async () => {
+    if (!detalle) return;
+    setAnulando(true);
+    setErrorMsg(null);
+    try {
+      const res = await ProveedorService.cancelarCompraProveedor(detalle.id, motivoAnulacion);
+      if (res.error) throw new Error(res.error);
+      const detallesReversion: string[] = [];
+      if (res.saldoRevertido && res.saldoRevertido > 0) {
+        detallesReversion.push(
+          `$${res.saldoRevertido.toLocaleString("es-MX", {
+            minimumFractionDigits: 2,
+          })} de saldo revertido`
+        );
+      }
+      if (res.movimientoCajaRevertido) {
+        detallesReversion.push("egreso de caja revertido");
+      }
+      toast.success(
+        detallesReversion.length > 0
+          ? `Ticket anulado (${detallesReversion.join(" • ")})`
+          : "Ticket anulado correctamente"
+      );
+      setConfirmandoAnulacion(false);
+      onTicketActualizado?.();
+      onClose();
+    } catch (err: any) {
+      setErrorMsg(err.message || "No se pudo anular el ticket");
+    } finally {
+      setAnulando(false);
+    }
+  };
+
   if (!isOpen || (!detalle && !cargando)) return null;
 
-  const isPdf = detalle?.evidencia_url?.toLowerCase().includes(".pdf");
-  const tieneDeuda = (detalle?.monto_saldo_pendiente || 0) > 0;
+  const isPdf =
+    detalle?.evidencia_tipo === "PDF" ||
+    detalle?.evidencia_url?.toLowerCase().includes(".pdf");
+  const isCancelado = detalle?.estatus_pago === "CANCELADO";
+  const tieneDeuda = !isCancelado && Number(detalle?.monto_saldo_pendiente || 0) > 0;
+  const hoyStr = getLocalDateString();
   const esVencida =
     tieneDeuda &&
-    detalle?.fecha_limite_pago &&
-    new Date(detalle.fecha_limite_pago) < new Date(new Date().toDateString());
+    Boolean(detalle?.fecha_limite_pago && detalle.fecha_limite_pago < hoyStr);
 
-  // Formato WhatsApp
   const telLimpio = detalle?.proveedor?.whatsapp || detalle?.proveedor?.telefono || "";
   const numWhatsapp = telLimpio.replace(/[^0-9]/g, "");
   const waUrl = numWhatsapp
     ? `https://wa.me/${numWhatsapp.startsWith("52") ? numWhatsapp : `52${numWhatsapp}`}?text=${encodeURIComponent(
-        `Hola, te contacto de Taller Cova referente al ticket/nota #${detalle?.folio_ticket_nota || ""}`
+        `Hola, te contacto de ${nombreTaller} referente al ticket/nota #${
+          detalle?.folio_ticket_nota || ""
+        }`
       )}`
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 backdrop-blur-sm animate-in fade-in">
-      <div className="bg-white w-full max-w-5xl max-h-[92vh] rounded-2xl shadow-2xl border border-slate-700/50 flex flex-col overflow-hidden">
-        {/* ========================================================================= */}
-        {/* HEADER DEL MODAL */}
-        {/* ========================================================================= */}
-        <div className="px-5 py-4 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
+    <div
+      onClick={handleBackdropClick}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-zinc-950/75"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="detalle-ticket-title"
+    >
+      <div className="bg-white w-full max-w-5xl max-h-[92vh] rounded-2xl shadow-2xl border border-zinc-200 flex flex-col overflow-hidden">
+        {/* HEADER */}
+        <div className="px-5 py-4 bg-zinc-900 text-white flex items-center justify-between border-b border-zinc-800 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="p-2 bg-sky-500/20 text-sky-400 rounded-xl">
+            <span className="p-2 bg-sky-500/20 text-sky-400 rounded-xl shrink-0">
               <Receipt className="w-5 h-5" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold text-white tracking-tight">
+                <h2 id="detalle-ticket-title" className="text-base font-bold text-white tracking-tight">
                   Detalle del Ticket / Factura:
                 </h2>
-                <span className="font-mono font-black text-sky-400 bg-sky-950/60 px-2.5 py-0.5 rounded-lg border border-sky-800 text-sm">
+                <span className="font-mono font-black text-sky-300 bg-sky-950/80 px-2.5 py-0.5 rounded-lg border border-sky-800 text-sm">
                   #{detalle?.folio_ticket_nota || "S/F"}
                 </span>
 
-                {/* Badge de Estatus de Pago */}
                 <span
                   className={`px-2.5 py-0.5 rounded-full font-bold text-xs uppercase flex items-center gap-1 ${
-                    detalle?.estatus_pago === "PAGADO"
-                      ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                    isCancelado
+                      ? "bg-rose-500/20 text-rose-200 border border-rose-500/40"
+                      : detalle?.estatus_pago === "PAGADO"
+                      ? "bg-emerald-500/20 text-emerald-200 border border-emerald-500/40"
                       : detalle?.estatus_pago === "PARCIAL"
-                      ? "bg-blue-500/20 text-blue-300 border border-blue-500/40"
-                      : "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                      ? "bg-blue-500/20 text-blue-200 border border-blue-500/40"
+                      : "bg-amber-500/20 text-amber-200 border border-amber-500/40"
                   }`}
                 >
-                  {detalle?.estatus_pago === "PAGADO" ? (
+                  {isCancelado ? (
+                    <Ban className="w-3.5 h-3.5" />
+                  ) : detalle?.estatus_pago === "PAGADO" ? (
                     <CheckCircle2 className="w-3.5 h-3.5" />
                   ) : (
                     <Clock className="w-3.5 h-3.5" />
@@ -215,21 +292,20 @@ export function DetalleTicketProveedorModal({
                   {detalle?.estatus_pago}
                 </span>
 
-                {/* Badge de Garantía */}
                 <span
                   className={`px-2.5 py-0.5 rounded-full font-bold text-xs uppercase flex items-center gap-1 ${
                     detalle?.estatus_garantia === "VIGENTE"
-                      ? "bg-emerald-950/80 text-emerald-300 border border-emerald-700/60"
+                      ? "bg-emerald-950/80 text-emerald-200 border border-emerald-700/60"
                       : detalle?.estatus_garantia === "EN_RECLAMACION"
-                      ? "bg-amber-950/80 text-amber-300 border border-amber-700/60"
-                      : "bg-slate-800 text-slate-300 border border-slate-700"
+                      ? "bg-amber-950/80 text-amber-200 border border-amber-700/60"
+                      : "bg-zinc-800 text-zinc-200 border border-zinc-700"
                   }`}
                 >
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-                  {detalle?.estatus_garantia || "VIGENTE"}
+                  {(detalle?.estatus_garantia || "VIGENTE").replace(/_/g, " ")}
                 </span>
               </div>
-              <p className="text-xs text-slate-400 truncate mt-0.5">
+              <p className="text-xs text-zinc-300 truncate mt-0.5">
                 {detalle?.proveedor?.nombre_comercial || "Proveedor Mayorista"}
                 {detalle?.descripcion ? ` • ${detalle.descripcion}` : ""}
               </p>
@@ -237,10 +313,12 @@ export function DetalleTicketProveedorModal({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {cargando && <Loader2 className="w-4 h-4 text-sky-400 animate-spin mr-2" />}
+            {cargando && <Loader2 className="w-4 h-4 text-sky-400 animate-spin mr-1" />}
             <button
+              type="button"
               onClick={onClose}
-              className="p-2 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors cursor-pointer"
+              disabled={busy}
+              className="p-2 text-zinc-300 hover:text-white hover:bg-zinc-800 rounded-xl transition-colors cursor-pointer"
               title="Cerrar detalle (Esc)"
             >
               <X className="w-5 h-5" />
@@ -248,120 +326,182 @@ export function DetalleTicketProveedorModal({
           </div>
         </div>
 
-        {/* ========================================================================= */}
-        {/* BODY CON SCROLL Y 2 COLUMNAS */}
-        {/* ========================================================================= */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-slate-50 space-y-5">
+        {/* BODY */}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 bg-zinc-50 space-y-5">
           {errorMsg && (
-            <div className="p-3 bg-red-50 border border-red-200 text-red-800 rounded-xl text-xs flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
+            <div className="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs flex items-center gap-2 font-medium">
+              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
               <span>{errorMsg}</span>
             </div>
           )}
 
-          {/* Banner Proveedor & Vencimiento */}
-          <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          {/* Banner Proveedor */}
+          <div className="bg-white rounded-xl p-4 border border-zinc-200 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="p-2.5 bg-slate-100 text-slate-800 rounded-xl font-bold">
-                <Building2 className="w-5 h-5 text-primary" />
+              <div className="p-2.5 bg-zinc-100 text-zinc-800 rounded-xl">
+                <Building2 className="w-5 h-5 text-blue-600" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="font-extrabold text-slate-900 text-sm">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h3 className="font-extrabold text-zinc-900 text-sm">
                     {detalle?.proveedor?.nombre_comercial || "Proveedor"}
                   </h3>
                   {detalle?.proveedor?.categoria && (
-                    <span className="px-2 py-0.5 bg-slate-100 text-slate-700 rounded text-[10px] font-bold">
+                    <Badge variant="neutral" size="sm">
                       {detalle.proveedor.categoria}
-                    </span>
+                    </Badge>
                   )}
                 </div>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 mt-0.5">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-zinc-600 mt-0.5">
                   {detalle?.proveedor?.rfc && (
                     <span>
-                      RFC: <strong className="text-slate-700">{detalle.proveedor.rfc}</strong>
+                      RFC: <strong className="text-zinc-900 font-mono">{detalle.proveedor.rfc}</strong>
                     </span>
                   )}
-                  {detalle?.proveedor?.dias_credito !== undefined && detalle.proveedor.dias_credito !== null && (
-                    <span>
-                      Crédito:{" "}
-                      <strong className="text-slate-700">
-                        {Number(detalle.proveedor.dias_credito) > 0
-                          ? `${detalle.proveedor.dias_credito} días`
-                          : "Contado"}
-                      </strong>
-                    </span>
-                  )}
+                  {detalle?.proveedor?.dias_credito !== undefined &&
+                    detalle.proveedor.dias_credito !== null && (
+                      <span>
+                        Crédito:{" "}
+                        <strong className="text-zinc-900">
+                          {Number(detalle.proveedor.dias_credito) > 0
+                            ? `${detalle.proveedor.dias_credito} días`
+                            : "Contado"}
+                        </strong>
+                      </span>
+                    )}
                   {detalle?.proveedor?.contacto_nombre && (
                     <span>
-                      Asesor: <strong className="text-slate-700">{detalle.proveedor.contacto_nombre}</strong>
+                      Asesor: <strong className="text-zinc-900">{detalle.proveedor.contacto_nombre}</strong>
                     </span>
                   )}
                 </div>
               </div>
             </div>
 
-            {/* Acciones de contacto */}
-            <div className="flex items-center gap-2 self-end sm:self-auto">
+            <div className="flex items-center gap-2 self-end sm:self-auto flex-wrap">
               {waUrl && (
                 <a
                   href={waUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="px-3 py-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-                  title="Contactar al proveedor por WhatsApp"
+                  className="h-10 px-3.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <MessageCircle className="w-3.5 h-3.5 text-emerald-600" />
+                  <MessageCircle className="w-4 h-4 text-emerald-600" />
                   WhatsApp
                 </a>
               )}
               {detalle?.proveedor?.telefono && (
                 <a
                   href={`tel:${detalle.proveedor.telefono}`}
-                  className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-colors cursor-pointer"
+                  className="h-10 px-3.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 rounded-xl text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                 >
-                  <Phone className="w-3.5 h-3.5 text-slate-600" />
+                  <Phone className="w-4 h-4 text-zinc-700" />
                   Llamar
                 </a>
+              )}
+              {!isCancelado && !confirmandoAnulacion && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setConfirmandoAnulacion(true)}
+                  className="h-10 border-rose-200 text-rose-700 hover:bg-rose-50"
+                  leftIcon={<Ban className="w-3.5 h-3.5" />}
+                >
+                  Anular Ticket
+                </Button>
               )}
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* GRID DE CARDS FINANCIERAS (DIRTY HANDS UX) */}
-          {/* ========================================================================= */}
+          {/* Confirmación inline de anulación (sin modal anidado) */}
+          {confirmandoAnulacion && !isCancelado && (
+            <div className="p-4 bg-rose-50 border border-rose-300 rounded-xl space-y-3">
+              <div className="flex items-start gap-2.5">
+                <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-bold text-rose-950 text-xs sm:text-sm">
+                    ¿Confirmas anular el ticket #{detalle?.folio_ticket_nota}?
+                  </h4>
+                  <p className="text-xs text-rose-800 mt-0.5">
+                    El ticket pasará a estatus <strong>CANCELADO</strong> y su saldo pendiente (
+                    <strong>
+                      ${Number(detalle?.monto_saldo_pendiente || 0).toLocaleString("es-MX", {
+                        minimumFractionDigits: 2,
+                      })}
+                    </strong>
+                    ) se revertirá del saldo deudor del proveedor.
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="text"
+                  placeholder="Motivo de anulación (opcional, ej. nota duplicada o devolución total)"
+                  value={motivoAnulacion}
+                  onChange={(e) => setMotivoAnulacion(e.target.value)}
+                  className="flex-1 h-10 px-3 bg-white border border-rose-300 rounded-xl text-xs text-zinc-900"
+                />
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setConfirmandoAnulacion(false)}
+                    disabled={anulando}
+                    className="h-10"
+                  >
+                    Cancelar
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    size="sm"
+                    loading={anulando}
+                    onClick={handleAnularTicket}
+                    className="h-10"
+                  >
+                    Sí, Anular Ticket
+                  </Button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* KPI FINANCIEROS */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+            <div className="bg-white p-3.5 rounded-xl border border-zinc-200 shadow-xs">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 block">
                 Costo Total Ticket
               </span>
-              <p className="text-xl font-black text-slate-900 mt-1">
+              <p className="text-xl font-black font-mono text-zinc-900 mt-1">
                 ${Number(detalle?.monto_costo || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
               </p>
-              <span className="text-[10px] text-slate-400 mt-0.5 block">
+              <span className="text-[11px] text-zinc-600 mt-0.5 block">
                 Comprado el {detalle?.fecha_compra || "N/A"}
               </span>
             </div>
 
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+            <div className="bg-white p-3.5 rounded-xl border border-zinc-200 shadow-xs">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 block">
                 Monto Pagado
               </span>
-              <p className="text-xl font-black text-emerald-700 mt-1">
+              <p className="text-xl font-black font-mono text-emerald-700 mt-1">
                 ${Number(detalle?.monto_pagado || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
               </p>
-              <span className="text-[10px] text-emerald-600 mt-0.5 block font-medium">
-                {detalle?.estatus_pago === "PAGADO" ? "100% Cubierto" : "Abonos aplicados"}
+              <span className="text-[11px] text-emerald-700 mt-0.5 block font-medium">
+                {detalle?.estatus_pago === "PAGADO"
+                  ? "100% Cubierto"
+                  : isCancelado
+                  ? "Ticket anulado"
+                  : "Abonos aplicados"}
               </span>
             </div>
 
             <div
-              className={`p-3.5 rounded-xl border shadow-sm ${
+              className={`p-3.5 rounded-xl border shadow-xs ${
                 tieneDeuda
                   ? esVencida
-                    ? "bg-rose-50/70 border-rose-200"
-                    : "bg-amber-50/70 border-amber-200"
-                  : "bg-white border-slate-200"
+                    ? "bg-rose-50 border-rose-200"
+                    : "bg-amber-50 border-amber-200"
+                  : "bg-white border-zinc-200"
               }`}
             >
               <span
@@ -369,33 +509,37 @@ export function DetalleTicketProveedorModal({
                   tieneDeuda
                     ? esVencida
                       ? "text-rose-800"
-                      : "text-amber-800"
-                    : "text-slate-500"
+                      : "text-amber-900"
+                    : "text-zinc-600"
                 }`}
               >
                 Saldo Pendiente
               </span>
               <p
-                className={`text-xl font-black mt-1 ${
+                className={`text-xl font-black font-mono mt-1 ${
                   tieneDeuda
                     ? esVencida
                       ? "text-rose-700"
-                      : "text-amber-700"
+                      : "text-amber-800"
                     : "text-emerald-700"
                 }`}
               >
-                ${Number(detalle?.monto_saldo_pendiente || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                ${Number(detalle?.monto_saldo_pendiente || 0).toLocaleString("es-MX", {
+                  minimumFractionDigits: 2,
+                })}
               </p>
               <span
-                className={`text-[10px] mt-0.5 block font-bold ${
+                className={`text-[11px] mt-0.5 block font-bold ${
                   esVencida
                     ? "text-rose-700"
                     : tieneDeuda
-                    ? "text-amber-700"
-                    : "text-emerald-600"
+                    ? "text-amber-800"
+                    : "text-emerald-700"
                 }`}
               >
-                {esVencida
+                {isCancelado
+                  ? "Cancelado"
+                  : esVencida
                   ? `Venció: ${detalle?.fecha_limite_pago}`
                   : tieneDeuda
                   ? `Vence: ${detalle?.fecha_limite_pago || "Sin fecha fija"}`
@@ -403,57 +547,55 @@ export function DetalleTicketProveedorModal({
               </span>
             </div>
 
-            <div className="bg-white p-3.5 rounded-xl border border-slate-200 shadow-sm flex flex-col justify-between">
+            <div className="bg-white p-3.5 rounded-xl border border-zinc-200 shadow-xs flex flex-col justify-between">
               <div>
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-zinc-600 block">
                   Fuente de Pago
                 </span>
-                <p className="text-sm font-bold text-slate-800 mt-1">
+                <p className="text-sm font-bold text-zinc-900 mt-1">
                   {detalle?.fuente_pago ? detalle.fuente_pago.replace(/_/g, " ") : "N/A"}
                 </p>
               </div>
 
               {tieneDeuda && onAbonarClick && (
-                <button
-                  type="button"
+                <Button
+                  variant="success"
+                  size="default"
                   onClick={() => {
                     onClose();
                     onAbonarClick(detalle!);
                   }}
-                  className="mt-2 w-full h-10 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-black flex items-center justify-center gap-1.5 shadow-sm transition-colors cursor-pointer"
+                  className="mt-2 w-full h-11 font-bold"
+                  leftIcon={<DollarSign className="w-4 h-4" />}
                 >
-                  <DollarSign className="w-4 h-4" />
                   Abonar a este Ticket
-                </button>
+                </Button>
               )}
             </div>
           </div>
 
-          {/* ========================================================================= */}
-          {/* LAYOUT PRINCIPAL: DETALLES IZQUIERDA + EVIDENCIA DERECHA */}
-          {/* ========================================================================= */}
+          {/* LAYOUT PRINCIPAL */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* COLUMNA IZQUIERDA (7 cols en lg): Partidas, Orden de Servicio, Garantía, Abonos */}
+            {/* COLUMNA IZQUIERDA */}
             <div className="lg:col-span-7 space-y-4">
-              {/* 1. Orden de Servicio Vinculada */}
               {detalle?.orden ? (
-                <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 mb-2.5">
-                    <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
+                <div className="bg-white rounded-xl p-4 border border-zinc-200 shadow-xs">
+                  <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5 mb-2.5">
+                    <span className="text-xs font-bold text-zinc-900 flex items-center gap-2">
                       <Car className="w-4 h-4 text-sky-600" />
                       Orden de Trabajo Vinculada
                     </span>
-                    <span className="font-mono font-black text-xs text-sky-700 bg-sky-50 px-2 py-0.5 rounded border border-sky-200">
+                    <Badge variant="info" size="sm" className="font-mono font-black">
                       OT #{detalle.orden.folio}
-                    </span>
+                    </Badge>
                   </div>
 
                   <div className="grid grid-cols-2 gap-3 text-xs">
                     <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-semibold">
+                      <span className="text-zinc-600 block text-[10px] uppercase font-semibold">
                         Vehículo
                       </span>
-                      <p className="font-bold text-slate-800 mt-0.5">
+                      <p className="font-bold text-zinc-900 mt-0.5">
                         {detalle.orden.vehiculo
                           ? `${detalle.orden.vehiculo.marca} ${detalle.orden.vehiculo.modelo} ${
                               detalle.orden.vehiculo.anio || ""
@@ -461,21 +603,21 @@ export function DetalleTicketProveedorModal({
                           : "Vehículo en taller"}
                       </p>
                       {detalle.orden.vehiculo?.placas && (
-                        <span className="text-slate-500 font-mono text-[11px]">
+                        <span className="text-zinc-600 font-mono text-[11px]">
                           Placas: {detalle.orden.vehiculo.placas}
                         </span>
                       )}
                     </div>
 
                     <div>
-                      <span className="text-slate-400 block text-[10px] uppercase font-semibold">
+                      <span className="text-zinc-600 block text-[10px] uppercase font-semibold">
                         Cliente
                       </span>
-                      <p className="font-bold text-slate-800 mt-0.5">
+                      <p className="font-bold text-zinc-900 mt-0.5">
                         {detalle.orden.vehiculo?.cliente?.nombre || "Cliente en mostrador"}
                       </p>
                       {detalle.orden.vehiculo?.cliente?.telefono && (
-                        <span className="text-slate-500 text-[11px]">
+                        <span className="text-zinc-600 text-[11px]">
                           Tel: {detalle.orden.vehiculo.cliente.telefono}
                         </span>
                       )}
@@ -483,8 +625,8 @@ export function DetalleTicketProveedorModal({
                   </div>
                 </div>
               ) : (
-                <div className="bg-slate-100/80 rounded-xl p-3 border border-slate-200 text-xs text-slate-600 flex items-center gap-2">
-                  <Package className="w-4 h-4 text-slate-400 shrink-0" />
+                <div className="bg-zinc-100 rounded-xl p-3 border border-zinc-200 text-xs text-zinc-700 flex items-center gap-2">
+                  <Package className="w-4 h-4 text-zinc-500 shrink-0" />
                   <span>
                     <strong>Compra general de almacén / mostrador:</strong> Este ticket no está
                     vinculado a una orden de servicio específica.
@@ -492,14 +634,14 @@ export function DetalleTicketProveedorModal({
                 </div>
               )}
 
-              {/* 2. Partidas / Refacciones Adquiridas */}
-              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 mb-2.5">
-                  <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
+              {/* Partidas */}
+              <div className="bg-white rounded-xl p-4 border border-zinc-200 shadow-xs">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5 mb-2.5">
+                  <span className="text-xs font-bold text-zinc-900 flex items-center gap-2">
                     <Package className="w-4 h-4 text-emerald-600" />
                     Partidas / Refacciones del Ticket ({detalle?.refacciones?.length || 0})
                   </span>
-                  <span className="text-[11px] text-slate-400 font-medium">
+                  <span className="text-[11px] text-zinc-600 font-medium">
                     {detalle?.refacciones && detalle.refacciones.length > 0
                       ? `${detalle.refacciones.length} concepto(s)`
                       : "Partida única"}
@@ -508,8 +650,8 @@ export function DetalleTicketProveedorModal({
 
                 {detalle?.refacciones && detalle.refacciones.length > 0 ? (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-600">
-                      <thead className="bg-slate-50 text-slate-700 font-bold uppercase text-[10px] border-b border-slate-200">
+                    <table className="w-full text-left text-xs text-zinc-700">
+                      <thead className="bg-zinc-50 text-zinc-800 font-bold uppercase text-[10px] border-b border-zinc-200">
                         <tr>
                           <th className="py-2 px-2.5">Refacción / Pieza</th>
                           <th className="py-2 px-2.5 text-center">Cant.</th>
@@ -518,32 +660,32 @@ export function DetalleTicketProveedorModal({
                           <th className="py-2 px-2.5">Garantía</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-zinc-100">
                         {detalle.refacciones.map((ref) => (
-                          <tr key={ref.id} className="hover:bg-slate-50/70">
+                          <tr key={ref.id} className="hover:bg-zinc-50">
                             <td className="py-2 px-2.5">
-                              <p className="font-bold text-slate-900">{ref.nombre}</p>
+                              <p className="font-bold text-zinc-900">{ref.nombre}</p>
                               {ref.numero_parte && (
-                                <span className="font-mono text-[10px] text-slate-500">
+                                <span className="font-mono text-[10px] text-zinc-600">
                                   P/N: {ref.numero_parte}
                                 </span>
                               )}
                               {ref.paquete_operacion && (
-                                <span className="ml-2 text-[10px] bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded font-medium">
+                                <span className="ml-2 text-[10px] bg-zinc-100 text-zinc-700 px-1.5 py-0.5 rounded font-medium">
                                   {ref.paquete_operacion}
                                 </span>
                               )}
                             </td>
-                            <td className="py-2 px-2.5 text-center font-bold text-slate-800">
+                            <td className="py-2 px-2.5 text-center font-bold text-zinc-900">
                               {ref.cantidad}
                             </td>
-                            <td className="py-2 px-2.5 text-right font-mono text-slate-700">
+                            <td className="py-2 px-2.5 text-right font-mono text-zinc-700">
                               ${Number(ref.costo_unitario || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                             </td>
-                            <td className="py-2 px-2.5 text-right font-mono font-bold text-slate-900">
+                            <td className="py-2 px-2.5 text-right font-mono font-bold text-zinc-900">
                               ${Number(ref.subtotal || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                             </td>
-                            <td className="py-2 px-2.5 text-[11px] text-slate-500">
+                            <td className="py-2 px-2.5 text-[11px] text-zinc-600">
                               {ref.garantia_especifica || `${detalle.meses_garantia || 1} meses`}
                             </td>
                           </tr>
@@ -552,101 +694,98 @@ export function DetalleTicketProveedorModal({
                     </table>
                   </div>
                 ) : (
-                  <div className="p-3 bg-slate-50 rounded-lg text-xs text-slate-700">
-                    <span className="text-[10px] font-bold uppercase text-slate-400 block mb-0.5">
+                  <div className="p-3 bg-zinc-50 rounded-lg text-xs text-zinc-800">
+                    <span className="text-[10px] font-bold uppercase text-zinc-600 block mb-0.5">
                       Concepto / Descripción del Ticket
                     </span>
-                    <p className="font-semibold text-slate-900">{detalle?.descripcion}</p>
-                    <p className="text-[10px] text-slate-500 mt-1 italic">
+                    <p className="font-semibold text-zinc-900">{detalle?.descripcion}</p>
+                    <p className="text-[11px] text-zinc-600 mt-1">
                       Este ticket fue registrado como partida global de mostrador.
                     </p>
                   </div>
                 )}
               </div>
 
-              {/* 3. Póliza y Gestión de Garantía del Proveedor */}
-              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm space-y-3">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
+              {/* Póliza de Garantía */}
+              <div className="bg-white rounded-xl p-4 border border-zinc-200 shadow-xs space-y-3">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
+                  <span className="text-xs font-bold text-zinc-900 flex items-center gap-2">
                     <ShieldCheck className="w-4 h-4 text-emerald-600" />
                     Póliza de Garantía del Proveedor
                   </span>
-                  <span className="text-[11px] text-slate-500 font-medium">
-                    {detalle?.meses_garantia || 1} meses de cobertura
+                  <span className="text-[11px] text-zinc-600 font-semibold">
+                    {detalle?.meses_garantia || 1} mes(es) de cobertura
                   </span>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                   <div>
-                    <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                    <label className="text-[11px] font-bold text-zinc-700 block mb-1">
                       Estatus de Garantía
                     </label>
-                    <select
+                    <CustomSelect
                       value={estatusGarantia}
-                      onChange={(e) => setEstatusGarantia(e.target.value)}
-                      className="w-full h-9 px-2.5 bg-slate-50 border border-slate-300 rounded-lg text-xs font-bold text-slate-800 focus:ring-1 focus:ring-primary"
-                    >
-                      <option value="VIGENTE">🛡️ VIGENTE (En periodo de cobertura)</option>
-                      <option value="EN_RECLAMACION">⚠️ EN RECLAMACIÓN (Pieza defectuosa en revisión)</option>
-                      <option value="APLICADA">✅ APLICADA (Reemplazo o nota de crédito otorgada)</option>
-                      <option value="EXPIRADA">⏳ EXPIRADA (Plazo de garantía concluido)</option>
-                      <option value="RECHAZADA">❌ RECHAZADA (Proveedor no procedió)</option>
-                    </select>
+                      onChange={setEstatusGarantia}
+                      options={GARANTIA_OPTIONS}
+                      variant="default"
+                      className="w-full"
+                      triggerClassName="w-full"
+                    />
                   </div>
 
                   <div>
-                    <span className="text-[11px] font-semibold text-slate-600 block mb-1">
+                    <span className="text-[11px] font-bold text-zinc-700 block mb-1">
                       Fecha Vencimiento Garantía
                     </span>
-                    <div className="h-9 px-3 bg-slate-100 rounded-lg border border-slate-200 flex items-center gap-2 font-mono text-xs text-slate-800">
-                      <Calendar className="w-3.5 h-3.5 text-slate-500" />
+                    <div className="h-10 px-3 bg-zinc-100 rounded-xl border border-zinc-200 flex items-center gap-2 font-mono text-xs text-zinc-900">
+                      <Calendar className="w-3.5 h-3.5 text-zinc-600" />
                       {detalle?.fecha_vencimiento_garantia || "Sin fecha calculada"}
                     </div>
                   </div>
                 </div>
 
                 <div>
-                  <label className="text-[11px] font-semibold text-slate-600 block mb-1">
+                  <label className="text-[11px] font-bold text-zinc-700 block mb-1">
                     Notas / Bitácora de Garantía y Reclamaciones
                   </label>
                   <textarea
                     rows={2}
-                    placeholder="ej. Se entregó amortiguador con fuga al asesor de Ayon el 12 de Nov. Folio de garantía #G-882..."
+                    placeholder="ej. Se entregó amortiguador con fuga al asesor el 12 de Nov. Folio de garantía #G-882..."
                     value={notasGarantia}
                     onChange={(e) => setNotasGarantia(e.target.value)}
-                    className="w-full p-2 bg-slate-50 border border-slate-300 rounded-lg text-xs text-slate-800 focus:ring-1 focus:ring-primary"
+                    className="w-full p-2.5 bg-zinc-50 border border-zinc-300 rounded-xl text-xs text-zinc-900 focus:outline-none focus:border-blue-600"
                   />
                 </div>
 
-                <div className="flex items-center justify-between pt-1">
+                <div className="flex items-center justify-between pt-1 gap-2 flex-wrap">
                   {garantiaActualizadaMsg ? (
                     <span className="text-[11px] text-emerald-700 font-bold flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       {garantiaActualizadaMsg}
                     </span>
                   ) : (
-                    <span className="text-[10px] text-slate-400">
+                    <span className="text-[11px] text-zinc-600">
                       Guarda cambios si el proveedor aceptó un reemplazo o nota de crédito.
                     </span>
                   )}
-                  <button
-                    type="button"
+                  <Button
+                    variant="default"
+                    size="sm"
+                    loading={guardandoGarantia}
                     onClick={handleActualizarGarantia}
-                    disabled={guardandoGarantia}
-                    className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-xs font-bold flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                    className="h-10 px-4 bg-zinc-900 hover:bg-zinc-800 border-zinc-900"
                   >
-                    {guardandoGarantia && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                     Guardar Garantía
-                  </button>
+                  </Button>
                 </div>
               </div>
 
-              {/* 4. Historial de Abonos Aplicados a este Ticket */}
-              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm space-y-2.5">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                  <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
+              {/* Historial de Abonos */}
+              <div className="bg-white rounded-xl p-4 border border-zinc-200 shadow-xs space-y-2.5">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-2">
+                  <span className="text-xs font-bold text-zinc-900 flex items-center gap-2">
                     <DollarSign className="w-4 h-4 text-emerald-600" />
-                    Historial de Abonos Aplicados a este Ticket ({detalle?.abonos?.length || 0})
+                    Historial de Abonos Aplicados ({detalle?.abonos?.length || 0})
                   </span>
                   {tieneDeuda && onAbonarClick && (
                     <button
@@ -655,7 +794,7 @@ export function DetalleTicketProveedorModal({
                         onClose();
                         onAbonarClick(detalle!);
                       }}
-                      className="text-xs text-emerald-700 hover:text-emerald-800 font-bold flex items-center gap-1 cursor-pointer"
+                      className="text-xs text-emerald-700 hover:text-emerald-800 font-bold cursor-pointer"
                     >
                       + Nuevo Abono
                     </button>
@@ -664,33 +803,49 @@ export function DetalleTicketProveedorModal({
 
                 {detalle?.abonos && detalle.abonos.length > 0 ? (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-600">
-                      <thead className="bg-slate-50 text-slate-700 font-bold uppercase text-[10px] border-b border-slate-200">
+                    <table className="w-full text-left text-xs text-zinc-700">
+                      <thead className="bg-zinc-50 text-zinc-800 font-bold uppercase text-[10px] border-b border-zinc-200">
                         <tr>
                           <th className="py-2 px-2.5">Fecha</th>
                           <th className="py-2 px-2.5 text-right">Monto</th>
                           <th className="py-2 px-2.5">Método</th>
                           <th className="py-2 px-2.5 font-mono">Referencia</th>
+                          <th className="py-2 px-2.5 text-center">Comprobante</th>
                         </tr>
                       </thead>
-                      <tbody className="divide-y divide-slate-100">
+                      <tbody className="divide-y divide-zinc-100">
                         {detalle.abonos.map((abono) => (
-                          <tr key={abono.id} className="hover:bg-slate-50/70">
-                            <td className="py-2 px-2.5 whitespace-nowrap text-slate-700">
+                          <tr key={abono.id} className="hover:bg-zinc-50">
+                            <td className="py-2 px-2.5 whitespace-nowrap text-zinc-800">
                               {new Date(abono.fecha_abono).toLocaleDateString("es-MX", {
                                 year: "numeric",
                                 month: "short",
                                 day: "numeric",
                               })}
                             </td>
-                            <td className="py-2 px-2.5 text-right font-black text-emerald-700">
+                            <td className="py-2 px-2.5 text-right font-mono font-black text-emerald-700">
                               ${Number(abono.monto).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                             </td>
-                            <td className="py-2 px-2.5 text-slate-600">
+                            <td className="py-2 px-2.5 text-zinc-700">
                               {abono.metodo_pago.replace(/_/g, " ")}
                             </td>
-                            <td className="py-2 px-2.5 font-mono text-[11px] text-slate-500">
+                            <td className="py-2 px-2.5 font-mono text-[11px] text-zinc-600">
                               {abono.referencia || "S/R"}
+                            </td>
+                            <td className="py-2 px-2.5 text-center">
+                              {abono.comprobante_url ? (
+                                <a
+                                  href={abono.comprobante_url}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:underline"
+                                >
+                                  <ExternalLink className="w-3 h-3" />
+                                  Ver
+                                </a>
+                              ) : (
+                                <span className="text-zinc-400">—</span>
+                              )}
                             </td>
                           </tr>
                         ))}
@@ -698,18 +853,18 @@ export function DetalleTicketProveedorModal({
                     </table>
                   </div>
                 ) : (
-                  <p className="text-xs text-slate-400 italic py-2">
+                  <p className="text-xs text-zinc-600 py-2">
                     No se han registrado abonos específicos a este ticket aún.
                   </p>
                 )}
               </div>
             </div>
 
-            {/* COLUMNA DERECHA (5 cols en lg): Evidencia / Foto del Ticket / Factura */}
+            {/* COLUMNA DERECHA: Evidencia */}
             <div className="lg:col-span-5 space-y-4">
-              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-sm flex flex-col h-full min-h-[380px]">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 mb-3">
-                  <span className="text-xs font-bold text-slate-800 flex items-center gap-2">
+              <div className="bg-white rounded-xl p-4 border border-zinc-200 shadow-xs flex flex-col h-full min-h-[380px]">
+                <div className="flex items-center justify-between border-b border-zinc-100 pb-2.5 mb-3">
+                  <span className="text-xs font-bold text-zinc-900 flex items-center gap-2">
                     <FileText className="w-4 h-4 text-sky-600" />
                     Comprobante / Ticket Digital
                   </span>
@@ -720,7 +875,7 @@ export function DetalleTicketProveedorModal({
                         href={detalle.evidencia_url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded transition-colors"
+                        className="p-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors"
                         title="Abrir en pestaña nueva"
                       >
                         <ExternalLink className="w-4 h-4" />
@@ -730,7 +885,7 @@ export function DetalleTicketProveedorModal({
                         download={`Ticket_${detalle.folio_ticket_nota || "nota"}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="p-1 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded transition-colors"
+                        className="p-1.5 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors"
                         title="Descargar archivo"
                       >
                         <Download className="w-4 h-4" />
@@ -739,14 +894,13 @@ export function DetalleTicketProveedorModal({
                   )}
                 </div>
 
-                {/* Visor de Evidencia */}
-                <div className="flex-1 bg-slate-900 rounded-xl overflow-hidden flex items-center justify-center min-h-[280px] relative p-2">
+                <div className="flex-1 bg-zinc-900 rounded-xl overflow-hidden flex items-center justify-center min-h-[280px] relative p-2">
                   {detalle?.evidencia_url ? (
                     isPdf ? (
                       <iframe
                         src={detalle.evidencia_url}
                         title={`Ticket ${detalle.folio_ticket_nota}`}
-                        className="w-full h-full min-h-[350px] rounded border border-slate-800 bg-white"
+                        className="w-full h-full min-h-[350px] rounded border border-zinc-800 bg-white"
                       />
                     ) : (
                       <img
@@ -756,27 +910,26 @@ export function DetalleTicketProveedorModal({
                       />
                     )
                   ) : (
-                    <div className="text-center p-6 text-slate-400">
-                      <Receipt className="w-12 h-12 text-slate-600 mx-auto mb-2 opacity-50" />
-                      <p className="font-bold text-slate-300 text-xs">Sin ticket adjunto</p>
-                      <p className="text-[11px] text-slate-500 mt-1 max-w-xs mx-auto">
+                    <div className="text-center p-6 text-zinc-300">
+                      <Receipt className="w-12 h-12 text-zinc-500 mx-auto mb-2" />
+                      <p className="font-bold text-zinc-200 text-xs">Sin ticket adjunto</p>
+                      <p className="text-[11px] text-zinc-400 mt-1 max-w-xs mx-auto">
                         Aún no se ha adjuntado foto ni PDF de este ticket o nota de compra.
                       </p>
                     </div>
                   )}
                 </div>
 
-                {/* Subir o reemplazar archivo */}
-                <div className="mt-3 pt-3 border-t border-slate-100">
-                  <label className="w-full h-11 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer border border-slate-300/80">
+                <div className="mt-3 pt-3 border-t border-zinc-100">
+                  <label className="w-full h-12 bg-zinc-100 hover:bg-zinc-200 text-zinc-900 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer border border-zinc-300">
                     {subiendoEvidencia ? (
                       <>
-                        <Loader2 className="w-4 h-4 animate-spin text-primary" />
+                        <Loader2 className="w-4 h-4 animate-spin text-blue-600" />
                         <span>Subiendo comprobante...</span>
                       </>
                     ) : (
                       <>
-                        <Camera className="w-4 h-4 text-slate-600" />
+                        <Camera className="w-4 h-4 text-zinc-700" />
                         <span>
                           {detalle?.evidencia_url
                             ? "Reemplazar Foto / PDF del Ticket"
@@ -804,20 +957,20 @@ export function DetalleTicketProveedorModal({
           </div>
         </div>
 
-        {/* ========================================================================= */}
-        {/* FOOTER DEL MODAL */}
-        {/* ========================================================================= */}
-        <div className="px-5 py-3 bg-white border-t border-slate-200 flex items-center justify-between text-xs">
-          <span className="text-slate-500">
-            ID de Registro: <strong className="font-mono text-slate-700">{detalle?.id}</strong>
+        {/* FOOTER */}
+        <div className="px-5 py-3 bg-white border-t border-zinc-200 flex items-center justify-between text-xs shrink-0">
+          <span className="text-zinc-600">
+            ID: <strong className="font-mono text-zinc-800">{detalle?.id}</strong>
           </span>
-          <button
-            type="button"
+          <Button
+            variant="default"
+            size="lg"
             onClick={onClose}
-            className="px-5 py-2 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold cursor-pointer transition-colors"
+            disabled={busy}
+            className="h-11 px-5 bg-zinc-900 hover:bg-zinc-800 border-zinc-900"
           >
             Cerrar
-          </button>
+          </Button>
         </div>
       </div>
     </div>

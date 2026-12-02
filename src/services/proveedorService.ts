@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { Database } from "@/types/database.types";
+import { addDaysLocal, getLocalDateString, ordenarComprasFIFO } from "@/lib/proveedoresUtils";
 
 export type Proveedor = Database["public"]["Tables"]["proveedores"]["Row"];
 export type ProveedorInsert = Database["public"]["Tables"]["proveedores"]["Insert"];
@@ -25,6 +26,7 @@ export interface RegistrarAbonoMultiplesTicketsParams {
   proveedor_id: string;
   metodo_pago: "EFECTIVO_CAJA" | "TRANSFERENCIA" | "FONDO_RESERVA" | "OTRO";
   referencia?: string | null;
+  comprobante_url?: string | null;
   items: AbonoMultiTicketItem[];
   monto_general_adicional?: number;
 }
@@ -37,6 +39,18 @@ export interface CompraConProveedor extends CompraProveedor {
     whatsapp: string | null;
     dias_credito: number;
   };
+}
+
+export interface AbonoConRelaciones extends ProveedorAbono {
+  proveedor?: {
+    id: string;
+    nombre_comercial: string;
+  } | null;
+  compra?: {
+    id: string;
+    folio_ticket_nota: string;
+    descripcion: string;
+  } | null;
 }
 
 export interface DetalleTicketCompra extends CompraProveedor {
@@ -99,6 +113,55 @@ export interface ResumenCxP {
   proveedoresConDeuda: number;
   comprasVencidas: number;
   comprasPorVencer: number;
+}
+
+async function subirArchivoStorage(
+  file: File,
+  storagePath: string
+): Promise<{ publicUrl: string | null; storagePath: string | null; error: string | null }> {
+  try {
+    const { error: uploadError } = await supabase.storage
+      .from("proveedores-evidencias")
+      .upload(storagePath, file, {
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+    if (uploadError) {
+      const fallbackPath = `proveedores/${storagePath}`;
+      const { error: fallbackError } = await supabase.storage
+        .from("evidencias-taller")
+        .upload(fallbackPath, file, {
+          cacheControl: "3600",
+          upsert: false,
+        });
+
+      if (fallbackError) throw uploadError;
+
+      const { data: urlData } = supabase.storage
+        .from("evidencias-taller")
+        .getPublicUrl(fallbackPath);
+
+      return {
+        publicUrl: urlData.publicUrl,
+        storagePath: fallbackPath,
+        error: null,
+      };
+    }
+
+    const { data: urlData } = supabase.storage
+      .from("proveedores-evidencias")
+      .getPublicUrl(storagePath);
+
+    return {
+      publicUrl: urlData.publicUrl,
+      storagePath,
+      error: null,
+    };
+  } catch (err: any) {
+    console.error("Error al subir archivo de proveedores:", err);
+    return { publicUrl: null, storagePath: null, error: err.message || "Error al subir archivo" };
+  }
 }
 
 export const ProveedorService = {
@@ -180,54 +243,24 @@ export const ProveedorService = {
     empresaId: string,
     proveedorId: string
   ): Promise<{ publicUrl: string | null; storagePath: string | null; error: string | null }> {
-    try {
-      const extension = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
-      const timestamp = Date.now();
-      const storagePath = `${empresaId}/${proveedorId}/${timestamp}-${sanitizedName}`;
+    const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const timestamp = Date.now();
+    const storagePath = `${empresaId}/${proveedorId}/${timestamp}-${sanitizedName}`;
+    return subirArchivoStorage(file, storagePath);
+  },
 
-      const { error: uploadError } = await supabase.storage
-        .from("proveedores-evidencias")
-        .upload(storagePath, file, {
-          cacheControl: "3600",
-          upsert: false,
-        });
-
-      if (uploadError) {
-        // Fallback a bucket 'evidencias-taller' si proveedores-evidencias no está provisionado
-        const { error: fallbackError } = await supabase.storage
-          .from("evidencias-taller")
-          .upload(`proveedores/${storagePath}`, file, {
-            cacheControl: "3600",
-            upsert: false,
-          });
-
-        if (fallbackError) throw uploadError;
-
-        const { data: urlData } = supabase.storage
-          .from("evidencias-taller")
-          .getPublicUrl(`proveedores/${storagePath}`);
-
-        return {
-          publicUrl: urlData.publicUrl,
-          storagePath: `proveedores/${storagePath}`,
-          error: null,
-        };
-      }
-
-      const { data: urlData } = supabase.storage
-        .from("proveedores-evidencias")
-        .getPublicUrl(storagePath);
-
-      return {
-        publicUrl: urlData.publicUrl,
-        storagePath,
-        error: null,
-      };
-    } catch (err: any) {
-      console.error("Error al subir evidencia de compra a proveedor:", err);
-      return { publicUrl: null, storagePath: null, error: err.message || "Error al subir evidencia" };
-    }
+  /**
+   * Sube el comprobante de un abono / transferencia SPEI al bucket 'proveedores-evidencias'
+   */
+  async subirComprobanteAbono(
+    file: File,
+    empresaId: string,
+    proveedorId: string
+  ): Promise<{ publicUrl: string | null; storagePath: string | null; error: string | null }> {
+    const sanitizedName = file.name.replace(/[^a-zA-Z0-9.-]/g, "_");
+    const timestamp = Date.now();
+    const storagePath = `abonos/${empresaId}/${proveedorId}/${timestamp}-${sanitizedName}`;
+    return subirArchivoStorage(file, storagePath);
   },
 
   /**
@@ -252,7 +285,7 @@ export const ProveedorService = {
   },
 
   /**
-   * Obtiene el historial de compras a proveedores con filtros de garantía y deudas
+   * Obtiene el historial de compras a proveedores con filtros de garantía, deudas y ordenamiento FIFO
    */
   async obtenerCompras(params?: {
     empresaId?: string;
@@ -260,6 +293,9 @@ export const ProveedorService = {
     soloDeudas?: boolean;
     soloGarantiasVigentes?: boolean;
     cajaTurnoId?: string;
+    ordenarPor?: "recientes" | "fifo";
+    desdeFecha?: string;
+    limit?: number;
   }): Promise<{ data: CompraConProveedor[]; error: string | null }> {
     try {
       let query = supabase
@@ -273,19 +309,35 @@ export const ProveedorService = {
             whatsapp,
             dias_credito
           )
-        `)
-        .order("created_at", { ascending: false });
+        `);
+
+      if (params?.ordenarPor === "fifo") {
+        query = query
+          .order("fecha_limite_pago", { ascending: true, nullsFirst: false })
+          .order("fecha_compra", { ascending: true })
+          .order("created_at", { ascending: true });
+      } else {
+        query = query.order("created_at", { ascending: false });
+      }
 
       if (params?.empresaId) query = query.eq("empresa_id", params.empresaId);
       if (params?.proveedorId) query = query.eq("proveedor_id", params.proveedorId);
       if (params?.cajaTurnoId) query = query.eq("caja_turno_id", params.cajaTurnoId);
-      if (params?.soloDeudas) query = query.gt("monto_saldo_pendiente", 0);
+      if (params?.soloDeudas) {
+        query = query.gt("monto_saldo_pendiente", 0).neq("estatus_pago", "CANCELADO");
+      }
       if (params?.soloGarantiasVigentes) query = query.eq("estatus_garantia", "VIGENTE");
+      if (params?.desdeFecha) query = query.gte("fecha_compra", params.desdeFecha);
+      if (params?.limit) query = query.limit(params.limit);
 
       const { data, error } = await query;
       if (error) throw error;
 
-      return { data: (data as any[]) || [], error: null };
+      const list = (data as CompraConProveedor[]) || [];
+      return {
+        data: params?.ordenarPor === "fifo" ? ordenarComprasFIFO(list) : list,
+        error: null,
+      };
     } catch (err: any) {
       console.error("Error al consultar compras a proveedores:", err);
       return { data: [], error: err.message || "Error al consultar compras" };
@@ -314,8 +366,8 @@ export const ProveedorService = {
   },
 
   /**
-   * Registra el pago / abono a múltiples tickets en una sola operación,
-   * amortizando individualmente cada factura y/o aplicando excedentes a la cuenta corriente
+   * Registra el pago / abono a múltiples tickets en una sola transacción atómica vía RPC
+   * (con fallback seguro si el RPC aún no está disponible en entornos de prueba).
    */
   async registrarAbonoMultiplesTickets(
     params: RegistrarAbonoMultiplesTicketsParams
@@ -329,17 +381,62 @@ export const ProveedorService = {
         proveedor_id,
         metodo_pago,
         referencia,
+        comprobante_url,
         items,
         monto_general_adicional,
       } = params;
 
+      const itemsLimpios = (items || [])
+        .filter((it) => Number(it.monto) > 0)
+        .map((it) => ({
+          compra_id: it.compra_id,
+          monto: Number(Number(it.monto).toFixed(2)),
+          folio_ticket_nota: it.folio_ticket_nota || null,
+        }));
+
+      const montoAdicionalLimpio =
+        monto_general_adicional && monto_general_adicional > 0
+          ? Number(Number(monto_general_adicional).toFixed(2))
+          : 0;
+
+      // Intentar RPC atómico en Postgres
+      if (typeof (supabase as any).rpc === "function") {
+        const rpcRes = await (supabase as any).rpc("fn_registrar_abono_multi_ticket", {
+          p_empresa_id: empresa_id,
+          p_proveedor_id: proveedor_id,
+          p_metodo_pago: metodo_pago,
+          p_items: itemsLimpios,
+          p_monto_general_adicional: montoAdicionalLimpio,
+          p_sucursal_id: sucursal_id || null,
+          p_caja_turno_id: caja_turno_id || null,
+          p_caja_fondo_id: caja_fondo_id || null,
+          p_referencia: referencia?.trim() || null,
+          p_comprobante_url: comprobante_url || null,
+        });
+
+        if (rpcRes && !rpcRes.error && rpcRes.data) {
+          const abonosRpc = Array.isArray(rpcRes.data.abonos) ? rpcRes.data.abonos : [];
+          return { success: true, abonosCreados: abonosRpc as ProveedorAbono[], error: null };
+        }
+
+        if (rpcRes?.error) {
+          const code = rpcRes.error.code || "";
+          const msg = String(rpcRes.error.message || "");
+          const isMissingRpc =
+            code === "42883" ||
+            code === "PGRST202" ||
+            msg.includes("Could not find the function");
+          if (!isMissingRpc) {
+            throw rpcRes.error;
+          }
+        }
+      }
+
+      // Fallback secuencial (entornos con mocks heredados)
       const abonosCreados: ProveedorAbono[] = [];
-      const totalTickets = items.filter((it) => it.monto > 0).length;
+      const totalTickets = itemsLimpios.length;
 
-      // 1. Registrar abono por cada ticket seleccionado
-      for (const item of items) {
-        if (item.monto <= 0) continue;
-
+      for (const item of itemsLimpios) {
         let refFinal = referencia?.trim() || "";
         if (totalTickets > 1 && item.folio_ticket_nota) {
           const tag = `(Ticket #${item.folio_ticket_nota})`;
@@ -353,9 +450,10 @@ export const ProveedorService = {
           caja_fondo_id: caja_fondo_id || null,
           proveedor_id,
           compra_id: item.compra_id,
-          monto: Number(item.monto.toFixed(2)),
+          monto: item.monto,
           metodo_pago,
           referencia: refFinal.trim() || null,
+          comprobante_url: comprobante_url || null,
         };
 
         const { data, error } = await supabase
@@ -368,8 +466,7 @@ export const ProveedorService = {
         if (data) abonosCreados.push(data as ProveedorAbono);
       }
 
-      // 2. Si hay excedente o abono general sin ticket asignado
-      if (monto_general_adicional && monto_general_adicional > 0) {
+      if (montoAdicionalLimpio > 0) {
         const payloadGeneral: ProveedorAbonoInsert = {
           empresa_id,
           sucursal_id: sucursal_id || null,
@@ -377,9 +474,10 @@ export const ProveedorService = {
           caja_fondo_id: caja_fondo_id || null,
           proveedor_id,
           compra_id: null,
-          monto: Number(monto_general_adicional.toFixed(2)),
+          monto: montoAdicionalLimpio,
           metodo_pago,
           referencia: referencia ? `${referencia} (Abono general)` : "Abono general a cuenta corriente",
+          comprobante_url: comprobante_url || null,
         };
 
         const { data, error } = await supabase
@@ -400,12 +498,42 @@ export const ProveedorService = {
   },
 
   /**
+   * Cancela o anula un ticket/compra a proveedor y revierte su saldo pendiente
+   */
+  async cancelarCompraProveedor(
+    compraId: string,
+    motivo?: string
+  ): Promise<{
+    success: boolean;
+    saldoRevertido?: number;
+    movimientoCajaRevertido?: boolean;
+    error: string | null;
+  }> {
+    try {
+      const { data, error } = await supabase.rpc("fn_cancelar_compra_proveedor", {
+        p_compra_id: compraId,
+        p_motivo: motivo?.trim() || undefined,
+      });
+
+      if (error) throw error;
+      const saldoRevertido = Number((data as any)?.saldo_revertido || 0);
+      const movimientoCajaRevertido = Boolean((data as any)?.movimiento_caja_revertido);
+      return { success: true, saldoRevertido, movimientoCajaRevertido, error: null };
+    } catch (err: any) {
+      console.error("Error al cancelar compra a proveedor:", err);
+      return { success: false, error: err.message || "Error al cancelar ticket" };
+    }
+  },
+
+  /**
    * Obtiene la lista de abonos realizados a proveedores
    */
   async obtenerAbonos(params?: {
     empresaId?: string;
     proveedorId?: string;
-  }): Promise<{ data: any[]; error: string | null }> {
+    desdeFecha?: string;
+    limit?: number;
+  }): Promise<{ data: AbonoConRelaciones[]; error: string | null }> {
     try {
       let query = supabase
         .from("proveedores_abonos")
@@ -425,10 +553,12 @@ export const ProveedorService = {
 
       if (params?.empresaId) query = query.eq("empresa_id", params.empresaId);
       if (params?.proveedorId) query = query.eq("proveedor_id", params.proveedorId);
+      if (params?.desdeFecha) query = query.gte("fecha_abono", params.desdeFecha);
+      if (params?.limit) query = query.limit(params.limit);
 
       const { data, error } = await query;
       if (error) throw error;
-      return { data: data || [], error: null };
+      return { data: (data as unknown as AbonoConRelaciones[]) || [], error: null };
     } catch (err: any) {
       console.error("Error al obtener abonos de proveedores:", err);
       return { data: [], error: err.message || "Error al consultar abonos" };
@@ -488,7 +618,8 @@ export const ProveedorService = {
         .order("created_at", { ascending: false });
 
       if (error) throw error;
-      return { data: data || [], error: null };
+      const activas = (data || []).filter((c: any) => c.estatus_pago !== "CANCELADO");
+      return { data: activas, error: null };
     } catch (err: any) {
       console.error("Error al obtener compras de la orden:", err);
       return { data: [], error: err.message || "Error al consultar compras de la orden" };
@@ -536,35 +667,52 @@ export const ProveedorService = {
   },
 
   /**
-   * Obtiene el resumen de cuentas por pagar (CxP)
+   * Obtiene el resumen de cuentas por pagar (CxP) con fechas locales y sin compras canceladas
    */
   async obtenerResumenCxP(empresaId: string): Promise<ResumenCxP> {
     try {
-      const { data, error } = await supabase
-        .from("proveedores")
-        .select("saldo_deudor_actual")
-        .eq("empresa_id", empresaId)
-        .gt("saldo_deudor_actual", 0);
+      const today = getLocalDateString();
+      const nextWeek = addDaysLocal(today, 7);
 
-      if (error) throw error;
+      const [provRes, pendientesRes] = await Promise.all([
+        supabase
+          .from("proveedores")
+          .select("saldo_deudor_actual")
+          .eq("empresa_id", empresaId)
+          .eq("activo", true)
+          .gt("saldo_deudor_actual", 0),
+        supabase
+          .from("compras_proveedores")
+          .select("id, fecha_limite_pago")
+          .eq("empresa_id", empresaId)
+          .gt("monto_saldo_pendiente", 0)
+          .neq("estatus_pago", "CANCELADO"),
+      ]);
 
-      const totalDeuda = (data || []).reduce((acc, p) => acc + Number(p.saldo_deudor_actual || 0), 0);
-      const proveedoresConDeuda = (data || []).length;
+      if (provRes.error) throw provRes.error;
 
-      // Consultar compras vencidas
-      const today = new Date().toISOString().split("T")[0];
-      const { data: vencidas } = await supabase
-        .from("compras_proveedores")
-        .select("id")
-        .eq("empresa_id", empresaId)
-        .gt("monto_saldo_pendiente", 0)
-        .lt("fecha_limite_pago", today);
+      const totalDeuda = (provRes.data || []).reduce(
+        (acc, p) => acc + Number(p.saldo_deudor_actual || 0),
+        0
+      );
+      const proveedoresConDeuda = (provRes.data || []).length;
+
+      let comprasVencidas = 0;
+      let comprasPorVencer = 0;
+      for (const c of pendientesRes.data || []) {
+        if (!c.fecha_limite_pago) continue;
+        if (c.fecha_limite_pago < today) {
+          comprasVencidas += 1;
+        } else if (c.fecha_limite_pago <= nextWeek) {
+          comprasPorVencer += 1;
+        }
+      }
 
       return {
         totalDeudaAcumulada: Number(totalDeuda.toFixed(2)),
         proveedoresConDeuda,
-        comprasVencidas: vencidas?.length || 0,
-        comprasPorVencer: proveedoresConDeuda,
+        comprasVencidas,
+        comprasPorVencer,
       };
     } catch (err) {
       console.error("Error al obtener resumen de CxP:", err);
@@ -579,7 +727,7 @@ export const ProveedorService = {
 
   /**
    * Obtiene el detalle integral de un ticket de compra a proveedor,
-   * incluyendo proveedor, orden de servicio vinculada, refacciones y abonos aplicados
+   * consultando en paralelo orden vinculada, refacciones y abonos aplicados
    */
   async obtenerDetalleCompra(
     compraId: string
@@ -610,68 +758,79 @@ export const ProveedorService = {
       if (error) throw error;
       if (!compra) return { data: null, error: "Ticket no encontrado" };
 
-      // Consultar orden y vehículo si está asociada
-      let ordenDetalle: any = null;
-      if (compra.orden_servicio_id) {
-        const { data: ordData } = await supabase
-          .from("ordenes_servicio")
-          .select(`
-            id,
-            folio,
-            estado,
-            estatus_pago,
-            fecha_ingreso,
-            vehiculos (
+      const ordenPromise = compra.orden_servicio_id
+        ? supabase
+            .from("ordenes_servicio")
+            .select(`
               id,
-              marca,
-              modelo,
-              anio,
-              placas,
-              clientes (
+              folio,
+              estado,
+              estatus_pago,
+              fecha_ingreso,
+              vehiculos (
                 id,
-                nombre,
-                telefono
+                marca,
+                modelo,
+                anio,
+                placas,
+                clientes (
+                  id,
+                  nombre,
+                  telefono
+                )
               )
-            )
-          `)
-          .eq("id", compra.orden_servicio_id)
-          .maybeSingle();
+            `)
+            .eq("id", compra.orden_servicio_id)
+            .maybeSingle()
+        : Promise.resolve({ data: null });
 
-        if (ordData) {
-          const veh = (ordData as any).vehiculos;
-          ordenDetalle = {
-            id: ordData.id,
-            folio: ordData.folio,
-            estado: ordData.estado,
-            estatus_pago: ordData.estatus_pago,
-            fecha_ingreso: ordData.fecha_ingreso,
-            vehiculo: veh
-              ? {
-                  id: veh.id,
-                  marca: veh.marca,
-                  modelo: veh.modelo,
-                  anio: veh.anio,
-                  placas: veh.placas,
-                  cliente: veh.clientes
-                    ? {
-                        id: veh.clientes.id,
-                        nombre: veh.clientes.nombre,
-                        telefono: veh.clientes.telefono,
-                      }
-                    : undefined,
-                }
-              : undefined,
-          };
-        }
-      }
-
-      // Consultar refacciones vinculadas a esta compra
-      let { data: refaccionesData } = await supabase
+      const refaccionesPromise = supabase
         .from("orden_servicio_refacciones")
         .select("id, nombre, numero_parte, cantidad, costo_unitario, precio_unitario, subtotal, garantia_especifica, paquete_operacion")
         .eq("compra_proveedor_id", compraId);
 
-      // Fallback si no tienen compra_proveedor_id pero pertenecen a la orden y folio
+      const abonosPromise = supabase
+        .from("proveedores_abonos")
+        .select("id, monto, metodo_pago, referencia, fecha_abono, comprobante_url")
+        .eq("compra_id", compraId)
+        .order("fecha_abono", { ascending: false });
+
+      const [ordRes, refRes, abonosRes] = await Promise.all([
+        ordenPromise,
+        refaccionesPromise,
+        abonosPromise,
+      ]);
+
+      let ordenDetalle: any = null;
+      if (ordRes.data) {
+        const ordData: any = ordRes.data;
+        const veh = ordData.vehiculos;
+        ordenDetalle = {
+          id: ordData.id,
+          folio: ordData.folio,
+          estado: ordData.estado,
+          estatus_pago: ordData.estatus_pago,
+          fecha_ingreso: ordData.fecha_ingreso,
+          vehiculo: veh
+            ? {
+                id: veh.id,
+                marca: veh.marca,
+                modelo: veh.modelo,
+                anio: veh.anio,
+                placas: veh.placas,
+                cliente: veh.clientes
+                  ? {
+                      id: veh.clientes.id,
+                      nombre: veh.clientes.nombre,
+                      telefono: veh.clientes.telefono,
+                    }
+                  : undefined,
+              }
+            : undefined,
+        };
+      }
+
+      let refaccionesData = refRes.data;
       if ((!refaccionesData || refaccionesData.length === 0) && compra.orden_servicio_id && compra.folio_ticket_nota) {
         const { data: fallbackRefacciones } = await supabase
           .from("orden_servicio_refacciones")
@@ -684,18 +843,11 @@ export const ProveedorService = {
         }
       }
 
-      // Consultar abonos aplicados a esta compra
-      const { data: abonosData } = await supabase
-        .from("proveedores_abonos")
-        .select("id, monto, metodo_pago, referencia, fecha_abono, comprobante_url")
-        .eq("compra_id", compraId)
-        .order("fecha_abono", { ascending: false });
-
       const resultado: DetalleTicketCompra = {
         ...(compra as any),
         orden: ordenDetalle,
         refacciones: refaccionesData || [],
-        abonos: abonosData || [],
+        abonos: abonosRes.data || [],
       };
 
       return { data: resultado, error: null };
@@ -725,7 +877,7 @@ export const ProveedorService = {
         .update({
           evidencia_url: uploadRes.publicUrl,
           evidencia_storage_path: uploadRes.storagePath,
-          evidencia_tipo: file.type.includes("pdf") ? "PDF" : "FOTO",
+          evidencia_tipo: file.type.includes("pdf") ? "PDF" : "IMAGE",
           updated_at: new Date().toISOString(),
         })
         .eq("id", compraId);
