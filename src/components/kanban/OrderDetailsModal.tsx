@@ -240,7 +240,7 @@ export function OrderDetailsModal({
   const [guardarEnCatalogo, setGuardarEnCatalogo] = useState(false);
   const [serviceMechanicId, setServiceMechanicId] = useState("");
   const [servicePrice, setServicePrice] = useState<string>("");
-  const [serviceHours, setServiceHours] = useState<string>("1.0");
+  const [serviceCantidad, setServiceCantidad] = useState<string>("1");
   const [serviceCommission, setServiceCommission] = useState<string>("15");
   const [serviceNotes, setServiceNotes] = useState<string>("");
   const [servicePackage, setServicePackage] = useState<string>("Llantas y Ruedas");
@@ -1553,7 +1553,7 @@ export function OrderDetailsModal({
     if (srv) {
       setServiceCustomNombre(srv.nombre);
       setServicePrice(String(srv.precio || 0));
-      setServiceHours(String(srv.horas_estimadas || 1.0));
+      setServiceCantidad("1");
       if (srv.categoria) setServicePackage(srv.categoria);
     }
     const mech = mechanics.find((m) => m.id === (serviceMechanicId || order?.mecanico_id));
@@ -1563,7 +1563,8 @@ export function OrderDetailsModal({
   };
 
   const handleAddService = async () => {
-    const finalNombre = serviceCustomNombre.trim() || availableServices.find((s) => s.id === selectedServiceId)?.nombre;
+    const selectedCatalogSrv = availableServices.find((s) => s.id === selectedServiceId);
+    const finalNombre = serviceCustomNombre.trim() || selectedCatalogSrv?.nombre;
     if (!finalNombre) {
       toast.error("Ingresa el nombre o concepto de la mano de obra");
       return;
@@ -1576,7 +1577,8 @@ export function OrderDetailsModal({
     const targetEmpId = order?.empresa_id || empresa?.id || (isCova ? "b2ad09db-0a34-4876-9ca3-d584c40bd294" : "a0000000-0000-0000-0000-000000000001");
 
     const finalPrice = serviceIsCortesia ? 0.0 : (parseFloat(servicePrice) || 0);
-    const finalHours = parseFloat(serviceHours) || 1.0;
+    const finalCantidad = Math.max(1, parseInt(serviceCantidad, 10) || 1);
+    const finalHours = Number(selectedCatalogSrv?.horas_estimadas) || 1.0;
     const finalPackage = servicePackage || "Mantenimiento y Servicios Generales";
 
     // Si el usuario eligió guardar en catálogo y no existía en availableServices
@@ -1610,7 +1612,7 @@ export function OrderDetailsModal({
       servicio_id: activeServiceId || null,
       concepto_personalizado: finalNombre,
       mecanico_id: serviceMechanicId || order.mecanico_id || null,
-      cantidad: 1,
+      cantidad: finalCantidad,
       horas_labor: finalHours,
       precio_cobrado: finalPrice,
       comision_porcentaje: parseFloat(serviceCommission) || 15,
@@ -1645,6 +1647,7 @@ export function OrderDetailsModal({
       setServiceCustomNombre("");
       setServiceNotes("");
       setServiceIsCortesia(false);
+      setServiceCantidad("1");
       setGuardarEnCatalogo(false);
       toast.info("Mano de obra guardada localmente (Modo sin conexión)");
       onUpdate();
@@ -1670,6 +1673,7 @@ export function OrderDetailsModal({
       setServiceCustomNombre("");
       setServiceNotes("");
       setServiceIsCortesia(false);
+      setServiceCantidad("1");
       setGuardarEnCatalogo(false);
       toast.success("Mano de obra agregada a la orden");
       onUpdate();
@@ -3049,14 +3053,20 @@ export function OrderDetailsModal({
 
         <div className="sm:col-span-1">
           <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-            Horas
+            Cantidad
           </label>
           <input
             type="number"
-            step="0.1"
-            value={serviceHours}
-            onChange={(e) => setServiceHours(e.target.value)}
-            className="w-full h-8 text-xs bg-white border border-slate-300 rounded-md px-2 text-slate-900 tabular-nums"
+            min="1"
+            step="1"
+            value={serviceCantidad}
+            onChange={(e) => setServiceCantidad(e.target.value)}
+            onBlur={() => {
+              if (!serviceCantidad || parseInt(serviceCantidad, 10) < 1) {
+                setServiceCantidad("1");
+              }
+            }}
+            className="w-full h-8 text-xs bg-white border border-slate-300 rounded-md px-2 text-slate-900 tabular-nums text-center font-semibold"
           />
         </div>
 
