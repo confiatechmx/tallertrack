@@ -13,6 +13,7 @@ import {
   MessageSquare,
   Plus,
   Pencil,
+  Trash2,
   ExternalLink,
   ArrowUpRight,
   ArrowDownLeft,
@@ -70,6 +71,7 @@ interface EstadoCuentaTabProps {
   onNuevaCompraProveedor: (proveedorId?: string) => void;
   onAbonarProveedor: (proveedorId?: string) => void;
   onEditarProveedor: (proveedor: Proveedor) => void;
+  onEliminarProveedor?: (proveedor: Proveedor) => void;
 }
 
 const ESTATUS_OPTIONS: SelectOption<string>[] = [
@@ -111,6 +113,7 @@ export const EstadoCuentaTab = React.memo(function EstadoCuentaTab({
   onNuevaCompraProveedor,
   onAbonarProveedor,
   onEditarProveedor,
+  onEliminarProveedor,
 }: EstadoCuentaTabProps) {
   const [subTab, setSubTab] = useState<EstadoCuentaSubTab>("notas");
   const [exportingExcel, setExportingExcel] = useState(false);
@@ -464,6 +467,17 @@ export const EstadoCuentaTab = React.memo(function EstadoCuentaTab({
               >
                 Editar
               </Button>
+              {onEliminarProveedor && (
+                <Button
+                  variant="outline"
+                  size="default"
+                  className="h-11 text-rose-700 border-rose-200 hover:bg-rose-50 hover:text-rose-800"
+                  onClick={() => onEliminarProveedor(selectedProveedor)}
+                  leftIcon={<Trash2 className="w-4 h-4" />}
+                >
+                  Eliminar
+                </Button>
+              )}
               <Button
                 variant="outline"
                 size="default"
@@ -679,6 +693,8 @@ export const EstadoCuentaTab = React.memo(function EstadoCuentaTab({
                 if (val === "TODOS" && subTab === "kardex") setSubTab("notas");
               }}
               options={proveedorOptions}
+              searchable
+              searchPlaceholder="Buscar proveedor..."
               variant="default"
               triggerClassName="h-11 min-w-[220px]"
             />

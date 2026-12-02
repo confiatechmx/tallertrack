@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { CustomSelect } from "@/components/ui/Select";
 import { Loader2, Wrench, Clock, DollarSign } from "lucide-react";
 
 export interface Service {
@@ -142,18 +143,19 @@ export function ServiceForm({ initialData, onSuccess, onCancel }: ServiceFormPro
             </div>
             <div className="sm:col-span-2">
               <label className={labelClasses}>Categoría Operativa *</label>
-              <select
-                name="categoria"
+              <CustomSelect
                 value={formData.categoria}
-                onChange={handleChange}
-                className={inputClasses}
-              >
-                {SERVICE_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) =>
+                  setFormData((prev) => ({ ...prev, categoria: val }))
+                }
+                options={SERVICE_CATEGORIES.map((cat) => ({
+                  value: cat,
+                  label: cat,
+                }))}
+                variant="default"
+                className="w-full"
+                triggerClassName="h-9 text-xs font-medium border-slate-200 rounded-xl"
+              />
             </div>
           </div>
 

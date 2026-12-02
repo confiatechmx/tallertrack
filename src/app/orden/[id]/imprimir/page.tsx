@@ -75,6 +75,7 @@ export default function StandaloneOrderPrintPage() {
         refacciones: portal.refacciones || [],
         llantas: portal.llantas || [],
         dvi: portal.dvi || [],
+        fotos_inspeccion: portal.fotos_inspeccion || [],
         pagos: portal.pagos || [],
         trabajos_diferidos: difData || [],
       };

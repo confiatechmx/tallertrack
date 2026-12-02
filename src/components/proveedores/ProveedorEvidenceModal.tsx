@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { CustomSelect, SelectOption } from "@/components/ui/Select";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { ProveedorService, Proveedor, CompraProveedorInsert } from "@/services/proveedorService";
 import {
   addDaysLocal,
@@ -104,6 +105,7 @@ export function ProveedorEvidenceModal({
   const [isDescripcionCustom, setIsDescripcionCustom] = useState(false);
   const [montoCosto, setMontoCosto] = useState<string>(defaultMonto > 0 ? String(defaultMonto) : "");
   const [fuentePago, setFuentePago] = useState<FuentePago>("CAJA_CHICA");
+  const [fechaCompra, setFechaCompra] = useState<string>(() => getLocalDateString());
   const [mesesGarantia, setMesesGarantia] = useState<number>(1);
   const [notasGarantia, setNotasGarantia] = useState<string>("");
 
@@ -155,6 +157,7 @@ export function ProveedorEvidenceModal({
 
     setErrorMsg(null);
     setFolioTicket("");
+    setFechaCompra(getLocalDateString());
     setNotasGarantia("");
     setSelectedFile(null);
     setPreviewUrl(null);
@@ -349,9 +352,9 @@ export function ProveedorEvidenceModal({
 
       const prov = proveedores.find((p) => p.id === proveedorId);
       const diasCredito = prov?.dias_credito || 0;
-      const fechaCompra = getLocalDateString();
-      const fechaLimitePago = addDaysLocal(fechaCompra, diasCredito);
-      const fechaVencGarantia = addMonthsLocal(fechaCompra, mesesGarantia);
+      const fechaCompraVal = fechaCompra || getLocalDateString();
+      const fechaLimitePago = addDaysLocal(fechaCompraVal, diasCredito);
+      const fechaVencGarantia = addMonthsLocal(fechaCompraVal, mesesGarantia);
 
       const totalItemsCount = selectedRefaccionIds.length + selectedServicioIds.length;
       const defaultDesc = `Ticket #${folioTicket.trim()} (${totalItemsCount} conceptos)`;
@@ -370,7 +373,7 @@ export function ProveedorEvidenceModal({
         estatus_pago: fuentePago === "CREDITO_PENDIENTE" ? "PENDIENTE" : "PAGADO",
         monto_pagado: fuentePago === "CREDITO_PENDIENTE" ? 0.0 : Number(numericMonto.toFixed(2)),
         monto_saldo_pendiente: fuentePago === "CREDITO_PENDIENTE" ? Number(numericMonto.toFixed(2)) : 0.0,
-        fecha_compra: fechaCompra,
+        fecha_compra: fechaCompraVal,
         fecha_limite_pago: fechaLimitePago,
         evidencia_url: evidenciaUrl,
         evidencia_storage_path: storagePath,
@@ -629,8 +632,8 @@ export function ProveedorEvidenceModal({
               </div>
             )}
 
-            {/* Proveedor y Folio */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            {/* Proveedor, Folio y Fecha de Compra */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-bold text-zinc-800 mb-1.5">
                   Proveedor *
@@ -640,6 +643,8 @@ export function ProveedorEvidenceModal({
                   onChange={handleProveedorChange}
                   options={proveedorOptions}
                   disabled={loadingProveedores}
+                  searchable
+                  searchPlaceholder="Buscar proveedor..."
                   placeholder={loadingProveedores ? "Cargando catálogo..." : "Selecciona proveedor..."}
                   variant="touch"
                   className="w-full"
@@ -662,6 +667,20 @@ export function ProveedorEvidenceModal({
                     className="w-full h-12 pl-9 pr-3 text-sm bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-blue-600 font-bold text-zinc-900"
                   />
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-zinc-800 mb-1.5">
+                  Fecha de Compra *
+                </label>
+                <DatePicker
+                  value={fechaCompra}
+                  onChange={(val) => setFechaCompra(val || getLocalDateString())}
+                  clearable={false}
+                  variant="touch"
+                  className="w-full"
+                  ariaLabel="Fecha de Compra"
+                />
               </div>
             </div>
 

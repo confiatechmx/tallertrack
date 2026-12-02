@@ -15,6 +15,7 @@ import {
   MessageSquare,
   DollarSign,
   Pencil,
+  Trash2,
   AlertTriangle,
   ArrowUpDown,
 } from "lucide-react";
@@ -48,6 +49,7 @@ interface ProveedoresDirectorioTabProps {
   onVerEstadoCuenta: (proveedorId: string) => void;
   onAbonarProveedor: (proveedorId: string) => void;
   onEditarProveedor: (proveedor: Proveedor) => void;
+  onEliminarProveedor: (proveedor: Proveedor) => void;
 }
 
 const SORT_OPTIONS: SelectOption<DirectorioSortKey>[] = [
@@ -81,6 +83,7 @@ export const ProveedoresDirectorioTab = React.memo(function ProveedoresDirectori
   onVerEstadoCuenta,
   onAbonarProveedor,
   onEditarProveedor,
+  onEliminarProveedor,
 }: ProveedoresDirectorioTabProps) {
   const hoy = getLocalDateString();
 
@@ -195,14 +198,25 @@ export const ProveedoresDirectorioTab = React.memo(function ProveedoresDirectori
             </div>
 
             <div className="flex flex-col items-end gap-1 shrink-0">
-              <button
-                type="button"
-                onClick={() => onEditarProveedor(prov)}
-                className="p-2 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer"
-                title={`Editar ${prov.nombre_comercial}`}
-              >
-                <Pencil className="w-4 h-4" />
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onEditarProveedor(prov)}
+                  className="p-2 text-zinc-600 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg transition-colors cursor-pointer"
+                  title={`Editar ${prov.nombre_comercial}`}
+                >
+                  <Pencil className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onEliminarProveedor(prov)}
+                  className="p-2 text-zinc-500 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                  title={`Eliminar ${prov.nombre_comercial}`}
+                  aria-label={`Eliminar proveedor ${prov.nombre_comercial}`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
               {prov.dias_credito > 0 ? (
                 <Badge variant="outline" size="sm" className="font-mono">
                   {prov.dias_credito}d crédito
@@ -628,6 +642,15 @@ export const ProveedoresDirectorioTab = React.memo(function ProveedoresDirectori
                                 title="Editar proveedor"
                               >
                                 <Pencil className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onEliminarProveedor(prov)}
+                                className="p-2 rounded-lg text-zinc-500 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                                title="Eliminar proveedor"
+                                aria-label={`Eliminar proveedor ${prov.nombre_comercial}`}
+                              >
+                                <Trash2 className="w-4 h-4" />
                               </button>
                               {prov.whatsapp && (
                                 <a

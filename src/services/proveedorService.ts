@@ -1,6 +1,12 @@
 import { supabase } from "@/lib/supabase";
 import { Database } from "@/types/database.types";
 import { addDaysLocal, getLocalDateString, ordenarComprasFIFO } from "@/lib/proveedoresUtils";
+import { auditLogService } from "@/services/auditLogService";
+import type {
+  DeleteBlockerItem,
+  DeleteCheckResult,
+  DeleteExecutionResult,
+} from "@/types/deletion";
 
 export type Proveedor = Database["public"]["Tables"]["proveedores"]["Row"];
 export type ProveedorInsert = Database["public"]["Tables"]["proveedores"]["Insert"];
@@ -888,6 +894,200 @@ export const ProveedorService = {
     } catch (err: any) {
       console.error("Error al adjuntar evidencia a ticket:", err);
       return { publicUrl: null, error: err.message || "Error al adjuntar evidencia" };
+    }
+  },
+
+  /**
+   * Verifica saldo deudor y dependencias (compras, abonos, refacciones en órdenes) antes de eliminar un proveedor.
+   * Falla de forma segura (canDelete: false) si ocurre cualquier error de consulta.
+   */
+  async verificarEliminacionProveedor(
+    proveedorId: string,
+    empresaId?: string
+  ): Promise<DeleteCheckResult> {
+    try {
+      let provQuery = supabase
+        .from("proveedores")
+        .select("id, nombre_comercial, saldo_deudor_actual")
+        .eq("id", proveedorId);
+      if (empresaId) provQuery = provQuery.eq("empresa_id", empresaId);
+
+      let comprasQuery = supabase
+        .from("compras_proveedores")
+        .select("id", { count: "exact", head: true })
+        .eq("proveedor_id", proveedorId);
+      if (empresaId) comprasQuery = comprasQuery.eq("empresa_id", empresaId);
+
+      let abonosQuery = supabase
+        .from("proveedores_abonos")
+        .select("id", { count: "exact", head: true })
+        .eq("proveedor_id", proveedorId);
+      if (empresaId) abonosQuery = abonosQuery.eq("empresa_id", empresaId);
+
+      let refaccionesQuery = supabase
+        .from("orden_servicio_refacciones")
+        .select("id", { count: "exact", head: true })
+        .eq("proveedor_id", proveedorId);
+      if (empresaId) refaccionesQuery = refaccionesQuery.eq("empresa_id", empresaId);
+
+      const [provRes, comprasRes, abonosRes, refaccionesRes] = await Promise.all([
+        provQuery.maybeSingle(),
+        comprasQuery,
+        abonosQuery,
+        refaccionesQuery,
+      ]);
+
+      const queryError =
+        provRes.error ||
+        comprasRes.error ||
+        abonosRes.error ||
+        refaccionesRes.error;
+
+      if (queryError) {
+        console.error("Error al verificar historial del proveedor:", queryError);
+        return {
+          canDelete: false,
+          blockers: [],
+          error:
+            "No se pudo verificar el historial asociado del proveedor. Intenta nuevamente.",
+        };
+      }
+
+      const blockers: DeleteBlockerItem[] = [];
+      const saldoDeudor = Number((provRes.data as any)?.saldo_deudor_actual || 0);
+      if (saldoDeudor > 0) {
+        blockers.push({
+          key: "saldo_deudor",
+          label: `Saldo deudor pendiente ($${saldoDeudor.toLocaleString("es-MX", {
+            minimumFractionDigits: 2,
+          })})`,
+          detail: "El proveedor aún tiene saldo pendiente en cuentas por pagar.",
+        });
+      }
+
+      const comprasCount = comprasRes.count ?? 0;
+      if (comprasCount > 0) {
+        blockers.push({
+          key: "compras_proveedores",
+          count: comprasCount,
+          label: `${comprasCount} ${
+            comprasCount === 1
+              ? "compra / ticket registrado"
+              : "compras / tickets registrados"
+          }`,
+          detail: "Tiene compras, facturas o garantías registradas en el historial.",
+        });
+      }
+
+      const abonosCount = abonosRes.count ?? 0;
+      if (abonosCount > 0) {
+        blockers.push({
+          key: "proveedores_abonos",
+          count: abonosCount,
+          label: `${abonosCount} ${
+            abonosCount === 1
+              ? "abono / pago registrado"
+              : "abonos / pagos registrados"
+          }`,
+          detail: "Tiene pagos o abonos vinculados en cuentas por pagar y caja.",
+        });
+      }
+
+      const refaccionesCount = refaccionesRes.count ?? 0;
+      if (refaccionesCount > 0) {
+        blockers.push({
+          key: "orden_servicio_refacciones",
+          count: refaccionesCount,
+          label: `${refaccionesCount} ${
+            refaccionesCount === 1
+              ? "refacción vinculada en órdenes de servicio"
+              : "refacciones vinculadas en órdenes de servicio"
+          }`,
+          detail: "Está referenciado como proveedor de refacciones en órdenes del taller.",
+        });
+      }
+
+      return {
+        canDelete: blockers.length === 0,
+        blockers,
+        warnings: [],
+        error: null,
+      };
+    } catch (err: any) {
+      console.error("Error inesperado verificando eliminación de proveedor:", err);
+      return {
+        canDelete: false,
+        blockers: [],
+        error:
+          err?.message ||
+          "No se pudo verificar el historial asociado del proveedor. Intenta nuevamente.",
+      };
+    }
+  },
+
+  /**
+   * Elimina un proveedor solo si no tiene saldo deudor, compras, abonos ni refacciones vinculadas.
+   */
+  async eliminarProveedor(params: {
+    proveedorId: string;
+    empresaId?: string;
+    nombre?: string;
+  }): Promise<DeleteExecutionResult> {
+    const { proveedorId, empresaId, nombre } = params;
+
+    const check = await this.verificarEliminacionProveedor(proveedorId, empresaId);
+    if (check.error) {
+      return { success: false, error: check.error };
+    }
+    if (!check.canDelete) {
+      return {
+        success: false,
+        blockers: check.blockers,
+        error: "Este proveedor tiene registros asociados y no puede eliminarse.",
+      };
+    }
+
+    try {
+      let deleteQuery = supabase
+        .from("proveedores")
+        .delete()
+        .eq("id", proveedorId);
+      if (empresaId) {
+        deleteQuery = deleteQuery.eq("empresa_id", empresaId);
+      }
+
+      const { error } = await deleteQuery;
+      if (error) {
+        if (error.code === "23503") {
+          return {
+            success: false,
+            error:
+              "No se puede eliminar este proveedor porque tiene compras, abonos o refacciones asociadas.",
+          };
+        }
+        return {
+          success: false,
+          error: error.message || "No se pudo eliminar el proveedor.",
+        };
+      }
+
+      auditLogService
+        .logCustomEvent({
+          entityType: "proveedores",
+          entityId: proveedorId,
+          action: "DELETE",
+          severity: "WARNING",
+          summary: `Eliminó al proveedor "${nombre || proveedorId}"`,
+        })
+        .catch(() => {});
+
+      return { success: true, error: null };
+    } catch (err: any) {
+      console.error("Error al eliminar proveedor:", err);
+      return {
+        success: false,
+        error: err?.message || "No se pudo eliminar el proveedor.",
+      };
     }
   },
 };

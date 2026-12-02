@@ -3,6 +3,8 @@
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useTenant } from "@/context/TenantContext";
+import { CustomSelect } from "@/components/ui/Select";
+import { DatePicker } from "@/components/ui/DatePicker";
 import {
   BarChart,
   Bar,
@@ -39,7 +41,26 @@ import {
   CheckCircle2,
 } from "lucide-react";
 
-type DateRange = "7d" | "30d" | "month" | "year";
+type DateRange = "7d" | "30d" | "month" | "year" | "custom";
+
+function formatLocalYmd(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function parseYmdToLocalBoundary(ymd: string, endOfDay: boolean): Date | null {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(ymd);
+  if (!m) return null;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (endOfDay) {
+    d.setHours(23, 59, 59, 999);
+  } else {
+    d.setHours(0, 0, 0, 0);
+  }
+  return d;
+}
 
 const PIE_COLORS = ["#0284c7", "#10b981", "#f59e0b", "#6366f1"];
 
@@ -50,6 +71,12 @@ export default function ReportesPage() {
   const [isMounted, setIsMounted] = useState(false);
   const [loading, setLoading] = useState(true);
   const [dateRange, setDateRange] = useState<DateRange>("30d");
+  const [customStartDate, setCustomStartDate] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(d.getDate() - 30);
+    return formatLocalYmd(d);
+  });
+  const [customEndDate, setCustomEndDate] = useState<string>(() => formatLocalYmd(new Date()));
   const [selectedBranchId, setSelectedBranchId] = useState<string>("all");
 
   const [ordenes, setOrdenes] = useState<any[]>([]);
@@ -157,7 +184,7 @@ export default function ReportesPage() {
   // Date Range Filtering (with timezone end-of-day safety)
   const filteredData = useMemo(() => {
     const now = new Date();
-    const endOfDay = new Date();
+    let endOfDay = new Date();
     endOfDay.setHours(23, 59, 59, 999);
 
     let startDate = new Date();
@@ -171,6 +198,18 @@ export default function ReportesPage() {
       startDate = new Date(now.getFullYear(), now.getMonth(), 1, 0, 0, 0);
     } else if (dateRange === "year") {
       startDate = new Date(now.getFullYear(), 0, 1, 0, 0, 0);
+    } else if (dateRange === "custom") {
+      const parsedStart = parseYmdToLocalBoundary(customStartDate, false);
+      const parsedEnd = parseYmdToLocalBoundary(customEndDate, true);
+      if (parsedStart) {
+        startDate = parsedStart;
+      } else {
+        startDate.setDate(now.getDate() - 30);
+        startDate.setHours(0, 0, 0, 0);
+      }
+      if (parsedEnd) {
+        endOfDay = parsedEnd;
+      }
     }
 
     const filteredOrders = ordenes.filter((o) => {
@@ -195,7 +234,7 @@ export default function ReportesPage() {
       startDate,
       endDate: endOfDay,
     };
-  }, [ordenes, pagos, diferidos, dateRange]);
+  }, [ordenes, pagos, diferidos, dateRange, customStartDate, customEndDate]);
 
   // Aggregate Core Financial Metrics
   const metrics = useMemo(() => {
@@ -509,20 +548,25 @@ export default function ReportesPage() {
         <div className="flex flex-wrap items-center gap-2.5 no-print">
           {/* Branch Filter */}
           {sucursales && sucursales.length > 1 && (
-            <div className="flex items-center gap-1.5 bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 shadow-2xs text-xs font-semibold">
-              <Building2 size={14} className="text-slate-500" />
-              <select
+            <div className="flex items-center gap-1.5">
+              <CustomSelect
                 value={selectedBranchId}
-                onChange={(e) => setSelectedBranchId(e.target.value)}
-                className="bg-transparent text-slate-800 font-bold focus:outline-none cursor-pointer"
-              >
-                <option value="all">Todas las Sucursales</option>
-                {sucursales.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nombre}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setSelectedBranchId(val)}
+                options={[
+                  {
+                    value: "all",
+                    label: "Todas las Sucursales",
+                    icon: <Building2 size={14} className="text-slate-500" />,
+                  },
+                  ...sucursales.map((s) => ({
+                    value: s.id,
+                    label: s.nombre,
+                    icon: <Building2 size={14} className="text-blue-600" />,
+                  })),
+                ]}
+                variant="compact"
+                triggerClassName="h-9 bg-white border-slate-300 shadow-2xs text-xs font-bold text-slate-800"
+              />
             </div>
           )}
 
@@ -560,7 +604,39 @@ export default function ReportesPage() {
             >
               Año Actual
             </button>
+            <button
+              onClick={() => setDateRange("custom")}
+              className={`px-2.5 py-1 rounded transition-colors cursor-pointer ${
+                dateRange === "custom" ? "bg-blue-600 text-white font-extrabold" : "hover:text-slate-900"
+              }`}
+            >
+              Personalizado
+            </button>
           </div>
+
+          {dateRange === "custom" && (
+            <div className="flex items-center gap-1.5">
+              <DatePicker
+                value={customStartDate}
+                maxDate={customEndDate || undefined}
+                onChange={(val) => val && setCustomStartDate(val)}
+                clearable={false}
+                variant="compact"
+                triggerClassName="h-9 border-slate-300"
+                ariaLabel="Fecha inicio reporte"
+              />
+              <span className="text-xs font-bold text-slate-400">–</span>
+              <DatePicker
+                value={customEndDate}
+                minDate={customStartDate || undefined}
+                onChange={(val) => val && setCustomEndDate(val)}
+                clearable={false}
+                variant="compact"
+                triggerClassName="h-9 border-slate-300"
+                ariaLabel="Fecha fin reporte"
+              />
+            </div>
+          )}
 
           {/* Action Buttons */}
           <button

@@ -16,13 +16,17 @@ import {
   Crown,
   Users,
   ChevronRight,
-  UserCheck
+  UserCheck,
+  Trash2
 } from "lucide-react";
+import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useTenant } from "@/context/TenantContext";
 import { Modal } from "@/components/ui/Modal";
 import { ClientForm, ClientFormData } from "@/components/clientes/ClientForm";
 import { VehicleForm } from "@/components/clientes/VehicleForm";
+import { DeleteEntityModal } from "@/components/common/DeleteEntityModal";
+import { ClienteService } from "@/services/clienteService";
 
 interface Vehicle {
   id: string;
@@ -125,6 +129,7 @@ export default function ClientesPage() {
   const [isVehicleModalOpen, setIsVehicleModalOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
+  const [clientToDelete, setClientToDelete] = useState<Client | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [filterMode, setFilterMode] = useState<FilterMode>("ALL");
   const router = useRouter();
@@ -604,6 +609,19 @@ export default function ClientesPage() {
                             <Edit3 size={14} />
                           </button>
 
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setClientToDelete(client);
+                            }}
+                            className="p-1.5 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            title="Eliminar cliente"
+                            aria-label={`Eliminar cliente ${client.nombre}`}
+                          >
+                            <Trash2 size={14} />
+                          </button>
+
                           <ChevronRight size={15} className="text-slate-300 group-hover:text-slate-600 transition-colors" />
                         </div>
                       </td>
@@ -680,6 +698,18 @@ export default function ClientesPage() {
                           <MessageCircle size={14} />
                         </a>
                       )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setClientToDelete(client);
+                        }}
+                        className="p-2 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition-colors cursor-pointer"
+                        title="Eliminar cliente"
+                        aria-label={`Eliminar cliente ${client.nombre}`}
+                      >
+                        <Trash2 size={14} />
+                      </button>
                       <button
                         type="button"
                         onClick={(e) => {
@@ -789,6 +819,43 @@ export default function ClientesPage() {
           />
         )}
       </Modal>
+
+      {/* Modal de Verificación y Confirmación para Eliminar Cliente */}
+      {clientToDelete && (
+        <DeleteEntityModal
+          isOpen={Boolean(clientToDelete)}
+          onClose={() => setClientToDelete(null)}
+          entityType="cliente"
+          entityName={clientToDelete.nombre}
+          entitySubtitle={[
+            clientToDelete.empresa,
+            clientToDelete.telefono !== "Sin teléfono" ? clientToDelete.telefono : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          entityKey={clientToDelete.id}
+          onCheck={() =>
+            ClienteService.verificarEliminacionCliente(
+              clientToDelete.id,
+              empresa?.id
+            )
+          }
+          onConfirmDelete={() =>
+            ClienteService.eliminarCliente({
+              clienteId: clientToDelete.id,
+              empresaId: empresa?.id,
+              nombre: clientToDelete.nombre,
+            })
+          }
+          onDeleted={() => {
+            toast.success(
+              `Cliente "${clientToDelete.nombre}" eliminado correctamente`
+            );
+            setClientToDelete(null);
+            fetchClients();
+          }}
+        />
+      )}
     </div>
   );
 }

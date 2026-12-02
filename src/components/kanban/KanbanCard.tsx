@@ -11,6 +11,7 @@ import {
   MapPin,
   ShieldCheck,
   CheckCircle2,
+  Camera,
 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 
@@ -43,6 +44,7 @@ export interface Order {
   paidAmount: number;
   aprobadoClienteNombre?: string | null;
   isExpress?: boolean;
+  visualPhotoCount?: number;
   dviCounts: {
     rojo: number;
     amarillo: number;
@@ -213,15 +215,25 @@ export const KanbanCard = memo(function KanbanCard({ order, onClick, onDeliverOr
               </span>
             )}
 
-            {order.mechanicName ? (
-              <span
-                className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-50 text-slate-600 border border-slate-200/70 truncate max-w-[85px]"
-                title={`Técnico: ${order.mechanicName}`}
-              >
-                <Wrench size={9} className="text-blue-500 shrink-0" />
-                <span className="truncate">{order.mechanicName.split(" ")[0]}</span>
-              </span>
-            ) : null}
+              {order.mechanicName ? (
+                <span
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-50 text-slate-600 border border-slate-200/70 truncate max-w-[85px]"
+                  title={`Técnico: ${order.mechanicName}`}
+                >
+                  <Wrench size={9} className="text-blue-500 shrink-0" />
+                  <span className="truncate">{order.mechanicName.split(" ")[0]}</span>
+                </span>
+              ) : null}
+
+              {typeof order.visualPhotoCount === "number" && order.visualPhotoCount > 0 && (
+                <span
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200 shrink-0 tabular-nums"
+                  title={`${order.visualPhotoCount} fotografía(s) de inspección visual`}
+                >
+                  <Camera size={9} className="text-emerald-700 shrink-0" />
+                  <span>{order.visualPhotoCount}</span>
+                </span>
+              )}
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">

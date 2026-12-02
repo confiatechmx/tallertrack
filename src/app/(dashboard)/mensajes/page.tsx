@@ -3,6 +3,7 @@
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Search, Send, MessageSquare, Plus, User, MoreVertical, Phone, Loader2, Globe, Camera } from "lucide-react";
+import { CustomSelect } from "@/components/ui/Select";
 import { supabase } from "../../../lib/supabase";
 
 interface ChatSession {
@@ -391,13 +392,20 @@ export default function MensajesInboxPage() {
                       </div>
                       <div className="col-span-2 md:col-span-1">
                         <label className="block text-xs font-bold text-zinc-700 mb-1 uppercase tracking-wider">Fuente</label>
-                        <select value={oppFuente} onChange={e => setOppFuente(e.target.value)} className="w-full px-3 py-2 bg-white border border-blue-200 rounded-lg text-sm focus:outline-none focus:border-blue-500">
-                          <option value="Facebook">Facebook</option>
-                          <option value="Instagram">Instagram</option>
-                          <option value="WhatsApp">WhatsApp</option>
-                          <option value="Google">Google Ads</option>
-                          <option value="Referido">Referido</option>
-                        </select>
+                        <CustomSelect
+                          value={oppFuente}
+                          onChange={(val) => setOppFuente(val)}
+                          options={[
+                            { value: "Facebook", label: "Facebook" },
+                            { value: "Instagram", label: "Instagram" },
+                            { value: "WhatsApp", label: "WhatsApp" },
+                            { value: "Google", label: "Google Ads" },
+                            { value: "Referido", label: "Referido" },
+                          ]}
+                          variant="default"
+                          className="w-full"
+                          triggerClassName="h-9.5 bg-white border-blue-200 rounded-lg text-sm"
+                        />
                       </div>
                       <div className="col-span-2">
                         <label className="block text-xs font-bold text-zinc-700 mb-1 uppercase tracking-wider">Notas Internas</label>

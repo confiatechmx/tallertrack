@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
+import { DeleteEntityModal } from "@/components/common/DeleteEntityModal";
 import { useTenant } from "@/context/TenantContext";
 import { CajaTurnoService } from "@/services/cajaTurnoService";
 import {
@@ -119,6 +120,7 @@ export default function ProveedoresPage() {
 
   const [isProvModalOpen, setIsProvModalOpen] = useState(false);
   const [editingProveedor, setEditingProveedor] = useState<Proveedor | null>(null);
+  const [proveedorToDelete, setProveedorToDelete] = useState<Proveedor | null>(null);
 
   const [ticketDetalleModal, setTicketDetalleModal] = useState<{
     isOpen: boolean;
@@ -291,6 +293,10 @@ export default function ProveedoresPage() {
   const handleOpenEditarProveedor = useCallback((prov: Proveedor) => {
     setEditingProveedor(prov);
     setIsProvModalOpen(true);
+  }, []);
+
+  const handleRequestEliminarProveedor = useCallback((prov: Proveedor) => {
+    setProveedorToDelete(prov);
   }, []);
 
   const handleOpenNuevaCompra = useCallback((provId?: string) => {
@@ -549,6 +555,7 @@ export default function ProveedoresPage() {
           onVerEstadoCuenta={handleVerEstadoCuenta}
           onAbonarProveedor={handleOpenAbonoModal}
           onEditarProveedor={handleOpenEditarProveedor}
+          onEliminarProveedor={handleRequestEliminarProveedor}
         />
       )}
 
@@ -576,6 +583,7 @@ export default function ProveedoresPage() {
           onNuevaCompraProveedor={handleOpenNuevaCompra}
           onAbonarProveedor={handleOpenAbonoModal}
           onEditarProveedor={handleOpenEditarProveedor}
+          onEliminarProveedor={handleRequestEliminarProveedor}
         />
       )}
 
@@ -669,6 +677,48 @@ export default function ProveedoresPage() {
           proveedorEditar={editingProveedor}
           defaultCategoria={categoriaSeleccionada}
           onSaved={() => {
+            cargarDatosCompletos();
+          }}
+        />
+      )}
+
+      {proveedorToDelete && (
+        <DeleteEntityModal
+          isOpen={Boolean(proveedorToDelete)}
+          onClose={() => setProveedorToDelete(null)}
+          entityType="proveedor"
+          entityName={proveedorToDelete.nombre_comercial}
+          entitySubtitle={[
+            proveedorToDelete.razon_social,
+            proveedorToDelete.rfc ? `RFC: ${proveedorToDelete.rfc}` : null,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          entityKey={proveedorToDelete.id}
+          onCheck={() =>
+            ProveedorService.verificarEliminacionProveedor(
+              proveedorToDelete.id,
+              empresaId
+            )
+          }
+          onConfirmDelete={() =>
+            ProveedorService.eliminarProveedor({
+              proveedorId: proveedorToDelete.id,
+              empresaId,
+              nombre: proveedorToDelete.nombre_comercial,
+            })
+          }
+          onDeleted={() => {
+            toast.success(
+              `Proveedor "${proveedorToDelete.nombre_comercial}" eliminado correctamente`
+            );
+            if (selectedProveedorId === proveedorToDelete.id) {
+              setSelectedProveedorId("TODOS");
+            }
+            if (garantiaProveedorId === proveedorToDelete.id) {
+              setGarantiaProveedorId("TODOS");
+            }
+            setProveedorToDelete(null);
             cargarDatosCompletos();
           }}
         />

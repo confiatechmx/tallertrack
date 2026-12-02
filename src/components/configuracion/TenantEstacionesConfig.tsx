@@ -14,6 +14,7 @@ import {
   Car,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CustomSelect } from "@/components/ui/Select";
 import {
   TenantEstacionesService,
   TenantEstacionTrabajo,
@@ -303,17 +304,17 @@ export function TenantEstacionesConfig({ empresaId, sucursalId }: TenantEstacion
                   <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
                     Tipo de Estación *
                   </label>
-                  <select
+                  <CustomSelect<typeof formTipo>
                     value={formTipo}
-                    onChange={(e) => setFormTipo(e.target.value as any)}
-                    className="w-full h-9 bg-white border border-slate-300 rounded-lg px-2 text-xs font-bold text-slate-900 focus:ring-1 focus:ring-emerald-500"
-                  >
-                    {TIPOS_ESTACION.map((t) => (
-                      <option key={t.value} value={t.value}>
-                        {t.label}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setFormTipo(val)}
+                    options={TIPOS_ESTACION.map((t) => ({
+                      value: t.value as typeof formTipo,
+                      label: t.label,
+                    }))}
+                    variant="compact"
+                    className="w-full"
+                    triggerClassName="h-9 bg-white border-slate-300 rounded-lg text-xs font-bold text-slate-900"
+                  />
                 </div>
 
                 <div>

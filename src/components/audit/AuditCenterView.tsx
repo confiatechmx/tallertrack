@@ -25,6 +25,8 @@ import { auditLogService, AuditLogRecord, AuditLogFilters } from "@/services/aud
 import { AuditSeverityBadge } from "./AuditSeverityBadge";
 import { AuditChangesDiff } from "./AuditChangesDiff";
 import { AuditDetailDrawer } from "./AuditDetailDrawer";
+import { CustomSelect } from "@/components/ui/Select";
+import { DatePicker } from "@/components/ui/DatePicker";
 import { toast } from "sonner";
 
 export const AuditCenterView: React.FC = () => {
@@ -192,62 +194,102 @@ export const AuditCenterView: React.FC = () => {
 
       {/* Filter Matrix Card */}
       <div className="p-4 rounded-xl border border-slate-200 bg-white shadow-2xs space-y-3">
-        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+        <form onSubmit={handleSearchSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-3 items-center">
           {/* Search bar */}
-          <div className="md:col-span-2 relative">
+          <div className="lg:col-span-2 relative">
             <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
             <input
               type="text"
               placeholder="Buscar por usuario, orden, vehículo o acción..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 bg-slate-50/60 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
+              className="w-full h-9 pl-9 pr-3 rounded-lg border border-slate-200 bg-slate-50/60 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-hidden focus:ring-1 focus:ring-blue-500"
             />
           </div>
 
           {/* Module dropdown */}
           <div>
-            <select
+            <CustomSelect
               value={entityFilter}
-              onChange={(e) => {
-                setEntityFilter(e.target.value);
+              onChange={(val) => {
+                setEntityFilter(val);
                 setPage(0);
               }}
-              className="w-full py-2 px-3 rounded-lg border border-slate-200 bg-slate-50/60 text-xs text-slate-800 font-semibold focus:outline-hidden focus:ring-1 focus:ring-blue-500 cursor-pointer"
-            >
-              <option value="ALL">Todos los Módulos</option>
-              <option value="ordenes_servicio">Órdenes de Trabajo</option>
-              <option value="cotizaciones">Cotizaciones y Ventas</option>
-              <option value="caja_turnos">Turnos de Caja</option>
-              <option value="caja_movimientos">Movimientos de Caja</option>
-              <option value="inventario_llantas_base">Inventario de Llantas</option>
-              <option value="perfiles">Usuarios y Roles</option>
-              <option value="vehiculos">Expediente de Vehículos</option>
-            </select>
+              options={[
+                { value: "ALL", label: "Todos los Módulos" },
+                { value: "ordenes_servicio", label: "Órdenes de Trabajo" },
+                { value: "cotizaciones", label: "Cotizaciones y Ventas" },
+                { value: "caja_turnos", label: "Turnos de Caja" },
+                { value: "caja_movimientos", label: "Movimientos de Caja" },
+                { value: "inventario_llantas_base", label: "Inventario de Llantas" },
+                { value: "perfiles", label: "Usuarios y Roles" },
+                { value: "vehiculos", label: "Expediente de Vehículos" },
+              ]}
+              variant="compact"
+              className="w-full"
+              triggerClassName="h-9 text-xs font-semibold bg-slate-50/60 border-slate-200 text-slate-800"
+            />
           </div>
 
           {/* Severity dropdown */}
           <div>
-            <select
+            <CustomSelect<"ALL" | "INFO" | "WARNING" | "CRITICAL">
               value={severityFilter}
-              onChange={(e) => {
-                setSeverityFilter(e.target.value as any);
+              onChange={(val) => {
+                setSeverityFilter(val);
                 setPage(0);
               }}
-              className="w-full py-2 px-3 rounded-lg border border-slate-200 bg-slate-50/60 text-xs text-slate-800 font-semibold focus:outline-hidden focus:ring-1 focus:ring-blue-500 cursor-pointer"
-            >
-              <option value="ALL">Todas las Severidades</option>
-              <option value="INFO">🟢 Solo Operativos</option>
-              <option value="WARNING">🟡 Solo Alertas</option>
-              <option value="CRITICAL">🔴 Solo Críticos</option>
-            </select>
+              options={[
+                { value: "ALL", label: "Todas las Severidades" },
+                { value: "INFO", label: "Solo Operativos", dotColor: "bg-emerald-500" },
+                { value: "WARNING", label: "Solo Alertas", dotColor: "bg-amber-500" },
+                { value: "CRITICAL", label: "Solo Críticos", dotColor: "bg-rose-500" },
+              ]}
+              variant="compact"
+              className="w-full"
+              triggerClassName="h-9 text-xs font-semibold bg-slate-50/60 border-slate-200 text-slate-800"
+            />
+          </div>
+
+          {/* Date From */}
+          <div>
+            <DatePicker
+              value={dateFrom}
+              maxDate={dateTo || undefined}
+              onChange={(val) => {
+                setDateFrom(val);
+                setPage(0);
+              }}
+              placeholder="Desde"
+              variant="compact"
+              className="w-full"
+              triggerClassName="h-9 bg-slate-50/60 border-slate-200"
+              ariaLabel="Fecha desde"
+            />
+          </div>
+
+          {/* Date To */}
+          <div>
+            <DatePicker
+              value={dateTo}
+              minDate={dateFrom || undefined}
+              onChange={(val) => {
+                setDateTo(val);
+                setPage(0);
+              }}
+              placeholder="Hasta"
+              variant="compact"
+              className="w-full"
+              triggerClassName="h-9 bg-slate-50/60 border-slate-200"
+              ariaLabel="Fecha hasta"
+            />
           </div>
 
           {/* Search Trigger button */}
           <div>
             <button
               type="submit"
-              className="w-full py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-2xs"
+              className="w-full h-9 px-4 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-colors cursor-pointer shadow-2xs"
             >
               Aplicar Filtros
             </button>

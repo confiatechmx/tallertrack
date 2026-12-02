@@ -43,7 +43,9 @@ import {
   ChevronDown,
   ChevronUp,
   RefreshCw,
+  Camera,
 } from 'lucide-react'
+import { getTipoFotoLabel } from '@/services/inspeccionVisualService'
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -183,6 +185,18 @@ interface DviItem {
   estatus_cliente: string | null
 }
 
+interface PortalInspectionPhoto {
+  id: string
+  tipo_foto: string
+  etiqueta: string | null
+  tamano_bytes: number
+  created_at: string
+  expira_en: string
+  purgado_at: string | null
+  retener_indefinidamente: boolean
+  signed_url?: string | null
+}
+
 interface PagoItem {
   id: string
   monto_total: number
@@ -205,6 +219,7 @@ interface PortalResponse {
   refacciones: RefaccionItem[]
   llantas: LlantaItem[]
   dvi: DviItem[]
+  fotos_inspeccion?: PortalInspectionPhoto[]
   pagos: PagoItem[]
 }
 
@@ -351,6 +366,26 @@ export default function OrdenCustomerPortalPage() {
       }
 
       const portal = rpcData as PortalResponse
+      const fotosList = portal.fotos_inspeccion || []
+      if (fotosList.some((f) => !f.purgado_at)) {
+        try {
+          const { data: fnData } = await supabase.functions.invoke(
+            'portal-inspection-photos',
+            { body: { orden_id: orderId } }
+          )
+          const fnPhotos = (fnData as { photos?: PortalInspectionPhoto[] } | null)?.photos
+          if (Array.isArray(fnPhotos)) {
+            const urlById = new Map(fnPhotos.map((p) => [p.id, p.signed_url ?? null]))
+            portal.fotos_inspeccion = fotosList.map((f) => ({
+              ...f,
+              signed_url: urlById.get(f.id) ?? null,
+            }))
+          }
+        } catch {
+          // Graceful degradation if signed URL function fails
+        }
+      }
+
       setData(portal)
 
       // Initialize approval toggles from current database state
@@ -628,6 +663,7 @@ export default function OrdenCustomerPortalPage() {
     servicios = [],
     refacciones = [],
     llantas = [],
+    fotos_inspeccion = [],
     pagos = [],
   } = data
 
@@ -1025,6 +1061,99 @@ export default function OrdenCustomerPortalPage() {
             </div>
           )}
         </section>
+
+        {/* ─── Section 1.5: Visual Intake Photo Shield (Optional) ────────────── */}
+        {fotos_inspeccion.length > 0 && (() => {
+          const activeIntakePhotos = fotos_inspeccion.filter(
+            (f) => !f.purgado_at && Boolean(f.signed_url)
+          )
+          const allPurged = fotos_inspeccion.every((f) => Boolean(f.purgado_at))
+
+          return (
+            <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">
+              <div className="p-5 sm:p-6 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-md mb-2">
+                    <Camera className="w-3.5 h-3.5" />
+                    Resguardo Fotográfico de Ingreso
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-900">
+                    Estado Visual al Recibir tu Vehículo
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                    Fotografías tomadas en patio para transparencia y resguardo mutuo.
+                  </p>
+                </div>
+                {!allPurged && (
+                  <span className="text-xs font-semibold text-slate-600 bg-slate-100 px-3 py-1.5 rounded-lg border border-slate-200 self-start sm:self-center">
+                    {activeIntakePhotos.length} fotografía(s) disponible(s)
+                  </span>
+                )}
+              </div>
+
+              <div className="p-5 sm:p-6">
+                {allPurged ? (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 flex items-start gap-3">
+                    <Clock className="w-5 h-5 text-slate-500 shrink-0 mt-0.5" />
+                    <div>
+                      <p className="text-sm font-bold text-slate-800">
+                        Resguardo fotográfico expirado
+                      </p>
+                      <p className="text-xs text-slate-600 mt-0.5">
+                        Las {fotos_inspeccion.length} fotografía(s) registradas al ingreso cumplieron su periodo de retención y fueron eliminadas automáticamente por política de privacidad y almacenamiento.
+                      </p>
+                    </div>
+                  </div>
+                ) : activeIntakePhotos.length > 0 ? (
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+                    {activeIntakePhotos.map((foto) => {
+                      const label = getTipoFotoLabel(foto.tipo_foto)
+                      return (
+                        <button
+                          key={foto.id}
+                          type="button"
+                          onClick={() =>
+                            setZoomedPhoto({
+                              url: foto.signed_url!,
+                              title: label,
+                              obs: foto.etiqueta,
+                            })
+                          }
+                          className="group text-left rounded-xl border border-slate-200 overflow-hidden bg-slate-50 hover:border-sky-400 transition-all cursor-pointer"
+                        >
+                          <div className="relative h-28 sm:h-32 w-full bg-slate-900 overflow-hidden">
+                            <img
+                              src={foto.signed_url!}
+                              alt={foto.etiqueta || label}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                            />
+                            <div className="absolute inset-0 bg-slate-900/25 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity">
+                              <ZoomIn className="w-5 h-5 text-white" />
+                            </div>
+                          </div>
+                          <div className="p-2">
+                            <p className="text-xs font-bold text-slate-900 truncate">
+                              {label}
+                            </p>
+                            {foto.etiqueta && (
+                              <p className="text-[11px] text-slate-600 truncate mt-0.5">
+                                {foto.etiqueta}
+                              </p>
+                            )}
+                          </div>
+                        </button>
+                      )
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-xs text-slate-600">
+                    No fue posible cargar las vistas previas de las fotografías en este momento. Intenta recargar la página.
+                  </div>
+                )}
+              </div>
+            </section>
+          )
+        })()}
 
         {/* ─── Section 2: Digital Vehicle Inspection (DVI) Report ───────────── */}
         <section className="bg-white border border-slate-200 rounded-2xl shadow-xs overflow-hidden">

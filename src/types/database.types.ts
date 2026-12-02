@@ -570,6 +570,7 @@ export type Database = {
           correo: string | null
           empresa: string | null
           empresa_id: string
+          es_sistema: boolean
           fecha_registro: string
           fuente_adquisicion: string | null
           id: string
@@ -584,6 +585,7 @@ export type Database = {
           correo?: string | null
           empresa?: string | null
           empresa_id?: string
+          es_sistema?: boolean
           fecha_registro?: string
           fuente_adquisicion?: string | null
           id?: string
@@ -597,6 +599,7 @@ export type Database = {
           correo?: string | null
           empresa?: string | null
           empresa_id?: string
+          es_sistema?: boolean
           fecha_registro?: string
           fuente_adquisicion?: string | null
           id?: string
@@ -1593,6 +1596,86 @@ export type Database = {
           },
         ]
       }
+      orden_fotos_inspeccion: {
+        Row: {
+          alto_px: number | null
+          ancho_px: number | null
+          created_at: string
+          empresa_id: string
+          etiqueta: string | null
+          expira_en: string
+          id: string
+          orden_servicio_id: string
+          purgado_at: string | null
+          retener_indefinidamente: boolean
+          storage_bucket: string
+          storage_path: string
+          subido_por: string | null
+          sucursal_id: string | null
+          tamano_bytes: number
+          tipo_foto: string
+        }
+        ComputedFields: never
+        Insert: {
+          alto_px?: number | null
+          ancho_px?: number | null
+          created_at?: string
+          empresa_id?: string
+          etiqueta?: string | null
+          expira_en?: string
+          id?: string
+          orden_servicio_id: string
+          purgado_at?: string | null
+          retener_indefinidamente?: boolean
+          storage_bucket?: string
+          storage_path: string
+          subido_por?: string | null
+          sucursal_id?: string | null
+          tamano_bytes?: number
+          tipo_foto: string
+        }
+        Update: {
+          alto_px?: number | null
+          ancho_px?: number | null
+          created_at?: string
+          empresa_id?: string
+          etiqueta?: string | null
+          expira_en?: string
+          id?: string
+          orden_servicio_id?: string
+          purgado_at?: string | null
+          retener_indefinidamente?: boolean
+          storage_bucket?: string
+          storage_path?: string
+          subido_por?: string | null
+          sucursal_id?: string | null
+          tamano_bytes?: number
+          tipo_foto?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "orden_fotos_inspeccion_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orden_fotos_inspeccion_orden_servicio_id_fkey"
+            columns: ["orden_servicio_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "orden_fotos_inspeccion_sucursal_id_fkey"
+            columns: ["sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       orden_servicio_refacciones: {
         Row: {
           cantidad: number
@@ -1796,6 +1879,7 @@ export type Database = {
           empresa_id: string
           estado: string
           estatus_pago: string
+          fecha_entrega: string | null
           fecha_ingreso: string
           fecha_promesa: string | null
           folio: number
@@ -1827,6 +1911,7 @@ export type Database = {
           empresa_id?: string
           estado?: string
           estatus_pago?: string
+          fecha_entrega?: string | null
           fecha_ingreso?: string
           fecha_promesa?: string | null
           folio?: number
@@ -1857,6 +1942,7 @@ export type Database = {
           empresa_id?: string
           estado?: string
           estatus_pago?: string
+          fecha_entrega?: string | null
           fecha_ingreso?: string
           fecha_promesa?: string | null
           folio?: number
@@ -3005,6 +3091,10 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_asegurar_cliente_publico_general: {
+        Args: { p_empresa_id: string }
+        Returns: string
+      }
       fn_cancelar_compra_proveedor: {
         Args: { p_compra_id: string; p_motivo?: string }
         Returns: Json
@@ -3037,6 +3127,10 @@ export type Database = {
         Returns: Json
       }
       fn_descontar_stock_orden: { Args: { p_items: Json }; Returns: Json }
+      fn_hq_limpiar_datos_tenant: {
+        Args: { p_empresa_id: string }
+        Returns: Json
+      }
       fn_obtener_usuarios_tenant: {
         Args: { p_empresa_id: string }
         Returns: {
@@ -3141,6 +3235,10 @@ export type Database = {
           p_usuario_id: string
         }
         Returns: Json
+      }
+      fn_verify_inspection_purge_secret: {
+        Args: { p_token: string }
+        Returns: boolean
       }
       is_superadmin: { Args: Record<PropertyKey, never>; Returns: boolean }
       jsonb_diff: {
