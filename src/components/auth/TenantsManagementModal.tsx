@@ -15,6 +15,7 @@ import {
 import { saasHqService, EmpresaHqRecord } from "@/services/saasHqService";
 import { useTenant } from "@/context/TenantContext";
 import { toast } from "sonner";
+import { CustomSelect } from "@/components/ui/Select";
 
 interface TenantsManagementModalProps {
   isOpen: boolean;
@@ -282,30 +283,36 @@ export default function TenantsManagementModal({
                 <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1.5">
                   Entorno / Ambiente
                 </label>
-                <select
+                <CustomSelect<"PRODUCTION" | "SANDBOX" | "DEMO">
                   value={ambiente}
-                  onChange={(e) => setAmbiente(e.target.value as any)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                >
-                  <option value="PRODUCTION">Producción (Real)</option>
-                  <option value="SANDBOX">Sandbox (Pruebas)</option>
-                  <option value="DEMO">Demo</option>
-                </select>
+                  onChange={(val) => setAmbiente(val)}
+                  options={[
+                    { value: "PRODUCTION", label: "Producción (Real)", dotColor: "bg-emerald-500" },
+                    { value: "SANDBOX", label: "Sandbox (Pruebas)", dotColor: "bg-amber-500" },
+                    { value: "DEMO", label: "Demo", dotColor: "bg-blue-500" },
+                  ]}
+                  theme="dark"
+                  variant="default"
+                  className="w-full"
+                />
               </div>
 
               <div>
                 <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1.5">
                   Plan SaaS Inicial
                 </label>
-                <select
+                <CustomSelect<"STARTER" | "PRO" | "ENTERPRISE">
                   value={plan}
-                  onChange={(e) => setPlan(e.target.value as any)}
-                  className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:outline-none focus:border-blue-500"
-                >
-                  <option value="STARTER">Starter ($1,499/mes • 1 Sucursal)</option>
-                  <option value="PRO">Pro ($3,999/mes • 3 Sucursales)</option>
-                  <option value="ENTERPRISE">Enterprise ($9,999/mes • Ilimitado)</option>
-                </select>
+                  onChange={(val) => setPlan(val)}
+                  options={[
+                    { value: "STARTER", label: "Starter ($1,499/mes • 1 Sucursal)" },
+                    { value: "PRO", label: "Pro ($3,999/mes • 3 Sucursales)" },
+                    { value: "ENTERPRISE", label: "Enterprise ($9,999/mes • Ilimitado)" },
+                  ]}
+                  theme="dark"
+                  variant="default"
+                  className="w-full"
+                />
               </div>
             </div>
 

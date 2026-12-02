@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import { X, DollarSign, Calendar, CreditCard, ShieldCheck, Loader2 } from "lucide-react";
 import { EmpresaHqRecord, saasHqService } from "@/services/saasHqService";
 import { toast } from "sonner";
+import { CustomSelect } from "@/components/ui/Select";
 
 interface ConciliarPagoModalProps {
   empresa: EmpresaHqRecord | null;
@@ -182,16 +183,19 @@ export default function ConciliarPagoModal({ empresa, isOpen, onClose, onSuccess
               <label className="block text-[11px] font-bold text-slate-300 uppercase tracking-wider mb-1.5">
                 Método de Pago
               </label>
-              <select
+              <CustomSelect
                 value={metodoPago}
-                onChange={(e) => setMetodoPago(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-white focus:border-blue-500 focus:outline-none"
-              >
-                <option value="TRANSFERENCIA_SPEI">Transferencia SPEI</option>
-                <option value="TARJETA_STRIPE">Stripe / Tarjeta</option>
-                <option value="EFECTIVO_CAJA">Efectivo / Caja Chica</option>
-                <option value="CORTESIA_COMERCIAL">Cortesía Comercial (Demo)</option>
-              </select>
+                onChange={(val) => setMetodoPago(val)}
+                options={[
+                  { value: "TRANSFERENCIA_SPEI", label: "Transferencia SPEI" },
+                  { value: "TARJETA_STRIPE", label: "Stripe / Tarjeta" },
+                  { value: "EFECTIVO_CAJA", label: "Efectivo / Caja Chica" },
+                  { value: "CORTESIA_COMERCIAL", label: "Cortesía Comercial (Demo)" },
+                ]}
+                theme="dark"
+                variant="default"
+                className="w-full"
+              />
             </div>
           </div>
 

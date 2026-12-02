@@ -25,6 +25,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useTenant } from "@/context/TenantContext";
 import { ConcurrencyService } from "@/services/concurrencyService";
 import { Modal } from "@/components/ui/Modal";
+import { Combobox } from "@/components/ui/Combobox";
 import { TireForm, TireRecord } from "@/components/inventario/TireForm";
 import { toast } from "sonner";
 
@@ -442,51 +443,60 @@ function InventarioContent() {
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   1. Ancho (mm)
                 </label>
-                <select
+                <Combobox
                   value={filterWidth}
-                  onChange={(e) => setFilterWidth(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-400 shadow-2xs"
-                >
-                  {uniqueWidths.map((w) => (
-                    <option key={w} value={w}>
-                      {w} mm
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setFilterWidth(val)}
+                  options={uniqueWidths.map((w) => ({
+                    value: String(w),
+                    label: `${w} mm`,
+                    keywords: String(w),
+                  }))}
+                  placeholder="Ancho..."
+                  searchPlaceholder="Ej. 205"
+                  variant="default"
+                  className="w-full"
+                  triggerClassName="h-10 bg-white border-slate-200 rounded-xl text-sm font-bold text-slate-900"
+                />
               </div>
 
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   2. Perfil (%)
                 </label>
-                <select
+                <Combobox
                   value={filterAspect}
-                  onChange={(e) => setFilterAspect(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-400 shadow-2xs"
-                >
-                  {uniqueAspects.map((a) => (
-                    <option key={a} value={a}>
-                      Perfil {a}
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setFilterAspect(val)}
+                  options={uniqueAspects.map((a) => ({
+                    value: String(a),
+                    label: `Perfil ${a}`,
+                    keywords: String(a),
+                  }))}
+                  placeholder="Perfil..."
+                  searchPlaceholder="Ej. 55"
+                  variant="default"
+                  className="w-full"
+                  triggerClassName="h-10 bg-white border-slate-200 rounded-xl text-sm font-bold text-slate-900"
+                />
               </div>
 
               <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                 <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 mb-1.5">
                   3. Diámetro Rin (Pulgadas)
                 </label>
-                <select
+                <Combobox
                   value={filterRim}
-                  onChange={(e) => setFilterRim(e.target.value)}
-                  className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-bold text-slate-900 focus:outline-none focus:border-slate-400 shadow-2xs"
-                >
-                  {uniqueRims.map((r) => (
-                    <option key={r} value={r}>
-                      Rin {r}"
-                    </option>
-                  ))}
-                </select>
+                  onChange={(val) => setFilterRim(val)}
+                  options={uniqueRims.map((r) => ({
+                    value: String(r),
+                    label: `Rin ${r}"`,
+                    keywords: String(r),
+                  }))}
+                  placeholder="Rin..."
+                  searchPlaceholder="Ej. 16"
+                  variant="default"
+                  className="w-full"
+                  triggerClassName="h-10 bg-white border-slate-200 rounded-xl text-sm font-bold text-slate-900"
+                />
               </div>
             </div>
 

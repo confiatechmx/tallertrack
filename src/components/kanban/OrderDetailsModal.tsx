@@ -79,6 +79,7 @@ import {
 } from "@/services/cajaTurnoService";
 import { AbrirTurnoModal } from "@/components/caja/AbrirTurnoModal";
 import { SplitPaymentManager } from "@/components/caja/SplitPaymentManager";
+import { Combobox } from "@/components/ui/Combobox";
 import { MultiPaymentService, type PaymentSplitItem } from "@/services/multiPaymentService";
 
 import {
@@ -1085,22 +1086,35 @@ export function OrderDetailsModal({
     return Array.from(sizes);
   }, [availableTires]);
 
-  const serviceCatalogOptions = useMemo(() => {
-    return availableServices.map((s) => (
-      <option key={s.id} value={s.id}>
-        {s.nombre} (${Number(s.precio).toLocaleString("es-MX")})
-      </option>
-    ));
+  const serviceCatalogSelectOptions = useMemo(() => {
+    return [
+      { value: "", label: "Elegir del catálogo..." },
+      ...availableServices.map((s) => ({
+        value: s.id,
+        label: s.nombre,
+        description: `$${Number(s.precio).toLocaleString("es-MX")}${
+          s.categoria ? ` · ${s.categoria}` : ""
+        }`,
+        keywords: `${s.nombre} ${s.categoria || ""} ${s.precio}`,
+      })),
+    ];
   }, [availableServices]);
 
-  const tireCatalogOptions = useMemo(() => {
-    return availableTires.map((t) => (
-      <option key={t.id} value={t.id}>
-        {t.marca} {t.modelo_llanta} ({t.ancho}/{t.perfil} R{t.rin}) •{" "}
-        {Number(t.stock_actual) > 0 ? `Stock: ${t.stock_actual}` : "Sobre Pedido / JIT"} • $
-        {Number(t.precio_venta).toLocaleString("es-MX")}
-      </option>
-    ));
+  const tireCatalogSelectOptions = useMemo(() => {
+    return [
+      { value: "", label: "Seleccionar medida y modelo del catálogo..." },
+      ...availableTires.map((t) => {
+        const medida = `${t.ancho}/${t.perfil} R${t.rin}`;
+        const stockText =
+          Number(t.stock_actual) > 0 ? `Stock: ${t.stock_actual}` : "Sobre Pedido / JIT";
+        return {
+          value: t.id,
+          label: `${t.marca} ${t.modelo_llanta} (${medida})`,
+          description: `${stockText} · $${Number(t.precio_venta).toLocaleString("es-MX")}`,
+          keywords: `${t.marca} ${t.modelo_llanta} ${medida} ${t.ancho}${t.perfil}${t.rin}`,
+        };
+      }),
+    ];
   }, [availableTires]);
 
   const matchingSizes = useMemo(() => {
@@ -2983,15 +2997,17 @@ export function OrderDetailsModal({
             className="w-full h-8 text-xs bg-white border border-slate-300 rounded-md px-2.5 text-slate-900 font-bold focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
           />
           <div className="flex items-center gap-1.5 mt-1">
-            <span className="text-[10px] text-slate-400 font-semibold">O sugerencia:</span>
-            <select
+            <span className="text-[10px] text-slate-400 font-semibold shrink-0">O sugerencia:</span>
+            <Combobox
               value={selectedServiceId}
-              onChange={(e) => handleSelectCatalogService(e.target.value)}
-              className="text-[10.5px] h-6 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded px-1.5 text-slate-700 cursor-pointer font-medium max-w-[210px] truncate"
-            >
-              <option value="">Elegir del catálogo...</option>
-              {serviceCatalogOptions}
-            </select>
+              onChange={(val) => handleSelectCatalogService(val)}
+              options={serviceCatalogSelectOptions}
+              placeholder="Elegir del catálogo..."
+              searchPlaceholder="Buscar servicio..."
+              variant="compact"
+              className="flex-1 max-w-[260px]"
+              triggerClassName="h-7 text-[11px] bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700"
+            />
           </div>
         </div>
 
@@ -3694,14 +3710,16 @@ export function OrderDetailsModal({
         ) : (
           /* TAB B: Catalog Selection */
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
-            <select
+            <Combobox
               value={selectedTireId}
-              onChange={(e) => setSelectedTireId(e.target.value)}
-              className="flex-1 h-8 text-xs bg-white border border-slate-300 rounded-md px-2 text-slate-900"
-            >
-              <option value="">Seleccionar medida y modelo del catálogo...</option>
-              {tireCatalogOptions}
-            </select>
+              onChange={(val) => setSelectedTireId(val)}
+              options={tireCatalogSelectOptions}
+              placeholder="Seleccionar medida y modelo del catálogo..."
+              searchPlaceholder="Buscar marca, modelo o medida (ej. 205/55)..."
+              variant="compact"
+              className="flex-1 min-w-[220px]"
+              triggerClassName="h-8 text-xs bg-white border-slate-300 text-slate-900"
+            />
             <div className="flex items-center gap-1">
               {[1, 2, 4].map((q) => (
                 <button
@@ -3938,17 +3956,20 @@ export function OrderDetailsModal({
               <AlertTriangle size={14} className="text-rose-600" />
               Motivo de cancelación:
             </span>
-            <select
+            <CustomSelect
               value={cancelReason}
-              onChange={(e) => setCancelReason(e.target.value)}
-              className="h-8 text-xs font-medium bg-white border border-rose-200 rounded-md px-2 text-slate-800 focus:outline-none focus:border-rose-500"
-            >
-              <option value="Cliente canceló cita">Cliente canceló cita</option>
-              <option value="No-show / Cliente no asistió">No-show / Cliente no asistió</option>
-              <option value="Presupuesto no autorizado">Presupuesto no autorizado</option>
-              <option value="Refacción no disponible">Refacción no disponible</option>
-              <option value="Error de captura">Error de captura</option>
-            </select>
+              onChange={(val) => setCancelReason(val)}
+              options={[
+                { value: "Cliente canceló cita", label: "Cliente canceló cita" },
+                { value: "No-show / Cliente no asistió", label: "No-show / Cliente no asistió" },
+                { value: "Presupuesto no autorizado", label: "Presupuesto no autorizado" },
+                { value: "Refacción no disponible", label: "Refacción no disponible" },
+                { value: "Error de captura", label: "Error de captura" },
+              ]}
+              variant="compact"
+              className="min-w-[210px]"
+              triggerClassName="h-8 text-xs font-medium bg-white border-rose-200 text-slate-800"
+            />
             <input
               type="text"
               value={cancelReason}
@@ -5241,18 +5262,21 @@ export function OrderDetailsModal({
                         <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                           Categoría
                         </label>
-                        <select
+                        <CustomSelect
                           value={newDviCategoria}
-                          onChange={(e) => setNewDviCategoria(e.target.value)}
-                          className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2"
-                        >
-                          <option value="Frenos">Sistema de Frenos</option>
-                          <option value="Suspensión y Dirección">Suspensión y Dirección</option>
-                          <option value="Neumáticos">Neumáticos y Alineación</option>
-                          <option value="Motor y Fluidos">Motor y Fluidos</option>
-                          <option value="Sistema Eléctrico">Sistema Eléctrico</option>
-                          <option value="Seguridad y Chasis">Seguridad y Chasis</option>
-                        </select>
+                          onChange={(val) => setNewDviCategoria(val)}
+                          options={[
+                            { value: "Frenos", label: "Sistema de Frenos" },
+                            { value: "Suspensión y Dirección", label: "Suspensión y Dirección" },
+                            { value: "Neumáticos", label: "Neumáticos y Alineación" },
+                            { value: "Motor y Fluidos", label: "Motor y Fluidos" },
+                            { value: "Sistema Eléctrico", label: "Sistema Eléctrico" },
+                            { value: "Seguridad y Chasis", label: "Seguridad y Chasis" },
+                          ]}
+                          variant="compact"
+                          className="w-full"
+                          triggerClassName="h-8 text-xs bg-white border-slate-300"
+                        />
                       </div>
                       <div className="sm:col-span-2">
                         <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
@@ -5273,15 +5297,18 @@ export function OrderDetailsModal({
                         <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                           Severidad Semáforo
                         </label>
-                        <select
+                        <CustomSelect<"verde" | "amarillo" | "rojo">
                           value={newDviSeveridad}
-                          onChange={(e) => setNewDviSeveridad(e.target.value as any)}
-                          className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2 font-bold"
-                        >
-                          <option value="verde">🟢 Verde — En Buen Estado</option>
-                          <option value="amarillo">🟡 Amarillo — Precaución / Pronto</option>
-                          <option value="rojo">🔴 Rojo — Reparación Urgente</option>
-                        </select>
+                          onChange={(val) => setNewDviSeveridad(val)}
+                          options={[
+                            { value: "verde", label: "Verde — En Buen Estado", dotColor: "bg-emerald-500" },
+                            { value: "amarillo", label: "Amarillo — Precaución / Pronto", dotColor: "bg-amber-500" },
+                            { value: "rojo", label: "Rojo — Reparación Urgente", dotColor: "bg-rose-500" },
+                          ]}
+                          variant="compact"
+                          className="w-full"
+                          triggerClassName="h-8 text-xs bg-white border-slate-300 font-bold"
+                        />
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
@@ -5520,34 +5547,36 @@ export function OrderDetailsModal({
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                       Nivel Gasolina
                     </label>
-                    <select
+                    <CustomSelect
                       value={recGasolina}
-                      onChange={(e) => setRecGasolina(e.target.value)}
-                      className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2 font-semibold"
-                    >
-                      <option value="Vacío">Vacío</option>
-                      <option value="1/4">1/4</option>
-                      <option value="1/2">1/2</option>
-                      <option value="3/4">3/4</option>
-                      <option value="Lleno">Lleno</option>
-                    </select>
+                      onChange={(val) => setRecGasolina(val)}
+                      options={[
+                        { value: "Vacío", label: "Vacío", dotColor: "bg-rose-500" },
+                        { value: "1/4", label: "1/4", dotColor: "bg-amber-500" },
+                        { value: "1/2", label: "1/2", dotColor: "bg-blue-500" },
+                        { value: "3/4", label: "3/4", dotColor: "bg-emerald-500" },
+                        { value: "Lleno", label: "Lleno", dotColor: "bg-emerald-600" },
+                      ]}
+                      variant="compact"
+                      className="w-full"
+                      triggerClassName="h-8 text-xs bg-white border-slate-300 font-semibold"
+                    />
                   </div>
                   <div>
                     <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                       Bahía / Rampa
                     </label>
-                    <select
+                    <CustomSelect
                       value={recBahia}
-                      onChange={(e) => setRecBahia(e.target.value)}
-                      className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2"
-                    >
-                      <option value="">Sin asignar</option>
-                      {estacionesList.map((b) => (
-                        <option key={b} value={b}>
-                          {b}
-                        </option>
-                      ))}
-                    </select>
+                      onChange={(val) => setRecBahia(val)}
+                      options={[
+                        { value: "", label: "Sin asignar" },
+                        ...estacionesList.map((b) => ({ value: b, label: b })),
+                      ]}
+                      variant="compact"
+                      className="w-full"
+                      triggerClassName="h-8 text-xs bg-white border-slate-300"
+                    />
                   </div>
                 </div>
 
@@ -5998,15 +6027,18 @@ export function OrderDetailsModal({
                         <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                           Terminal / Dispositivo TPV
                         </label>
-                        <select
+                        <CustomSelect
                           value={tpvType}
-                          onChange={(e) => setTpvType(e.target.value)}
-                          className="w-full h-9 text-xs font-bold bg-white border border-slate-300 rounded-xl px-2.5 text-slate-900"
-                        >
-                          <option value="BanBajío TPV (Débito/Crédito)">BanBajío TPV (Débito / Crédito)</option>
-                          <option value="Mercado Pago Point Smart">Mercado Pago (Point Smart)</option>
-                          <option value="Clip Total TPV">Clip Total</option>
-                        </select>
+                          onChange={(val) => setTpvType(val)}
+                          options={[
+                            { value: "BanBajío TPV (Débito/Crédito)", label: "BanBajío TPV (Débito / Crédito)" },
+                            { value: "Mercado Pago Point Smart", label: "Mercado Pago (Point Smart)" },
+                            { value: "Clip Total TPV", label: "Clip Total" },
+                          ]}
+                          variant="default"
+                          className="w-full"
+                          triggerClassName="h-9 text-xs font-bold bg-white border-slate-300 rounded-xl text-slate-900"
+                        />
                       </div>
                       <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
@@ -6030,17 +6062,19 @@ export function OrderDetailsModal({
                         <label className="block text-[10px] font-bold uppercase text-blue-900 mb-1">
                           Cuenta Receptora SPEI
                         </label>
-                        <select
+                        <CustomSelect
                           value={selectedCuentaBancariaId}
-                          onChange={(e) => setSelectedCuentaBancariaId(e.target.value)}
-                          className="w-full h-9 text-xs font-bold bg-white border border-blue-300 rounded-xl px-2.5 text-slate-900"
-                        >
-                          {cuentasBancarias.map((cb) => (
-                            <option key={cb.id} value={cb.id}>
-                              {cb.alias} ({cb.banco}) {cb.es_fiscal ? "• [Fiscal SAT]" : "• [Operativa]"}
-                            </option>
-                          ))}
-                        </select>
+                          onChange={(val) => setSelectedCuentaBancariaId(val)}
+                          options={cuentasBancarias.map((cb) => ({
+                            value: cb.id,
+                            label: `${cb.alias} (${cb.banco})`,
+                            description: cb.es_fiscal ? "Fiscal SAT" : "Operativa",
+                          }))}
+                          placeholder="Seleccionar cuenta..."
+                          variant="default"
+                          className="w-full"
+                          triggerClassName="h-9 text-xs font-bold bg-white border-blue-300 rounded-xl text-slate-900"
+                        />
                       </div>
 
                       {(() => {

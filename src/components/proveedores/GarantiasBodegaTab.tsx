@@ -152,6 +152,8 @@ export const GarantiasBodegaTab = React.memo(function GarantiasBodegaTab({
             value={selectedProveedorId}
             onChange={onProveedorChange}
             options={proveedorOptions}
+            searchable
+            searchPlaceholder="Buscar proveedor..."
             variant="default"
             triggerClassName="h-11 min-w-[220px]"
           />

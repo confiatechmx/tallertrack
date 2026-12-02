@@ -21,12 +21,16 @@ import {
   ExternalLink,
   ChevronRight,
   Disc,
-  Gauge
+  Gauge,
+  Trash2
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
+import { useTenant } from '@/context/TenantContext';
 import { Modal } from '@/components/ui/Modal';
 import { ClientForm, ClientFormData } from '@/components/clientes/ClientForm';
 import { VehicleForm } from '@/components/clientes/VehicleForm';
+import { DeleteEntityModal } from '@/components/common/DeleteEntityModal';
+import { ClienteService } from '@/services/clienteService';
 import { toast } from 'sonner';
 
 interface Vehicle {
@@ -101,6 +105,7 @@ function cleanWhatsAppPhone(phone: string): string {
 }
 
 export default function ClienteDetallePage() {
+  const { empresa } = useTenant();
   const params = useParams();
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -120,6 +125,7 @@ export default function ClienteDetallePage() {
   // Modals state
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
   const [isVehicleModalOpen, setIsVehicleModalOpen] = useState(false);
+  const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
 
   const fetchClientData = useCallback(async () => {
@@ -296,7 +302,16 @@ export default function ClienteDetallePage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setIsDeleteModalOpen(true)}
+            className="px-3.5 py-2 text-xs font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Eliminar
+          </button>
+
           <button
             onClick={() => setIsClientModalOpen(true)}
             className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors flex items-center gap-1.5"
@@ -938,6 +953,33 @@ export default function ClienteDetallePage() {
           }}
         />
       </Modal>
+
+      {/* Modal de Verificación y Confirmación para Eliminar Cliente */}
+      {isDeleteModalOpen && (
+        <DeleteEntityModal
+          isOpen={isDeleteModalOpen}
+          onClose={() => setIsDeleteModalOpen(false)}
+          entityType="cliente"
+          entityName={client.nombre}
+          entitySubtitle={[client.empresa, client.telefono].filter(Boolean).join(' · ')}
+          entityKey={client.id}
+          onCheck={() =>
+            ClienteService.verificarEliminacionCliente(client.id, empresa?.id)
+          }
+          onConfirmDelete={() =>
+            ClienteService.eliminarCliente({
+              clienteId: client.id,
+              empresaId: empresa?.id,
+              nombre: client.nombre,
+            })
+          }
+          onDeleted={() => {
+            toast.success(`Cliente "${client.nombre}" eliminado correctamente`);
+            setIsDeleteModalOpen(false);
+            router.replace('/clientes');
+          }}
+        />
+      )}
     </div>
   );
 }

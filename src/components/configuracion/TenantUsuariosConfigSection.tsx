@@ -22,6 +22,7 @@ import {
   Percent,
 } from "lucide-react";
 import { toast } from "sonner";
+import { CustomSelect } from "@/components/ui/Select";
 import {
   TenantUsuariosService,
   TenantUsuario,
@@ -593,16 +594,19 @@ export function TenantUsuariosConfigSection({
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Rol en el Sistema *</label>
-                  <select
+                  <CustomSelect<"Cajero" | "Administrador" | "Vendedor" | "Mecánico">
                     value={createRol}
-                    onChange={(e) => setCreateRol(e.target.value as any)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600"
-                  >
-                    <option value="Cajero">Cajero (Punto de Venta y Cobro)</option>
-                    <option value="Administrador">Administrador (Control Total del Taller)</option>
-                    <option value="Vendedor">Asesor de Servicio / Ventas</option>
-                    <option value="Mecánico">Mecánico de Taller</option>
-                  </select>
+                    onChange={(val) => setCreateRol(val)}
+                    options={[
+                      { value: "Cajero", label: "Cajero (Punto de Venta y Cobro)" },
+                      { value: "Administrador", label: "Administrador (Control Total del Taller)" },
+                      { value: "Vendedor", label: "Asesor de Servicio / Ventas" },
+                      { value: "Mecánico", label: "Mecánico de Taller" },
+                    ]}
+                    variant="default"
+                    className="w-full"
+                    triggerClassName="h-9 border-slate-300 rounded-lg text-xs font-bold bg-white"
+                  />
                 </div>
               </div>
 
@@ -779,15 +783,18 @@ export function TenantUsuariosConfigSection({
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Rol Operativo *</label>
-                  <select
+                  <CustomSelect
                     value={empRol}
-                    onChange={(e) => setEmpRol(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white font-bold"
-                  >
-                    <option value="Mecánico">Mecánico / Técnico</option>
-                    <option value="Vendedor">Asesor de Ventas</option>
-                    <option value="Administrador">Jefe de Taller / Gerente</option>
-                  </select>
+                    onChange={(val) => setEmpRol(val)}
+                    options={[
+                      { value: "Mecánico", label: "Mecánico / Técnico" },
+                      { value: "Vendedor", label: "Asesor de Ventas" },
+                      { value: "Administrador", label: "Jefe de Taller / Gerente" },
+                    ]}
+                    variant="default"
+                    className="w-full"
+                    triggerClassName="h-9 border-slate-300 rounded-lg text-xs bg-white font-bold"
+                  />
                 </div>
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">Título del Puesto</label>

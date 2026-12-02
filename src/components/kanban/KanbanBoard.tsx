@@ -41,6 +41,8 @@ import { offlineSyncService, isNetworkError } from "@/services/offlineSyncServic
 import dynamic from "next/dynamic";
 import { Modal } from "../ui/Modal";
 import { ErrorBoundary } from "../common/ErrorBoundary";
+import { CustomSelect } from "../ui/Select";
+import { Combobox } from "../ui/Combobox";
 
 const OrderForm = dynamic(
   () => import("./OrderForm").then((mod) => mod.OrderForm),
@@ -753,48 +755,55 @@ export function KanbanBoard() {
             {/* Mechanic Filter */}
             <div className="flex items-center gap-1.5">
               <Wrench size={13} className="text-slate-400 hidden sm:block" />
-              <select
+              <Combobox
                 value={selectedMechanicFilter}
-                onChange={(e) => setSelectedMechanicFilter(e.target.value)}
-                className="h-8 text-xs font-medium bg-white border border-slate-300 rounded-md px-2.5 text-slate-700 focus:outline-none focus:border-blue-600"
-              >
-                <option value="ALL">Técnicos: Todos</option>
-                <option value="UNASSIGNED">Sin Técnico Asignado</option>
-                {mechanics.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.nombre}
-                  </option>
-                ))}
-              </select>
+                onChange={(val) => setSelectedMechanicFilter(val)}
+                options={[
+                  { value: "ALL", label: "Técnicos: Todos" },
+                  { value: "UNASSIGNED", label: "Sin Técnico Asignado" },
+                  ...mechanics.map((m) => ({
+                    value: m.id,
+                    label: m.nombre,
+                  })),
+                ]}
+                placeholder="Técnicos: Todos"
+                searchPlaceholder="Buscar mecánico..."
+                variant="compact"
+                triggerClassName="h-8 text-xs font-medium bg-white border-slate-300 text-slate-700"
+              />
             </div>
 
             {/* Payment Filter */}
             <div className="flex items-center gap-1.5">
               <Banknote size={13} className="text-slate-400 hidden sm:block" />
-              <select
+              <CustomSelect
                 value={selectedPaymentFilter}
-                onChange={(e) => setSelectedPaymentFilter(e.target.value)}
-                className="h-8 text-xs font-medium bg-white border border-slate-300 rounded-md px-2.5 text-slate-700 focus:outline-none focus:border-blue-600"
-              >
-                <option value="ALL">Cobranza: Todos</option>
-                <option value="Pendiente">Pago Pendiente</option>
-                <option value="Parcial">Pago Parcial</option>
-                <option value="Pagado">Pagado</option>
-              </select>
+                onChange={(val) => setSelectedPaymentFilter(val)}
+                options={[
+                  { value: "ALL", label: "Cobranza: Todos" },
+                  { value: "Pendiente", label: "Pago Pendiente", dotColor: "bg-rose-500" },
+                  { value: "Parcial", label: "Pago Parcial", dotColor: "bg-amber-500" },
+                  { value: "Pagado", label: "Pagado", dotColor: "bg-emerald-500" },
+                ]}
+                variant="compact"
+                triggerClassName="h-8 text-xs font-medium bg-white border-slate-300 text-slate-700"
+              />
             </div>
 
             {/* Lifecycle Stage Filter */}
             <div className="flex items-center gap-1.5">
-              <select
+              <CustomSelect
                 value={selectedEtapaFilter}
-                onChange={(e) => setSelectedEtapaFilter(e.target.value)}
-                className="h-8 text-xs font-bold bg-white border border-slate-300 rounded-md px-2.5 text-slate-700 focus:outline-none focus:border-blue-600"
-              >
-                <option value="ACTIVAS">En Taller (Activas)</option>
-                <option value="ALL">Todas (Incluye Cerradas)</option>
-                <option value="Entregado">Histórico: Entregadas</option>
-                <option value="Cancelado">Histórico: Canceladas</option>
-              </select>
+                onChange={(val) => setSelectedEtapaFilter(val)}
+                options={[
+                  { value: "ACTIVAS", label: "En Taller (Activas)", dotColor: "bg-blue-600" },
+                  { value: "ALL", label: "Todas (Incluye Cerradas)" },
+                  { value: "Entregado", label: "Histórico: Entregadas", dotColor: "bg-emerald-500" },
+                  { value: "Cancelado", label: "Histórico: Canceladas", dotColor: "bg-rose-500" },
+                ]}
+                variant="compact"
+                triggerClassName="h-8 text-xs font-bold bg-white border-slate-300 text-slate-700"
+              />
             </div>
 
             <button
@@ -941,19 +950,28 @@ export function KanbanBoard() {
                         )}
                       </td>
                       <td className="py-2.5 px-3" onClick={(e) => e.stopPropagation()}>
-                        <select
+                        <CustomSelect
                           value={o.columnId}
-                          onChange={(e) => handleInlineStageChange(o.id, e.target.value)}
-                          className="h-7 text-[11px] font-bold bg-slate-100 border border-slate-300 rounded px-2 text-slate-800"
-                        >
-                          {columns.map((c) => (
-                            <option key={c.id} value={c.id}>
-                              {c.title}
-                            </option>
-                          ))}
-                          <option value="Entregado">5. Entregado (Archivar)</option>
-                          <option value="Cancelado">6. Cancelado</option>
-                        </select>
+                          onChange={(val) => handleInlineStageChange(o.id, val)}
+                          options={[
+                            ...columns.map((c) => ({
+                              value: c.id,
+                              label: c.title,
+                              dotColor:
+                                c.id === "Citas del Día"
+                                  ? "bg-slate-500"
+                                  : c.id === "En Inspección"
+                                  ? "bg-amber-500"
+                                  : c.id === "En Rampa"
+                                  ? "bg-blue-600"
+                                  : "bg-emerald-500",
+                            })),
+                            { value: "Entregado", label: "5. Entregado (Archivar)", dotColor: "bg-zinc-400" },
+                            { value: "Cancelado", label: "6. Cancelado", dotColor: "bg-rose-500" },
+                          ]}
+                          variant="pill"
+                          triggerClassName="h-7 text-[11px] font-bold bg-slate-100 border-slate-300 text-slate-800"
+                        />
                       </td>
                       <td className="py-2.5 px-3 text-center">
                         {totalDvi > 0 ? (

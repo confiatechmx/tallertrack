@@ -20,6 +20,7 @@ import {
   Coins,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Combobox } from "@/components/ui/Combobox";
 import {
   TenantMetodosPagoService,
   TenantMetodoPago,
@@ -534,17 +535,19 @@ export function TenantMetodosPagoConfig({ empresaId, sucursalId }: TenantMetodos
                   <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
                     Institución Bancaria *
                   </label>
-                  <select
+                  <Combobox
                     value={bancoSeleccionado}
-                    onChange={(e) => setBancoSeleccionado(e.target.value)}
-                    className="w-full h-9 bg-white border border-slate-300 rounded-lg px-2.5 text-xs font-bold text-slate-900 focus:ring-1 focus:ring-blue-500"
-                  >
-                    {BANCOS_FRECUENTES.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={(val) => setBancoSeleccionado(val)}
+                    options={BANCOS_FRECUENTES.map((b) => ({
+                      value: b,
+                      label: b,
+                    }))}
+                    placeholder="Seleccionar banco..."
+                    searchPlaceholder="Buscar institución bancaria..."
+                    variant="compact"
+                    className="w-full"
+                    triggerClassName="h-9 bg-white border-slate-300 rounded-lg text-xs font-bold text-slate-900"
+                  />
                 </div>
 
                 {/* Alias */}

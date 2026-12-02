@@ -570,6 +570,7 @@ export type Database = {
           correo: string | null
           empresa: string | null
           empresa_id: string
+          es_sistema: boolean
           fecha_registro: string
           fuente_adquisicion: string | null
           id: string
@@ -584,6 +585,7 @@ export type Database = {
           correo?: string | null
           empresa?: string | null
           empresa_id?: string
+          es_sistema?: boolean
           fecha_registro?: string
           fuente_adquisicion?: string | null
           id?: string
@@ -597,6 +599,7 @@ export type Database = {
           correo?: string | null
           empresa?: string | null
           empresa_id?: string
+          es_sistema?: boolean
           fecha_registro?: string
           fuente_adquisicion?: string | null
           id?: string
@@ -3088,6 +3091,10 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_asegurar_cliente_publico_general: {
+        Args: { p_empresa_id: string }
+        Returns: string
+      }
       fn_cancelar_compra_proveedor: {
         Args: { p_compra_id: string; p_motivo?: string }
         Returns: Json
@@ -3120,6 +3127,10 @@ export type Database = {
         Returns: Json
       }
       fn_descontar_stock_orden: { Args: { p_items: Json }; Returns: Json }
+      fn_hq_limpiar_datos_tenant: {
+        Args: { p_empresa_id: string }
+        Returns: Json
+      }
       fn_obtener_usuarios_tenant: {
         Args: { p_empresa_id: string }
         Returns: {

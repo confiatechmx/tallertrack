@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useTenant } from "@/context/TenantContext";
+import { CustomSelect } from "@/components/ui/Select";
 import { Loader2, Disc, DollarSign, MapPin } from "lucide-react";
 
 export interface TireRecord {
@@ -228,20 +229,23 @@ export function TireForm({ initialData, onSuccess, onCancel }: TireFormProps) {
             </div>
             <div>
               <label className={labelClasses}>Aplicación / Terreno *</label>
-              <select
-                required
-                name="tipo_terreno"
+              <CustomSelect
                 value={formData.tipo_terreno}
-                onChange={handleChange}
-                className={inputClasses}
-              >
-                <option value="HT">HT (Highway / Carretera)</option>
-                <option value="AT">AT (All Terrain / Todo Terreno)</option>
-                <option value="MT">MT (Mud Terrain / Lodo)</option>
-                <option value="UHP">UHP (Ultra High Performance)</option>
-                <option value="All Season">All Season / Turismo</option>
-                <option value="Passenger">Passenger / Ciudad</option>
-              </select>
+                onChange={(val) =>
+                  setFormData((prev) => ({ ...prev, tipo_terreno: val }))
+                }
+                options={[
+                  { value: "HT", label: "HT (Highway / Carretera)" },
+                  { value: "AT", label: "AT (All Terrain / Todo Terreno)" },
+                  { value: "MT", label: "MT (Mud Terrain / Lodo)" },
+                  { value: "UHP", label: "UHP (Ultra High Performance)" },
+                  { value: "All Season", label: "All Season / Turismo" },
+                  { value: "Passenger", label: "Passenger / Ciudad" },
+                ]}
+                variant="default"
+                className="w-full"
+                triggerClassName="h-9 text-xs font-medium border-slate-200 rounded-xl"
+              />
             </div>
           </div>
         </div>

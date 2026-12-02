@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 import { saasHqService, EmpresaHqRecord } from "@/services/saasHqService";
 import { toast } from "sonner";
+import { CustomSelect } from "@/components/ui/Select";
 import ConciliarPagoModal from "./ConciliarPagoModal";
 import CustomDomainModal from "./CustomDomainModal";
 import SuperAdminAuditDrawer from "./SuperAdminAuditDrawer";
@@ -344,37 +345,46 @@ export default function TallerTrackHQView() {
         </div>
 
         <div className="flex items-center gap-2 flex-wrap">
-          <select
+          <CustomSelect
             value={filtroPlan}
-            onChange={(e) => setFiltroPlan(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-blue-500"
-          >
-            <option value="TODOS">Todos los Planes</option>
-            <option value="STARTER">Starter ($1,499)</option>
-            <option value="PRO">Pro ($3,999)</option>
-            <option value="ENTERPRISE">Enterprise ($9,999)</option>
-          </select>
+            onChange={(val) => setFiltroPlan(val)}
+            options={[
+              { value: "TODOS", label: "Todos los Planes" },
+              { value: "STARTER", label: "Starter ($1,499)" },
+              { value: "PRO", label: "Pro ($3,999)" },
+              { value: "ENTERPRISE", label: "Enterprise ($9,999)" },
+            ]}
+            theme="dark"
+            variant="compact"
+            triggerClassName="h-9 text-xs text-slate-300 rounded-xl"
+          />
 
-          <select
+          <CustomSelect
             value={filtroAmbiente}
-            onChange={(e) => setFiltroAmbiente(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-blue-500"
-          >
-            <option value="TODOS">Todos los Entornos</option>
-            <option value="PRODUCTION">Producción</option>
-            <option value="SANDBOX">Sandbox</option>
-            <option value="DEMO">Demo</option>
-          </select>
+            onChange={(val) => setFiltroAmbiente(val)}
+            options={[
+              { value: "TODOS", label: "Todos los Entornos" },
+              { value: "PRODUCTION", label: "Producción", dotColor: "bg-emerald-500" },
+              { value: "SANDBOX", label: "Sandbox", dotColor: "bg-amber-500" },
+              { value: "DEMO", label: "Demo", dotColor: "bg-blue-500" },
+            ]}
+            theme="dark"
+            variant="compact"
+            triggerClassName="h-9 text-xs text-slate-300 rounded-xl"
+          />
 
-          <select
+          <CustomSelect
             value={filtroEstatus}
-            onChange={(e) => setFiltroEstatus(e.target.value)}
-            className="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-slate-300 focus:outline-none focus:border-blue-500"
-          >
-            <option value="TODOS">Todos los Estatus</option>
-            <option value="ACTIVO">Activos</option>
-            <option value="SUSPENDIDO">Suspendidos</option>
-          </select>
+            onChange={(val) => setFiltroEstatus(val)}
+            options={[
+              { value: "TODOS", label: "Todos los Estatus" },
+              { value: "ACTIVO", label: "Activos", dotColor: "bg-emerald-500" },
+              { value: "SUSPENDIDO", label: "Suspendidos", dotColor: "bg-rose-500" },
+            ]}
+            theme="dark"
+            variant="compact"
+            triggerClassName="h-9 text-xs text-slate-300 rounded-xl"
+          />
 
           <button
             onClick={loadData}

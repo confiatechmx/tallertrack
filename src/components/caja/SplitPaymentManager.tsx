@@ -85,23 +85,33 @@ export function SplitPaymentManager({
     return { pct, comision, neto };
   };
 
-  const handleAddPayment = (metodo: MetodoPagoTipo = "Efectivo") => {
+  const handleAddPayment = (metodo?: MetodoPagoTipo) => {
+    const fallbackMetodo: MetodoPagoTipo =
+      metodo || payments[payments.length - 1]?.metodo || "Efectivo";
     const nextAmount = restante > 0 ? restante : 0;
-    const { comision, neto } = calcularComisionMonto(metodo, nextAmount, 3);
+    const { comision, neto } = calcularComisionMonto(fallbackMetodo, nextAmount, 3);
 
     const newItem: PaymentSplitItem = {
       id: `p-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
-      metodo,
+      metodo: fallbackMetodo,
       monto: Number(nextAmount.toFixed(2)),
-      montoRecibido: metodo === "Efectivo" ? Number(nextAmount.toFixed(2)) : undefined,
+      montoRecibido: fallbackMetodo === "Efectivo" ? Number(nextAmount.toFixed(2)) : undefined,
       cambio: 0,
       referencia: "",
-      detalle: metodo === "Transferencia" && cuentasBancarias[0] ? cuentasBancarias[0].alias : "",
-      cuentaBancariaId: metodo === "Transferencia" && cuentasBancarias[0] ? cuentasBancarias[0].id : undefined,
-      plazoMsi: metodo === "MSI" ? 3 : undefined,
+      detalle:
+        fallbackMetodo === "Transferencia" && cuentasBancarias[0]
+          ? cuentasBancarias[0].alias
+          : "",
+      cuentaBancariaId:
+        fallbackMetodo === "Transferencia" && cuentasBancarias[0]
+          ? cuentasBancarias[0].id
+          : undefined,
+      plazoMsi: fallbackMetodo === "MSI" ? 3 : undefined,
       comisionMonto: comision,
       montoNeto: neto,
-      esFiscal: metodo === "Tarjeta" || (metodo === "Transferencia" && cuentasBancarias[0]?.es_fiscal),
+      esFiscal:
+        fallbackMetodo === "Tarjeta" ||
+        (fallbackMetodo === "Transferencia" && cuentasBancarias[0]?.es_fiscal),
     };
     onChange([...payments, newItem]);
   };
@@ -287,20 +297,20 @@ export function SplitPaymentManager({
                     <span className="text-[10px] text-purple-900 font-bold block">
                       Plazo Meses Sin Intereses (Mercado Pago)
                     </span>
-                    <select
+                    <CustomSelect<number>
                       disabled={disabled}
                       value={p.plazoMsi || 3}
-                      onChange={(e) => {
-                        const msi = parseInt(e.target.value);
-                        handleUpdatePayment(p.id, { plazoMsi: msi });
-                      }}
-                      className="w-full h-8 mt-0.5 px-2 bg-white border border-purple-200 rounded text-xs font-semibold text-purple-900"
-                    >
-                      <option value={3}>3 Mensualidades (Comisión 7.5%)</option>
-                      <option value={6}>6 Mensualidades (Comisión 11.5%)</option>
-                      <option value={9}>9 Mensualidades (Comisión 15.5%)</option>
-                      <option value={12}>12 Mensualidades (Comisión 19.5%)</option>
-                    </select>
+                      onChange={(msi) => handleUpdatePayment(p.id, { plazoMsi: msi })}
+                      options={[
+                        { value: 3, label: "3 Mensualidades (Comisión 7.5%)" },
+                        { value: 6, label: "6 Mensualidades (Comisión 11.5%)" },
+                        { value: 9, label: "9 Mensualidades (Comisión 15.5%)" },
+                        { value: 12, label: "12 Mensualidades (Comisión 19.5%)" },
+                      ]}
+                      variant="compact"
+                      className="w-full mt-0.5"
+                      triggerClassName="h-8 bg-white border border-purple-200 rounded text-xs font-semibold text-purple-900"
+                    />
                   </div>
                   <div className="flex flex-col justify-center text-right">
                     <span className="text-[10px] text-purple-700">Comisión taller: -${(p.comisionMonto || 0).toFixed(2)}</span>
@@ -402,11 +412,10 @@ export function SplitPaymentManager({
                       {isCard ? "Terminal / Cuenta" : isTransfer ? "Cuenta Receptora SPEI" : "Plataforma"}
                     </span>
                     {isTransfer && cuentasBancarias && cuentasBancarias.length > 0 ? (
-                      <select
+                      <CustomSelect
                         disabled={disabled}
                         value={p.cuentaBancariaId || cuentasBancarias[0]?.id || ""}
-                        onChange={(e) => {
-                          const selectedId = e.target.value;
+                        onChange={(selectedId) => {
                           const cta = cuentasBancarias.find((c) => c.id === selectedId);
                           handleUpdatePayment(p.id, {
                             cuentaBancariaId: selectedId,
@@ -414,14 +423,15 @@ export function SplitPaymentManager({
                             esFiscal: cta?.es_fiscal || false,
                           });
                         }}
-                        className="w-full h-8 mt-0.5 px-2 bg-white border border-slate-200 rounded text-xs font-medium text-slate-800 shadow-xs focus:outline-hidden"
-                      >
-                        {cuentasBancarias.map((cta) => (
-                          <option key={cta.id} value={cta.id}>
-                            {cta.alias} {cta.es_fiscal ? "[Fiscal]" : "[Operativa]"}
-                          </option>
-                        ))}
-                      </select>
+                        options={cuentasBancarias.map((cta) => ({
+                          value: cta.id,
+                          label: `${cta.alias} ${cta.es_fiscal ? "[Fiscal]" : "[Operativa]"}`,
+                          description: cta.banco,
+                        }))}
+                        variant="compact"
+                        className="w-full mt-0.5"
+                        triggerClassName="h-8 bg-white border border-slate-200 rounded text-xs font-medium text-slate-800 shadow-xs"
+                      />
                     ) : (
                       <input
                         type="text"
@@ -457,12 +467,12 @@ export function SplitPaymentManager({
       <Button
         variant="secondary"
         size="sm"
-        disabled={disabled || restante <= 0}
-        onClick={() => handleAddPayment("Efectivo")}
+        disabled={disabled}
+        onClick={() => handleAddPayment()}
         className="w-full"
         leftIcon={<Plus className="w-3.5 h-3.5" />}
       >
-        Agregar otro método de pago {restante > 0 ? `(Faltan $${restante.toFixed(2)})` : ""}
+        Agregar otro pago {restante > 0 ? `(Faltan $${restante.toFixed(2)})` : "(Mismo u otro método)"}
       </Button>
 
       {/* Financial Status Summary */}

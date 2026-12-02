@@ -53,6 +53,41 @@ export interface RegistrarPagosOrdenParams {
   pagos: PaymentSplitItem[];
 }
 
+function formatSplitPagos(pagos: PaymentSplitItem[]) {
+  return pagos.map((p) => {
+    const monto = Number(p.monto || 0);
+    const mappedProveedor = p.metodo === "MSI" ? "Mercado Pago" : p.metodo;
+    const baseDetalle = p.detalle?.trim() || "";
+    let detalleFinal = baseDetalle || null;
+    if (p.metodo === "MSI" && p.plazoMsi) {
+      const msiTag = `${p.plazoMsi} MSI`;
+      detalleFinal = baseDetalle
+        ? baseDetalle.toUpperCase().includes("MSI")
+          ? baseDetalle
+          : `${baseDetalle} (${msiTag})`
+        : `Mercado Pago (${msiTag})`;
+    }
+
+    return {
+      metodo: p.metodo,
+      proveedor_pago: mappedProveedor,
+      monto,
+      monto_total: monto,
+      monto_recibido: Number(p.montoRecibido || p.monto || 0),
+      cambio: Number(p.cambio || 0),
+      referencia: p.referencia?.trim() || null,
+      detalle: detalleFinal,
+      metodo_detalle: detalleFinal,
+      cuenta_bancaria_id: p.cuentaBancariaId || null,
+      caja_fondo_id: p.cajaFondoId || null,
+      tenant_metodo_pago_id: p.tenantMetodoPagoId || null,
+      comision_monto: Number(p.comisionMonto || 0),
+      monto_neto: Number((p.montoNeto ?? p.monto).toFixed(2)),
+      plazo_msi: p.plazoMsi || null,
+    };
+  });
+}
+
 export const MultiPaymentService = {
   /**
    * Registra una venta formal de mostrador (POS) con múltiples métodos de pago (Split Payment).
@@ -72,20 +107,7 @@ export const MultiPaymentService = {
           ? "b001bc99-9c0b-4ef8-bb6d-6bb9bd380e51"
           : params.vendedorId;
 
-      const formattedPagos = params.pagos.map((p) => ({
-        metodo: p.metodo,
-        monto: Number(p.monto || 0),
-        monto_recibido: Number(p.montoRecibido || p.monto || 0),
-        cambio: Number(p.cambio || 0),
-        referencia: p.referencia?.trim() || null,
-        detalle: p.detalle?.trim() || null,
-        cuenta_bancaria_id: p.cuentaBancariaId || null,
-        caja_fondo_id: p.cajaFondoId || null,
-        tenant_metodo_pago_id: p.tenantMetodoPagoId || null,
-        comision_monto: Number(p.comisionMonto || 0),
-        monto_neto: Number((p.montoNeto ?? p.monto).toFixed(2)),
-        plazo_msi: p.plazoMsi || null,
-      }));
+      const formattedPagos = formatSplitPagos(params.pagos);
 
       const { data, error } = await supabase.rpc("fn_registrar_venta_multi_pago", {
         p_cliente_id: params.clienteId,
@@ -128,20 +150,7 @@ export const MultiPaymentService = {
     error?: string;
     message?: string;
   }> {
-    const formattedPagos = params.pagos.map((p) => ({
-      metodo: p.metodo,
-      monto: Number(p.monto || 0),
-      monto_recibido: Number(p.montoRecibido || p.monto || 0),
-      cambio: Number(p.cambio || 0),
-      referencia: p.referencia?.trim() || null,
-      detalle: p.detalle?.trim() || null,
-      cuenta_bancaria_id: p.cuentaBancariaId || null,
-      caja_fondo_id: p.cajaFondoId || null,
-      tenant_metodo_pago_id: p.tenantMetodoPagoId || null,
-      comision_monto: Number(p.comisionMonto || 0),
-      monto_neto: Number((p.montoNeto ?? p.monto).toFixed(2)),
-      plazo_msi: p.plazoMsi || null,
-    }));
+    const formattedPagos = formatSplitPagos(params.pagos);
 
     try {
       // Si estamos sin conexión de antemano o la llamada falla por error de red

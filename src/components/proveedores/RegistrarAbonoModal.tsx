@@ -431,6 +431,8 @@ export function RegistrarAbonoModal({
               value={proveedorId}
               onChange={handleProveedorChange}
               options={proveedorOptions}
+              searchable
+              searchPlaceholder="Buscar proveedor..."
               placeholder="Selecciona proveedor..."
               variant="touch"
               className="w-full"

@@ -9,6 +9,8 @@ import QRCode from "qrcode";
 import { toast } from "sonner";
 import { ReceiptModal } from "@/components/caja/ReceiptModal";
 import { SplitPaymentManager } from "@/components/caja/SplitPaymentManager";
+import { CustomSelect } from "@/components/ui/Select";
+import { Combobox } from "@/components/ui/Combobox";
 import { TenantMetodosPagoService, TenantMetodoPago } from "@/services/tenantMetodosPagoService";
 import { MultiPaymentService, PaymentSplitItem } from "@/services/multiPaymentService";
 import { TurnoStatusBar } from "@/components/caja/TurnoStatusBar";
@@ -1849,29 +1851,41 @@ export default function CajaPage() {
                                 Terminal TPV Utilizada:
                               </label>
                               {tenantMetodos && tenantMetodos.length > 0 ? (
-                                <select
+                                <CustomSelect
                                   value={selectedTenantMetodoId}
-                                  onChange={(e) => setSelectedTenantMetodoId(e.target.value)}
-                                  className="w-full p-2 text-xs border border-slate-300 rounded-lg bg-white"
-                                >
-                                  {tenantMetodos
-                                    .filter((m) => ["TARJETA_CREDITO", "MSI", "DEBITO", "TPV"].includes(m.tipo?.toUpperCase() || ""))
-                                    .map((m) => (
-                                      <option key={m.id} value={m.id}>
-                                        {m.nombre} {Number(m.ajuste_porcentaje || 0) > 0 ? `• Precio (+${m.ajuste_porcentaje}%)` : ""}
-                                      </option>
-                                    ))}
-                                </select>
+                                  onChange={(val) => setSelectedTenantMetodoId(val)}
+                                  options={tenantMetodos
+                                    .filter((m) =>
+                                      ["TARJETA_CREDITO", "MSI", "DEBITO", "TPV"].includes(
+                                        m.tipo?.toUpperCase() || ""
+                                      )
+                                    )
+                                    .map((m) => ({
+                                      value: m.id,
+                                      label: m.nombre,
+                                      description:
+                                        Number(m.ajuste_porcentaje || 0) > 0
+                                          ? `Precio (+${m.ajuste_porcentaje}%)`
+                                          : undefined,
+                                    }))}
+                                  placeholder="Seleccionar terminal..."
+                                  variant="default"
+                                  className="w-full"
+                                  triggerClassName="h-9 text-xs border-slate-300 rounded-lg bg-white"
+                                />
                               ) : (
-                                <select
+                                <CustomSelect
                                   value={tpvType}
-                                  onChange={(e) => setTpvType(e.target.value)}
-                                  className="w-full p-2 text-xs border border-slate-300 rounded-lg bg-white"
-                                >
-                                  <option value="BanBajío Tarjeta (TPV)">BanBajío Tarjeta (TPV 2.0%)</option>
-                                  <option value="Mercado Pago Tarjeta (1 Exhibición)">Mercado Pago Tarjeta (1 Exhibición 3.5%)</option>
-                                  <option value="Terminal Point Smart (Mercado Pago)">Terminal Point Smart</option>
-                                </select>
+                                  onChange={(val) => setTpvType(val)}
+                                  options={[
+                                    { value: "BanBajío Tarjeta (TPV)", label: "BanBajío Tarjeta (TPV 2.0%)" },
+                                    { value: "Mercado Pago Tarjeta (1 Exhibición)", label: "Mercado Pago Tarjeta (1 Exhibición 3.5%)" },
+                                    { value: "Terminal Point Smart (Mercado Pago)", label: "Terminal Point Smart" },
+                                  ]}
+                                  variant="default"
+                                  className="w-full"
+                                  triggerClassName="h-9 text-xs border-slate-300 rounded-lg bg-white"
+                                />
                               )}
                             </div>
 
@@ -2804,38 +2818,74 @@ export default function CajaPage() {
             <div className="flex flex-col gap-3 text-xs">
               <div>
                 <label className="font-bold text-slate-700 block mb-1">Tipo de Movimiento:</label>
-                <select
+                <CustomSelect
                   value={movForm.tipo}
-                  onChange={(e) => setMovForm({ ...movForm, tipo: e.target.value })}
-                  className="w-full p-2 border border-slate-200 rounded-lg bg-white font-medium"
-                >
-                  <optgroup label="Salidas / Egresos de Efectivo">
-                    <option value="Gasto / Insumos">Gasto / Insumos de Taller (Salida)</option>
-                    <option value="Pago Proveedor">Pago a Repartidor / Proveedor (Salida)</option>
-                    <option value="Retiro Administrativo">Retiro Administrativo / Depósito Bancario (Salida)</option>
-                  </optgroup>
-                  <optgroup label="Entradas / Inyecciones de Efectivo">
-                    <option value="Reposición de Fondo">Reposición de Fondo (Entrada Externa / Admin)</option>
-                    <option value="Fondo Inicial">Fondo Inicial de Caja (Entrada)</option>
-                    <option value="Ingreso Extra">Ingreso Extra (Entrada)</option>
-                  </optgroup>
-                </select>
+                  onChange={(val) => setMovForm({ ...movForm, tipo: val })}
+                  options={[
+                    {
+                      value: "Gasto / Insumos",
+                      label: "Gasto / Insumos de Taller (Salida)",
+                      group: "Salidas / Egresos de Efectivo",
+                      dotColor: "bg-rose-500",
+                    },
+                    {
+                      value: "Pago Proveedor",
+                      label: "Pago a Repartidor / Proveedor (Salida)",
+                      group: "Salidas / Egresos de Efectivo",
+                      dotColor: "bg-amber-500",
+                    },
+                    {
+                      value: "Retiro Administrativo",
+                      label: "Retiro Administrativo / Depósito Bancario (Salida)",
+                      group: "Salidas / Egresos de Efectivo",
+                      dotColor: "bg-slate-500",
+                    },
+                    {
+                      value: "Reposición de Fondo",
+                      label: "Reposición de Fondo (Entrada Externa / Admin)",
+                      group: "Entradas / Inyecciones de Efectivo",
+                      dotColor: "bg-emerald-500",
+                    },
+                    {
+                      value: "Fondo Inicial",
+                      label: "Fondo Inicial de Caja (Entrada)",
+                      group: "Entradas / Inyecciones de Efectivo",
+                      dotColor: "bg-emerald-600",
+                    },
+                    {
+                      value: "Ingreso Extra",
+                      label: "Ingreso Extra (Entrada)",
+                      group: "Entradas / Inyecciones de Efectivo",
+                      dotColor: "bg-blue-500",
+                    },
+                  ]}
+                  variant="default"
+                  className="w-full"
+                  triggerClassName="h-9 text-xs border-slate-200 rounded-lg bg-white font-medium"
+                />
               </div>
 
               {fondos.length > 0 && (
                 <div>
                   <label className="font-bold text-slate-700 block mb-1">Fondo / Gaveta Afectada:</label>
-                  <select
-                    value={movForm.cajaFondoId || (fondos.find(f => f.tipo === "OPERATIVO") || fondos[0])?.id || ""}
-                    onChange={(e) => setMovForm({ ...movForm, cajaFondoId: e.target.value })}
-                    className="w-full p-2 border border-slate-200 rounded-lg bg-white font-medium"
-                  >
-                    {fondos.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.nombre} ({f.tipo === "OPERATIVO" ? "F1 Mostrador" : "F2 Reserva"}) - Saldo: ${Number(f.saldo_actual).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                      </option>
-                    ))}
-                  </select>
+                  <CustomSelect
+                    value={
+                      movForm.cajaFondoId ||
+                      (fondos.find((f) => f.tipo === "OPERATIVO") || fondos[0])?.id ||
+                      ""
+                    }
+                    onChange={(val) => setMovForm({ ...movForm, cajaFondoId: val })}
+                    options={fondos.map((f) => ({
+                      value: f.id,
+                      label: `${f.nombre} (${f.tipo === "OPERATIVO" ? "F1 Mostrador" : "F2 Reserva"})`,
+                      description: `Saldo: $${Number(f.saldo_actual).toLocaleString("es-MX", {
+                        minimumFractionDigits: 2,
+                      })}`,
+                    }))}
+                    variant="default"
+                    className="w-full"
+                    triggerClassName="h-9 text-xs border-slate-200 rounded-lg bg-white font-medium"
+                  />
                 </div>
               )}
 
@@ -2871,18 +2921,22 @@ export default function CajaPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Proveedor</label>
-                      <select
+                      <Combobox
                         value={movForm.proveedorId || ""}
-                        onChange={(e) => setMovForm({ ...movForm, proveedorId: e.target.value })}
-                        className="w-full p-1.5 text-xs border border-slate-300 rounded bg-white"
-                      >
-                        <option value="">Selecciona proveedor...</option>
-                        {proveedoresList.map((p) => (
-                          <option key={p.id} value={p.id}>
-                            {p.nombre_comercial}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => setMovForm({ ...movForm, proveedorId: val })}
+                        options={[
+                          { value: "", label: "Selecciona proveedor..." },
+                          ...proveedoresList.map((p) => ({
+                            value: p.id,
+                            label: p.nombre_comercial,
+                          })),
+                        ]}
+                        placeholder="Selecciona proveedor..."
+                        searchPlaceholder="Buscar proveedor..."
+                        variant="compact"
+                        className="w-full"
+                        triggerClassName="h-8 text-xs border-slate-300 bg-white"
+                      />
                     </div>
 
                     <div>
@@ -2900,17 +2954,20 @@ export default function CajaPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
                       <label className="text-[10px] font-semibold text-slate-600 block mb-0.5">Plazo de Garantía</label>
-                      <select
+                      <CustomSelect<number>
                         value={movForm.mesesGarantia || 1}
-                        onChange={(e) => setMovForm({ ...movForm, mesesGarantia: parseInt(e.target.value) || 1 })}
-                        className="w-full p-1.5 text-xs border border-slate-300 rounded bg-white"
-                      >
-                        <option value={1}>1 mes (30 días)</option>
-                        <option value={3}>3 meses</option>
-                        <option value={6}>6 meses</option>
-                        <option value={12}>12 meses (1 año)</option>
-                        <option value={24}>24 meses (2 años)</option>
-                      </select>
+                        onChange={(val) => setMovForm({ ...movForm, mesesGarantia: val || 1 })}
+                        options={[
+                          { value: 1, label: "1 mes (30 días)" },
+                          { value: 3, label: "3 meses" },
+                          { value: 6, label: "6 meses" },
+                          { value: 12, label: "12 meses (1 año)" },
+                          { value: 24, label: "24 meses (2 años)" },
+                        ]}
+                        variant="compact"
+                        className="w-full"
+                        triggerClassName="h-8 text-xs border-slate-300 bg-white"
+                      />
                     </div>
 
                     <div>
