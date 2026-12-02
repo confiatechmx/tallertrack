@@ -120,6 +120,12 @@ export function OrderPrintSheet({
   const rawTires = order.llantas || order.cotizaciones?.detalles_cotizacion || [];
   const rawDvi = order.dvi || order.inspecciones_dvi || [];
   const rawDeferredWorks = order.trabajos_diferidos || [];
+  const fotosInspeccionCount: number =
+    typeof order.fotos_inspeccion_count === "number"
+      ? order.fotos_inspeccion_count
+      : Array.isArray(order.fotos_inspeccion)
+      ? order.fotos_inspeccion.filter((f: any) => !f.purgado_at).length
+      : 0;
 
   // Authorized / Executed Items
   const services = rawServices.filter(
@@ -531,6 +537,12 @@ export function OrderPrintSheet({
           <span className="text-slate-500 text-[9px] truncate max-w-sm">
             Hallazgo clave: Amortiguador con fuga de aceite y terminal con holgura.
           </span>
+        </div>
+      )}
+
+      {mostrarInspeccion && fotosInspeccionCount > 0 && (
+        <div className="mb-2 border border-emerald-200 rounded px-2.5 py-1 bg-emerald-50/50 text-[9.5px] text-emerald-950 font-medium">
+          Resguardo fotográfico digital de ingreso: <strong>{fotosInspeccionCount}</strong> fotografía(s) registrada(s).
         </div>
       )}
 

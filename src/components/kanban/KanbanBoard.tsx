@@ -118,6 +118,7 @@ export function KanbanBoard() {
   // Modals & Deep-link state
   const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [initialOrderTab, setInitialOrderTab] = useState<"cotizacion" | "dvi">("cotizacion");
   const [initialClientId, setInitialClientId] = useState<string | null>(null);
   const [initialVehicleId, setInitialVehicleId] = useState<string | null>(null);
   const [initialDiferidoId, setInitialDiferidoId] = useState<string | null>(null);
@@ -196,6 +197,10 @@ export function KanbanBoard() {
           inspecciones_dvi (
             severidad
           ),
+          orden_fotos_inspeccion (
+            id,
+            purgado_at
+          ),
           pagos_orden (
             monto_total,
             estatus,
@@ -245,6 +250,7 @@ export function KanbanBoard() {
             paidAmount: c.pagado,
             aprobadoClienteNombre: null,
             isExpress: false,
+            visualPhotoCount: 0,
             dviCounts: { rojo: 0, amarillo: 0, verde: 0 },
           }));
           setOrders(fallbackOrders);
@@ -298,6 +304,10 @@ export function KanbanBoard() {
           verde: dviList.filter((i: any) => i.severidad === "verde").length,
         };
 
+        const visualPhotoCount = (d.orden_fotos_inspeccion || []).filter(
+          (f: any) => !f.purgado_at
+        ).length;
+
         return {
           id: d.id,
           folio: d.folio || 1,
@@ -330,6 +340,7 @@ export function KanbanBoard() {
           paidAmount,
           aprobadoClienteNombre: d.aprobado_cliente_nombre || null,
           isExpress: d.checklist_recepcion?.tipo_recepcion === "express" || d.checklist_recepcion?.dvi_omitido === true,
+          visualPhotoCount,
           dviCounts,
         };
       });
@@ -1020,10 +1031,11 @@ export function KanbanBoard() {
           initialClientId={initialClientId}
           initialVehicleId={initialVehicleId}
           initialDiferidoId={initialDiferidoId}
-          onSuccess={(createdOrderId) => {
+          onSuccess={(createdOrderId, tipoRecepcion) => {
             setIsOrderModalOpen(false);
             fetchOrders(false);
             if (createdOrderId) {
+              setInitialOrderTab(tipoRecepcion === "inspeccion" ? "dvi" : "cotizacion");
               setSelectedOrderId(createdOrderId);
             }
           }}
@@ -1034,7 +1046,10 @@ export function KanbanBoard() {
       {/* Modal for Full Tabbed Order Workspace (Unificado con Command Header nativo) */}
       <Modal
         isOpen={!!selectedOrderId}
-        onClose={() => setSelectedOrderId(null)}
+        onClose={() => {
+          setSelectedOrderId(null);
+          setInitialOrderTab("cotizacion");
+        }}
         title="Orden de Servicio"
         size="full"
         hideHeader
@@ -1043,7 +1058,11 @@ export function KanbanBoard() {
           <ErrorBoundary fallbackTitle="Error al abrir el detalle de la orden">
             <OrderDetailsModal
               orderId={selectedOrderId}
-              onClose={() => setSelectedOrderId(null)}
+              initialTab={initialOrderTab}
+              onClose={() => {
+                setSelectedOrderId(null);
+                setInitialOrderTab("cotizacion");
+              }}
               onUpdate={() => fetchOrders(false)}
             />
           </ErrorBoundary>

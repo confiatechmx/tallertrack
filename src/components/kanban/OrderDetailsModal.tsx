@@ -9,6 +9,7 @@ import { generatePaymentLink } from "@/app/actions/payments";
 import { calcularCuotasBNPL } from "@/lib/bnpl";
 import { ReceiptModal } from "@/components/caja/ReceiptModal";
 import { OrderPrintSheet } from "./OrderPrintSheet";
+import { VisualInspectionPanel } from "./VisualInspectionPanel";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import { calcularTotalTarjeta } from "@/services/pricingEngineService";
 import { TicketEvidenceLightbox } from "@/components/proveedores/TicketEvidenceLightbox";
@@ -105,6 +106,7 @@ import { CustomSelect, SelectOption } from "@/components/ui/Select";
 
 interface OrderDetailsModalProps {
   orderId: string;
+  initialTab?: WorkspaceTab;
   onClose: () => void;
   onUpdate: () => void;
 }
@@ -199,10 +201,20 @@ const DEFAULT_DVI_TEMPLATE = [
   },
 ];
 
-export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsModalProps) {
+export function OrderDetailsModal({
+  orderId,
+  initialTab = "cotizacion",
+  onClose,
+  onUpdate,
+}: OrderDetailsModalProps) {
   const { empresa, sucursalActiva, perfil } = useTenant();
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>("cotizacion");
+  const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
+  const [visualPhotoCount, setVisualPhotoCount] = useState<number>(0);
   const [, startTransition] = useTransition();
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+  }, [orderId, initialTab]);
 
   const handleSelectTab = (tab: WorkspaceTab) => {
     startTransition(() => {
@@ -527,6 +539,9 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
           pagos_orden (
             id, monto_total, proveedor_pago, metodo_detalle, referencia, estatus, external_transaction_id, comision_pasarela, fecha_pago, deleted_at, descuento_aplicado, cuenta_bancaria_id,
             cuenta_bancaria:cuentas_bancarias ( id, banco, alias, clabe, es_fiscal )
+          ),
+          orden_fotos_inspeccion (
+            id, purgado_at
           )
         `
         )
@@ -580,6 +595,11 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
       };
       setOrder(enrichedOrder);
       setDviItems(dviData || []);
+      setVisualPhotoCount(
+        ((orderData as any).orden_fotos_inspeccion || []).filter(
+          (f: any) => !f.purgado_at
+        ).length
+      );
 
       const validCuentas = (cuentasBancariasData as any[]) || [];
       const targetEmpresaId = orderData.empresa_id || empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294";
@@ -3974,6 +3994,11 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
           >
             <ClipboardCheck size={14} className={activeTab === "dvi" ? "text-blue-600" : "text-slate-400"} />
             <span>{isExpressOrder ? "Recepción Express" : "Recepción & DVI"}</span>
+            {visualPhotoCount > 0 && (
+              <span className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-100 text-emerald-800 font-bold tabular-nums">
+                <Camera size={10} /> {visualPhotoCount}
+              </span>
+            )}
             {isExpressOrder ? (
               <span className="px-1.5 py-0.2 rounded text-[9.5px] font-semibold bg-slate-100 text-slate-500 border border-slate-200">
                 Sin DVI
@@ -5144,6 +5169,15 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
 
         {/* TAB 2: INSPECCIÓN DIGITAL (DVI) Y RECEPCIÓN */}
         <div className={activeTab === "dvi" ? "space-y-4" : "hidden"}>
+          <VisualInspectionPanel
+            ordenId={order.id}
+            empresaId={order.empresa_id || empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+            sucursalId={order.sucursal_id || sucursalActiva?.id || null}
+            ordenEstado={order.estado}
+            isExpressOrder={isExpressOrder}
+            isVisible={activeTab === "dvi"}
+            onCountChange={setVisualPhotoCount}
+          />
           {isExpressOrder && dviItems.length === 0 && (
               <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div>
@@ -5195,7 +5229,7 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
                       onClick={() => setIsAddingDvi(!isAddingDvi)}
                       className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
                     >
-                      <Plus size={13} /> + Agregar Punto
+                      <Plus size={13} /> Agregar Punto
                     </button>
                   </div>
                 </div>
@@ -6350,7 +6384,7 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
         {/* TAB 4: HOJA DE RECEPCIÓN / IMPRESIÓN */}
         {activeTab === "impresion" && (
           <OrderPrintSheet
-            order={order}
+            order={{ ...order, fotos_inspeccion_count: visualPhotoCount }}
             mechanicName={assignedMechanic?.nombre}
             initialViewMode={quoteViewMode}
           />

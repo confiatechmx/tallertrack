@@ -37,7 +37,7 @@ interface Client {
 }
 
 export interface OrderFormProps {
-  onSuccess: (createdOrderId?: string) => void;
+  onSuccess: (createdOrderId?: string, tipoRecepcion?: "express" | "inspeccion") => void;
   onCancel: () => void;
   initialClientId?: string | null;
   initialVehicleId?: string | null;
@@ -464,7 +464,7 @@ export function OrderForm({
       });
 
       setLoading(false);
-      onSuccess(localOrderId);
+      onSuccess(localOrderId, tipoRecepcion);
       return;
     }
 
@@ -509,7 +509,7 @@ export function OrderForm({
         });
 
         setLoading(false);
-        onSuccess(localOrderId);
+        onSuccess(localOrderId, tipoRecepcion);
         return;
       }
 
@@ -558,7 +558,7 @@ export function OrderForm({
     }
 
     setLoading(false);
-    onSuccess(createdOrder.id);
+    onSuccess(createdOrder.id, tipoRecepcion);
   };
 
   const selectedClient = clients.find((c) => c.id === selectedClientId);
