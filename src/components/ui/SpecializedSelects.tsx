@@ -172,6 +172,11 @@ const statusOptions: SelectOption<string>[] = [
     label: "Entregado / Salida",
     dotColor: "bg-zinc-400",
   },
+  {
+    value: "Cancelado",
+    label: "Cancelado",
+    dotColor: "bg-rose-500",
+  },
 ];
 
 export function StatusBadgeSelect({

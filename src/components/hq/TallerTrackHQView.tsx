@@ -19,6 +19,8 @@ import {
   Car,
   AlertTriangle,
   Info,
+  MoreVertical,
+  Trash2,
 } from "lucide-react";
 import { saasHqService, EmpresaHqRecord } from "@/services/saasHqService";
 import { toast } from "sonner";
@@ -56,6 +58,12 @@ export default function TallerTrackHQView() {
   const [empresaParaSuspender, setEmpresaParaSuspender] = useState<EmpresaHqRecord | null>(null);
   const [motivoSuspension, setMotivoSuspension] = useState("");
   const [suspendingLoading, setSuspendingLoading] = useState(false);
+
+  // Reset / Limpiar Base de Datos por Tenant (escondido en menú de 3 puntos)
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [empresaParaLimpiar, setEmpresaParaLimpiar] = useState<EmpresaHqRecord | null>(null);
+  const [confirmLimpiarText, setConfirmLimpiarText] = useState("");
+  const [cleaningLoading, setCleaningLoading] = useState(false);
 
   // Impersonation loading
   const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
@@ -557,6 +565,38 @@ export default function TallerTrackHQView() {
                           >
                             <Power className="w-4 h-4" />
                           </button>
+
+                          {/* Menú Avanzado / Opciones Escondidas */}
+                          <div className="relative">
+                            <button
+                              type="button"
+                              onClick={() => setOpenMenuId(openMenuId === emp.id ? null : emp.id)}
+                              className="p-1.5 rounded-lg border border-slate-800 text-slate-500 hover:text-slate-200 hover:bg-slate-800 transition-colors cursor-pointer"
+                              title="Opciones avanzadas del tenant"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+
+                            {openMenuId === emp.id && (
+                              <div
+                                className="absolute right-0 mt-1.5 w-52 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-30 py-1 text-left"
+                                onMouseLeave={() => setOpenMenuId(null)}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    setConfirmLimpiarText("");
+                                    setEmpresaParaLimpiar(emp);
+                                  }}
+                                  className="w-full px-3 py-2 text-left text-[11px] font-semibold text-rose-400 hover:bg-rose-500/10 flex items-center gap-2 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Limpiar Base de Datos</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -672,6 +712,77 @@ export default function TallerTrackHQView() {
               >
                 {suspendingLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
                 <span>{empresaParaSuspender.activo ? "Confirmar Suspensión" : "Confirmar Reactivación"}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Diálogo Confirmación Limpiar Base de Datos por Tenant */}
+      {empresaParaLimpiar && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-slate-900 border border-rose-900/50 rounded-2xl max-w-md w-full p-6 text-slate-100 space-y-4 shadow-2xl">
+            <div className="flex items-center gap-3">
+              <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-rose-500/15 border border-rose-500/30 text-rose-400">
+                <Trash2 className="w-5 h-5" />
+              </div>
+              <div>
+                <h3 className="font-bold text-white text-base">Limpiar Base de Datos del Taller</h3>
+                <p className="text-xs text-rose-300 font-semibold">{empresaParaLimpiar.nombre_comercial}</p>
+              </div>
+            </div>
+
+            <p className="text-xs text-slate-300 leading-relaxed">
+              Esta acción eliminará permanentemente todas las <strong>órdenes, clientes, vehículos, pagos, compras, turnos y movimientos de caja</strong> de este taller. Se conservarán usuarios, sucursales, proveedores, métodos de pago y catálogo base.
+            </p>
+
+            <div>
+              <label className="block text-[11px] font-bold text-slate-300 uppercase mb-1">
+                Escribe <span className="text-rose-400 font-mono">LIMPIAR</span> para confirmar
+              </label>
+              <input
+                type="text"
+                placeholder="LIMPIAR"
+                value={confirmLimpiarText}
+                onChange={(e) => setConfirmLimpiarText(e.target.value)}
+                className="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white font-mono focus:outline-none focus:border-rose-500"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-800">
+              <button
+                type="button"
+                onClick={() => setEmpresaParaLimpiar(null)}
+                disabled={cleaningLoading}
+                className="px-4 py-2 rounded-xl border border-slate-800 text-slate-400 hover:text-white hover:bg-slate-800 text-xs cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={cleaningLoading || confirmLimpiarText.trim().toUpperCase() !== "LIMPIAR"}
+                onClick={async () => {
+                  if (!empresaParaLimpiar) return;
+                  setCleaningLoading(true);
+                  try {
+                    await saasHqService.limpiarDatosTenant(
+                      empresaParaLimpiar.id,
+                      empresaParaLimpiar.nombre_comercial
+                    );
+                    toast.success(`Base de datos de ${empresaParaLimpiar.nombre_comercial} limpiada correctamente.`);
+                    setEmpresaParaLimpiar(null);
+                    setConfirmLimpiarText("");
+                    await loadData();
+                  } catch (err: any) {
+                    toast.error(err?.message || "Error al limpiar base de datos del tenant");
+                  } finally {
+                    setCleaningLoading(false);
+                  }
+                }}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-500 flex items-center gap-1.5 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {cleaningLoading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>Limpiar Base de Datos</span>
               </button>
             </div>
           </div>

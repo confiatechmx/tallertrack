@@ -248,6 +248,34 @@ export const saasHqService = {
     }
   },
 
+  // 2b. Limpieza de Datos Transaccionales de un Tenant (Reset de Pruebas / Puesta en Cero)
+  async limpiarDatosTenant(empresaId: string, empresaNombre?: string): Promise<boolean> {
+    const supabase = createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    const { error } = await (supabase.rpc as any)('fn_hq_limpiar_datos_tenant', {
+      p_empresa_id: empresaId,
+    })
+
+    if (error) {
+      throw new Error(error.message || 'No se pudo limpiar la base de datos del tenant')
+    }
+
+    await this.logAudit({
+      superadmin_id: user?.id,
+      target_empresa_id: empresaId,
+      accion: 'TENANT_DATA_RESET',
+      detalles: {
+        empresa_nombre: empresaNombre || empresaId,
+        fecha: new Date().toISOString(),
+      },
+    })
+
+    return true
+  },
+
   // 3. Conciliación Manual de Pago & Renovación de Suscripción
   async registrarPagoConciliacion(params: {
     empresaId: string

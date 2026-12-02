@@ -10,6 +10,25 @@ export interface SyncStatusSummary {
   failedCount: number;
 }
 
+/**
+ * Determina si un error proviene de una falla de red/conectividad real
+ * y no de una validación, permiso (RLS) o constraint de Supabase.
+ */
+export function isNetworkError(err: any): boolean {
+  if (typeof navigator !== "undefined" && !navigator.onLine) return true;
+  if (!err) return false;
+  const msg = String(err.message || err.details || err || "").toLowerCase();
+  return (
+    msg.includes("failed to fetch") ||
+    msg.includes("networkerror") ||
+    msg.includes("network request failed") ||
+    msg.includes("load failed") ||
+    msg.includes("fetch") && !err.code ||
+    msg.includes("err_internet_disconnected") ||
+    msg.includes("err_network_changed")
+  );
+}
+
 type SyncListener = (status: SyncStatusSummary) => void;
 
 class OfflineSyncService {
@@ -232,9 +251,21 @@ class OfflineSyncService {
       }
 
       case "REGISTRAR_PAGO_ORDEN": {
-        // Soporte idempotente para pagos
-        const { error } = await supabase.from("pagos_orden").upsert(payload, { onConflict: "id" });
-        if (error) throw error;
+        if (Array.isArray(payload?.pagos) && payload?.orden_id) {
+          const { data, error } = await supabase.rpc("fn_registrar_pagos_orden_multi", {
+            p_orden_id: payload.orden_id,
+            p_sucursal_id: payload.sucursal_id || undefined,
+            p_pagos: payload.pagos,
+          });
+          if (error) throw error;
+          if (data && data.success === false) {
+            throw new Error(data.message || "Error al sincronizar pagos de la orden");
+          }
+        } else {
+          // Soporte idempotente para pagos directos
+          const { error } = await supabase.from("pagos_orden").upsert(payload, { onConflict: "id" });
+          if (error) throw error;
+        }
         break;
       }
 
@@ -364,7 +395,7 @@ class OfflineSyncService {
           )
         `)
         .eq("empresa_id", empresaId)
-        .not("estado", "in", '("entregado","cancelado")')
+        .not("estado", "in", '("Entregado","Cancelado")')
         .order("updated_at", { ascending: false })
         .limit(100);
 

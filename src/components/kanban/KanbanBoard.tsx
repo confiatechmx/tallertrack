@@ -37,7 +37,7 @@ import { toast } from "sonner";
 import { supabase } from "@/lib/supabase";
 import { useTenant } from "@/context/TenantContext";
 import { localDB } from "@/lib/offline/db";
-import { offlineSyncService } from "@/services/offlineSyncService";
+import { offlineSyncService, isNetworkError } from "@/services/offlineSyncService";
 import dynamic from "next/dynamic";
 import { Modal } from "../ui/Modal";
 import { ErrorBoundary } from "../common/ErrorBoundary";
@@ -411,8 +411,10 @@ export function KanbanBoard() {
     setActiveOrder(null);
     const { active } = event;
     const order = orders.find((o) => o.id === active.id);
+    const prevColumn = initialColumn;
+    setInitialColumn(null);
 
-    if (order && initialColumn !== null && order.columnId !== initialColumn) {
+    if (order && prevColumn !== null && order.columnId !== prevColumn) {
       const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
 
       if (isOffline) {
@@ -433,7 +435,29 @@ export function KanbanBoard() {
             .eq("id", order.id);
 
           if (error) {
-            console.warn("Fallo en red al mover orden, encolando en Outbox:", error);
+            if (isNetworkError(error)) {
+              console.warn("Fallo de red al mover orden, encolando en Outbox:", error);
+              await offlineSyncService.enqueueMutation({
+                empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+                sucursal_id: order.sucursalId || sucursalActiva?.id,
+                mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
+                entity_id: order.id,
+                payload: { orden_id: order.id, nuevo_estado: order.columnId },
+              });
+              await localDB.ordenes_activas.update(order.id, { estado: order.columnId }).catch(() => {});
+              toast.info("Estado respaldado localmente (sin conexión)");
+            } else {
+              console.error("Error de Supabase al mover orden:", error);
+              setOrders((prev) =>
+                prev.map((o) => (o.id === order.id ? { ...o, columnId: prevColumn } : o))
+              );
+              toast.error("No se pudo cambiar la etapa: " + (error.message || "Error en base de datos"));
+            }
+          } else {
+            await localDB.ordenes_activas.update(order.id, { estado: order.columnId }).catch(() => {});
+          }
+        } catch (err: any) {
+          if (isNetworkError(err)) {
             await offlineSyncService.enqueueMutation({
               empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
               sucursal_id: order.sucursalId || sucursalActiva?.id,
@@ -441,22 +465,22 @@ export function KanbanBoard() {
               entity_id: order.id,
               payload: { orden_id: order.id, nuevo_estado: order.columnId },
             });
+            await localDB.ordenes_activas.update(order.id, { estado: order.columnId }).catch(() => {});
+          } else {
+            setOrders((prev) =>
+              prev.map((o) => (o.id === order.id ? { ...o, columnId: prevColumn } : o))
+            );
+            toast.error("Error inesperado al mover la orden");
           }
-        } catch {
-          await offlineSyncService.enqueueMutation({
-            empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
-            sucursal_id: order.sucursalId || sucursalActiva?.id,
-            mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
-            entity_id: order.id,
-            payload: { orden_id: order.id, nuevo_estado: order.columnId },
-          });
         }
       }
     }
-    setInitialColumn(null);
   };
 
   const handleInlineStageChange = async (orderId: string, newStage: string) => {
+    const previousOrder = orders.find((o) => o.id === orderId);
+    const prevStage = previousOrder?.columnId;
+
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, columnId: newStage } : o))
     );
@@ -474,13 +498,26 @@ export function KanbanBoard() {
     } else {
       const { error } = await supabase.from("ordenes_servicio").update({ estado: newStage }).eq("id", orderId);
       if (error) {
-        await offlineSyncService.enqueueMutation({
-          empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
-          sucursal_id: sucursalActiva?.id,
-          mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
-          entity_id: orderId,
-          payload: { orden_id: orderId, nuevo_estado: newStage },
-        });
+        if (isNetworkError(error)) {
+          await offlineSyncService.enqueueMutation({
+            empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+            sucursal_id: sucursalActiva?.id,
+            mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
+            entity_id: orderId,
+            payload: { orden_id: orderId, nuevo_estado: newStage },
+          });
+          await localDB.ordenes_activas.update(orderId, { estado: newStage }).catch(() => {});
+        } else {
+          if (prevStage) {
+            setOrders((prev) =>
+              prev.map((o) => (o.id === orderId ? { ...o, columnId: prevStage } : o))
+            );
+          }
+          toast.error("No se pudo actualizar la etapa: " + (error.message || "Error en base de datos"));
+          return;
+        }
+      } else {
+        await localDB.ordenes_activas.update(orderId, { estado: newStage }).catch(() => {});
       }
     }
 
@@ -513,13 +550,22 @@ export function KanbanBoard() {
           .eq("id", orderId);
 
         if (error) {
-          await offlineSyncService.enqueueMutation({
-            empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
-            sucursal_id: sucursalActiva?.id,
-            mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
-            entity_id: orderId,
-            payload: { orden_id: orderId, nuevo_estado: "Entregado" },
-          });
+          if (isNetworkError(error)) {
+            await offlineSyncService.enqueueMutation({
+              empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+              sucursal_id: sucursalActiva?.id,
+              mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
+              entity_id: orderId,
+              payload: { orden_id: orderId, nuevo_estado: "Entregado" },
+            });
+            await localDB.ordenes_activas.update(orderId, { estado: "Entregado" }).catch(() => {});
+          } else {
+            console.error("Error de Supabase al entregar orden:", error);
+            toast.error("Error al marcar la orden como entregada: " + (error.message || "Error en base de datos"));
+            return;
+          }
+        } else {
+          await localDB.ordenes_activas.update(orderId, { estado: "Entregado" }).catch(() => {});
         }
       }
 
@@ -553,10 +599,16 @@ export function KanbanBoard() {
       }
       // Lifecycle Stage filter (unless user is searching explicitly by text)
       if (!deferredSearchQuery.trim()) {
-        if (selectedEtapaFilter === "ACTIVAS" && order.columnId === "Entregado") {
+        if (
+          selectedEtapaFilter === "ACTIVAS" &&
+          (order.columnId === "Entregado" || order.columnId === "Cancelado")
+        ) {
           return false;
         }
         if (selectedEtapaFilter === "Entregado" && order.columnId !== "Entregado") {
+          return false;
+        }
+        if (selectedEtapaFilter === "Cancelado" && order.columnId !== "Cancelado") {
           return false;
         }
       }
@@ -728,8 +780,9 @@ export function KanbanBoard() {
                 className="h-8 text-xs font-bold bg-white border border-slate-300 rounded-md px-2.5 text-slate-700 focus:outline-none focus:border-blue-600"
               >
                 <option value="ACTIVAS">En Taller (Activas)</option>
-                <option value="ALL">Todas (Incluye Entregadas)</option>
+                <option value="ALL">Todas (Incluye Cerradas)</option>
                 <option value="Entregado">Histórico: Entregadas</option>
+                <option value="Cancelado">Histórico: Canceladas</option>
               </select>
             </div>
 
@@ -888,6 +941,7 @@ export function KanbanBoard() {
                             </option>
                           ))}
                           <option value="Entregado">5. Entregado (Archivar)</option>
+                          <option value="Cancelado">6. Cancelado</option>
                         </select>
                       </td>
                       <td className="py-2.5 px-3 text-center">

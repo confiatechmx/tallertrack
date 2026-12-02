@@ -15,7 +15,7 @@ import { TicketEvidenceLightbox } from "@/components/proveedores/TicketEvidenceL
 import { ProveedorEvidenceModal } from "@/components/proveedores/ProveedorEvidenceModal";
 import { ProveedorService, type Proveedor } from "@/services/proveedorService";
 import { TenantEstacionesService } from "@/services/tenantEstacionesService";
-import { offlineSyncService } from "@/services/offlineSyncService";
+import { offlineSyncService, isNetworkError } from "@/services/offlineSyncService";
 import { localDB } from "@/lib/offline/db";
 import { toast } from "sonner";
 import {
@@ -37,6 +37,7 @@ import {
   MessageCircle,
   AlertTriangle,
   AlertCircle,
+  Ban,
   FileText,
   ClipboardCheck,
   Phone,
@@ -241,6 +242,11 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
   const [editingBlockValue, setEditingBlockValue] = useState<string>("");
   const [addingServiceLoading, setAddingServiceLoading] = useState(false);
+
+  // Cancelación de orden/cita inline (sin modal anidado)
+  const [isCancelConfirmOpen, setIsCancelConfirmOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("Cliente canceló cita");
+  const [isCancellingOrder, setIsCancellingOrder] = useState(false);
 
   const handleSetQuoteViewMode = (mode: "operaciones" | "clasico") => {
     setQuoteViewMode(mode);
@@ -1320,10 +1326,16 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
         const extraNote = `[Salida a Crédito/Flotilla: ${notaCredito} · Saldo Pendiente: ${saldoPendiente.toLocaleString("es-MX", { minimumFractionDigits: 2 })}]`;
         updatePayload.notas = order.notas ? `${order.notas}\n${extraNote}` : extraNote;
 
-        await supabase
+        const { error: delivErr } = await supabase
           .from("ordenes_servicio")
           .update(updatePayload)
           .eq("id", orderId);
+
+        if (delivErr) {
+          throw delivErr;
+        }
+
+        await localDB.ordenes_activas.update(orderId, { estado: "Entregado" }).catch(() => {});
 
         toast.warning(
           `Vehículo entregado con saldo pendiente de ${saldoPendiente.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN registrado a crédito/flotilla.`
@@ -1339,6 +1351,45 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
       toast.error("Error al entregar vehículo: " + (err.message || err));
     } finally {
       setIsDeliveringLoading(false);
+    }
+  };
+
+  const handleCancelOrder = async () => {
+    if (totalPagado > 0.01) {
+      toast.error("Esta orden tiene pagos activos. Anula los pagos en Caja antes de cancelarla.");
+      return;
+    }
+    const reason = cancelReason.trim() || "Cancelada desde tablero";
+    setIsCancellingOrder(true);
+    try {
+      const cancelNote = `[CANCELADA: ${reason}]`;
+      const updatedNotas = order?.notas_recepcion
+        ? `${order.notas_recepcion}\n${cancelNote}`
+        : cancelNote;
+
+      const { error } = await supabase
+        .from("ordenes_servicio")
+        .update({
+          estado: "Cancelado",
+          sub_estado: "Cancelado",
+          notas_recepcion: updatedNotas,
+        })
+        .eq("id", orderId);
+
+      if (error) {
+        toast.error("No se pudo cancelar la orden: " + (error.message || "Error en base de datos"));
+        return;
+      }
+
+      await localDB.ordenes_activas.update(orderId, { estado: "Cancelado" }).catch(() => {});
+      setIsCancelConfirmOpen(false);
+      toast.success("Cita / orden cancelada correctamente.");
+      onUpdate();
+      onClose();
+    } catch (err: any) {
+      toast.error("Error al cancelar la orden: " + (err?.message || err));
+    } finally {
+      setIsCancellingOrder(false);
     }
   };
 
@@ -1581,32 +1632,37 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
       toast.success("Mano de obra agregada a la orden");
       onUpdate();
     } else if (error) {
-      // Fallback si la desconexión ocurrió en vuelo
-      const localId = crypto.randomUUID();
-      const localServiceItem = {
-        ...payload,
-        id: localId,
-        servicios_taller: { nombre: finalNombre },
-      };
-      setOrder((prev: any) => ({
-        ...prev,
-        orden_servicio_servicios: [...(prev.orden_servicio_servicios || []), localServiceItem],
-      }));
-      await offlineSyncService.enqueueMutation({
-        empresa_id: targetEmpId,
-        sucursal_id: order?.sucursal_id,
-        mutation_type: "AGREGAR_ITEM_ORDEN",
-        entity_id: localId,
-        payload: { tipo: "servicio", item: localServiceItem },
-      });
-      setIsAddingService(false);
-      setSelectedServiceId("");
-      setServiceCustomNombre("");
-      setServiceNotes("");
-      setServiceIsCortesia(false);
-      setGuardarEnCatalogo(false);
-      toast.info("Mano de obra respaldada localmente");
-      onUpdate();
+      if (isNetworkError(error)) {
+        // Fallback si la desconexión ocurrió en vuelo
+        const localId = crypto.randomUUID();
+        const localServiceItem = {
+          ...payload,
+          id: localId,
+          servicios_taller: { nombre: finalNombre },
+        };
+        setOrder((prev: any) => ({
+          ...prev,
+          orden_servicio_servicios: [...(prev.orden_servicio_servicios || []), localServiceItem],
+        }));
+        await offlineSyncService.enqueueMutation({
+          empresa_id: targetEmpId,
+          sucursal_id: order?.sucursal_id,
+          mutation_type: "AGREGAR_ITEM_ORDEN",
+          entity_id: localId,
+          payload: { tipo: "servicio", item: localServiceItem },
+        });
+        setIsAddingService(false);
+        setSelectedServiceId("");
+        setServiceCustomNombre("");
+        setServiceNotes("");
+        setServiceIsCortesia(false);
+        setGuardarEnCatalogo(false);
+        toast.info("Mano de obra respaldada localmente");
+        onUpdate();
+      } else {
+        console.error("Error de Supabase al agregar mano de obra:", error);
+        toast.error("Error al agregar mano de obra: " + (error.message || "Error en base de datos"));
+      }
     }
     setAddingServiceLoading(false);
   };
@@ -2081,28 +2137,33 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
         toast.success("Refacción agregada con éxito");
         onUpdate();
       } else if (error) {
-        // Fallback si la desconexión ocurrió en vuelo
-        const localId = crypto.randomUUID();
-        const localItem = { ...payload, id: localId };
-        setOrder((prev: any) => ({
-          ...prev,
-          orden_servicio_refacciones: [...(prev.orden_servicio_refacciones || []), localItem],
-        }));
-        await offlineSyncService.enqueueMutation({
-          empresa_id: targetEmpresaId || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
-          sucursal_id: order?.sucursal_id,
-          mutation_type: "AGREGAR_ITEM_ORDEN",
-          entity_id: localId,
-          payload: { tipo: "refaccion", item: localItem },
-        });
-        setIsAddingPart(false);
-        setPartNombre("");
-        setPartCantidad(1);
-        setPartPrecioVentaManual("");
-        setPartSubtotalManual("");
-        setPartGarantia("");
-        toast.info("Refacción respaldada localmente");
-        onUpdate();
+        if (isNetworkError(error)) {
+          // Fallback si la desconexión ocurrió en vuelo
+          const localId = crypto.randomUUID();
+          const localItem = { ...payload, id: localId };
+          setOrder((prev: any) => ({
+            ...prev,
+            orden_servicio_refacciones: [...(prev.orden_servicio_refacciones || []), localItem],
+          }));
+          await offlineSyncService.enqueueMutation({
+            empresa_id: targetEmpresaId || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+            sucursal_id: order?.sucursal_id,
+            mutation_type: "AGREGAR_ITEM_ORDEN",
+            entity_id: localId,
+            payload: { tipo: "refaccion", item: localItem },
+          });
+          setIsAddingPart(false);
+          setPartNombre("");
+          setPartCantidad(1);
+          setPartPrecioVentaManual("");
+          setPartSubtotalManual("");
+          setPartGarantia("");
+          toast.info("Refacción respaldada localmente");
+          onUpdate();
+        } else {
+          console.error("Error de Supabase al agregar refacción:", error);
+          toast.error("Error al agregar refacción: " + (error.message || "Error en base de datos"));
+        }
       }
     } catch (err: any) {
       console.error("Error al procesar refacción:", err);
@@ -2113,9 +2174,12 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
   };
 
   const handleDeleteCompraProveedor = async (compraId: string) => {
-    if (!confirm("¿Deseas eliminar este comprobante de compra de la orden?")) return;
-    const { error } = await supabase.from("compras_proveedores").delete().eq("id", compraId);
-    if (!error) {
+    if (!confirm("¿Deseas cancelar este comprobante de compra? Si se pagó de Caja, se revertirá el movimiento.")) return;
+    const res = await ProveedorService.cancelarCompraProveedor(
+      compraId,
+      "Comprobante cancelado desde detalle de orden"
+    );
+    if (res.success) {
       setOrderCompras((prev) => prev.filter((c) => c.id !== compraId));
       setOrder((prev: any) => ({
         ...prev,
@@ -2125,10 +2189,10 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
             : r
         ),
       }));
-      toast.success("Comprobante eliminado");
+      toast.success("Comprobante cancelado correctamente");
       onUpdate();
     } else {
-      toast.error("Error al eliminar comprobante: " + error.message);
+      toast.error("Error al cancelar comprobante: " + (res.error || "Error en base de datos"));
     }
   };
 
@@ -3743,6 +3807,8 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
                 onChange={(nextVal) => {
                   if (nextVal === "Entregado") {
                     handleInitiateDelivery();
+                  } else if (nextVal === "Cancelado") {
+                    setIsCancelConfirmOpen(true);
                   } else {
                     handleUpdateStatus(nextVal);
                   }
@@ -3812,6 +3878,25 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
               <span>Entregado</span>
             </span>
           )}
+
+          {order.estado === "Cancelado" && (
+            <span className="h-8 px-2.5 text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200 rounded-lg flex items-center gap-1">
+              <Ban size={12} className="text-rose-600" />
+              <span>Cancelada</span>
+            </span>
+          )}
+
+          {order.estado !== "Entregado" && order.estado !== "Cancelado" && (
+            <button
+              type="button"
+              onClick={() => setIsCancelConfirmOpen((prev) => !prev)}
+              className="h-8 px-2.5 text-xs font-semibold text-rose-600 hover:bg-rose-50 border border-rose-200 rounded-lg flex items-center gap-1 transition-colors cursor-pointer"
+              title="Cancelar cita u orden"
+            >
+              <Ban size={12} />
+              <span>Cancelar</span>
+            </button>
+          )}
         </div>
 
         {/* Botón de Cierre de Modal - Anclado fijamente a la esquina superior derecha */}
@@ -3824,6 +3909,55 @@ export function OrderDetailsModal({ orderId, onClose, onUpdate }: OrderDetailsMo
           <X size={18} strokeWidth={2} />
         </button>
       </div>
+
+      {/* Barra inline de confirmación de cancelación (sin modal anidado) */}
+      {isCancelConfirmOpen && (
+        <div className="bg-rose-50/90 border-b border-rose-200 px-5 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:items-center gap-2 flex-1">
+            <span className="text-xs font-bold text-rose-800 flex items-center gap-1.5 shrink-0">
+              <AlertTriangle size={14} className="text-rose-600" />
+              Motivo de cancelación:
+            </span>
+            <select
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              className="h-8 text-xs font-medium bg-white border border-rose-200 rounded-md px-2 text-slate-800 focus:outline-none focus:border-rose-500"
+            >
+              <option value="Cliente canceló cita">Cliente canceló cita</option>
+              <option value="No-show / Cliente no asistió">No-show / Cliente no asistió</option>
+              <option value="Presupuesto no autorizado">Presupuesto no autorizado</option>
+              <option value="Refacción no disponible">Refacción no disponible</option>
+              <option value="Error de captura">Error de captura</option>
+            </select>
+            <input
+              type="text"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="Detalle adicional..."
+              className="h-8 flex-1 min-w-[180px] text-xs bg-white border border-rose-200 rounded-md px-2.5 text-slate-800 focus:outline-none focus:border-rose-500"
+            />
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setIsCancelConfirmOpen(false)}
+              disabled={isCancellingOrder}
+              className="h-8 px-3 text-xs font-semibold text-slate-600 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg cursor-pointer"
+            >
+              Volver
+            </button>
+            <button
+              type="button"
+              onClick={handleCancelOrder}
+              disabled={isCancellingOrder}
+              className="h-8 px-3.5 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-lg flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              {isCancellingOrder ? <Loader2 size={12} className="animate-spin" /> : <Ban size={12} />}
+              <span>Confirmar Cancelación</span>
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Workspace Navigation Tabs (Sub-navegación limpia estilo Shopmonkey sin números conflictivos) */}
       <div className="bg-slate-100/70 px-5 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 overflow-x-auto no-scrollbar">

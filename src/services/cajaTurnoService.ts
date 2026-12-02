@@ -1114,10 +1114,14 @@ export const CajaTurnoService = {
             ),
             orden_servicio_servicios (
               id,
+              concepto_personalizado,
               notas,
               cantidad,
               precio_cobrado,
-              estatus_aprobacion
+              estatus_aprobacion,
+              servicios_taller (
+                nombre
+              )
             ),
             orden_servicio_refacciones (
               id,
@@ -1235,7 +1239,12 @@ export const CajaTurnoService = {
           const importe = Number(s.precio_cobrado || s.subtotal || 0);
           partidas.push({
             tipo: "Servicio",
-            descripcion: s.notas || s.descripcion || "Servicio de Mano de Obra",
+            descripcion:
+              s.concepto_personalizado ||
+              s.servicios_taller?.nombre ||
+              s.notas ||
+              s.descripcion ||
+              "Servicio de Mano de Obra",
             cantidad: cant,
             costoUnitario: 0,
             costoTotal: 0,
@@ -1446,16 +1455,17 @@ export const CajaTurnoService = {
             !m.concepto?.toLowerCase().includes("compra refacciones") &&
             !m.concepto?.toLowerCase().includes("pago refacciones");
 
+          const tipoNorm = (m.tipo || "").toUpperCase();
           return (
             esGastoOperativo &&
             [
-              "Gasto / Insumos",
-              "Retiro de Efectivo",
-              "Retiro Administrativo",
+              "GASTO / INSUMOS",
+              "RETIRO DE EFECTIVO",
+              "RETIRO ADMINISTRATIVO",
               "OPERATIVO",
               "SALIDA",
               "EGRESO",
-            ].includes(m.tipo)
+            ].includes(tipoNorm)
           );
         })
         .map((m: any) => {

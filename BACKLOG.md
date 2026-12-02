@@ -3,7 +3,7 @@
 # Backlog del Proyecto - TallerTrack
 
 ## Pendientes
-- [ ] Blindar RLS en Tablas de Caja (Activar RLS en caja_fondos, cuentas_bancarias, caja_turnos, caja_arqueos_denominaciones, caja_traspasos_fondos con políticas de tenant) #seguridad #rls @alta ➔ [[Aislamiento de Datos con Row Level Security (RLS)]]
+- [ ] Independizar Admin Headquarters en subdominio propio (`admin.tallertrack.com`): separar el Control Plane HQ del dominio de tenants (estilo Cargatek), con routing y sesión aislada #arquitectura #hq @media ➔ [[Control HQ, Impersonacion y Marca Blanca]]
 - [ ] Refinamiento y Maduración de Lógica Multi-Sucursal (Permisos por sucursal, traspaso de órdenes, aislamiento estricto de almacenes y filtros operativos granulares) #arquitectura #multisucursal @media ➔ [[El Concepto de Sucursal vs Organizacion]]
 - [ ] Botón de cierre rápido en Toasts (Sonner closeButton): permitir descartar inmediatamente alertas y confirmaciones en mostrador y móvil mediante una '×' visible #frontend #ux @baja ➔ [[Design System Dirty Hands UX y Mobile PWA]]
 - [ ] CI/CD y Separación de Entornos #devops @alta <!-- asana:1216816770799595 --> ➔ [[Pipeline CI-CD y Separacion de Entornos (Staging vs Prod)]]
@@ -15,6 +15,7 @@
 - [-] Cobertura de Pruebas Automatizadas #qa @alta <!-- asana:1216816770994447 --> ➔ [[Estrategia de Cobertura de Pruebas (Testing)]]
 
 ## Completado
+- [x] Blindar RLS en Tablas de Caja (Activar RLS en caja_fondos, cuentas_bancarias, caja_turnos, caja_arqueos_denominaciones, caja_traspasos_fondos con políticas de tenant) #seguridad #rls @alta ➔ [[Aislamiento de Datos con Row Level Security (RLS)]]
 - [x] Rediseño de Identidad Visual del Sidebar (Logotipo Corporativo Nítido estilo Cargatek/Hack Trucking, Isotipo en Colapso, Purga de Conmutador SaaS para Tenants y Condicional Multi-Sucursal para Talleres Únicos) #frontend #ux @alta ➔ [[Design System Dirty Hands UX y Mobile PWA]] & [[Estrategia de White-labeling (Marca Blanca)]]
 - [x] Registro de Auditoría Forense y Operativa Universal (Audit Logs Enterprise) #seguridad #arquitectura @alta <!-- asana:1219960585234643 --> ➔ [[Auditoría de Cambios en Base de Datos]] & [[Auditoria Financiera y Logica de Cancelaciones]]
 - [x] Control de Concurrencia (Race Conditions: Bloqueos Pesimistas, Versiones Optimistas e Idempotencia) #backend #arquitectura @media <!-- asana:1216814441016048 --> ➔ [[Control de Concurrencia (Race Conditions)]]
