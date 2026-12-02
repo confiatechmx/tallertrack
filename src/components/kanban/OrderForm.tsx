@@ -118,7 +118,7 @@ export function OrderForm({
     bahia_rampa: DEFAULT_COVA_ESTACIONES[0] || "",
     prioridad: "normal",
     kilometraje_ingreso: "",
-    nivel_gasolina: "1/2",
+    nivel_gasolina: "No Aplica",
     problema_reportado: "",
     notas_recepcion: "",
   });
@@ -1362,39 +1362,43 @@ export function OrderForm({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label className={labelClasses}>Kilometraje de Entrada</label>
-            <input
-              type="number"
-              name="kilometraje_ingreso"
-              value={formData.kilometraje_ingreso}
-              onChange={handleChange}
-              placeholder="Ej. 68500"
-              className={inputClasses}
-            />
-          </div>
+        {tipoRecepcion === "inspeccion" && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={labelClasses}>Kilometraje de Entrada (Opc.)</label>
+              <input
+                type="number"
+                min="0"
+                name="kilometraje_ingreso"
+                value={formData.kilometraje_ingreso}
+                onChange={handleChange}
+                placeholder="Ej. 68500"
+                className={inputClasses}
+              />
+            </div>
 
-          <div>
-            <label className={labelClasses}>Nivel de Gasolina</label>
-            <CustomSelect
-              value={formData.nivel_gasolina}
-              onChange={(val) =>
-                setFormData((prev) => ({ ...prev, nivel_gasolina: val }))
-              }
-              options={[
-                { value: "Reserva", label: "Reserva (E)", dotColor: "bg-rose-500" },
-                { value: "1/4", label: "1/4 de Tanque", dotColor: "bg-amber-500" },
-                { value: "1/2", label: "1/2 de Tanque", dotColor: "bg-blue-500" },
-                { value: "3/4", label: "3/4 de Tanque", dotColor: "bg-emerald-500" },
-                { value: "Lleno", label: "Tanque Lleno (F)", dotColor: "bg-emerald-600" },
-              ]}
-              variant="default"
-              className="w-full"
-              triggerClassName="h-9 text-xs font-semibold rounded-md border-slate-300"
-            />
+            <div>
+              <label className={labelClasses}>Nivel de Gasolina</label>
+              <CustomSelect
+                value={formData.nivel_gasolina}
+                onChange={(val) =>
+                  setFormData((prev) => ({ ...prev, nivel_gasolina: val }))
+                }
+                options={[
+                  { value: "No Aplica", label: "No Aplica", dotColor: "bg-slate-400" },
+                  { value: "Reserva", label: "Reserva (E)", dotColor: "bg-rose-500" },
+                  { value: "1/4", label: "1/4 de Tanque", dotColor: "bg-amber-500" },
+                  { value: "1/2", label: "1/2 de Tanque", dotColor: "bg-blue-500" },
+                  { value: "3/4", label: "3/4 de Tanque", dotColor: "bg-emerald-500" },
+                  { value: "Lleno", label: "Tanque Lleno (F)", dotColor: "bg-emerald-600" },
+                ]}
+                variant="default"
+                className="w-full"
+                triggerClassName="h-9 text-xs font-semibold rounded-md border-slate-300"
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         <div>
           <label className={labelClasses}>Motivo de Ingreso / Falla Reportada por el Cliente *</label>
