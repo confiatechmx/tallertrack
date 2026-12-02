@@ -101,7 +101,11 @@ export function VehicleForm({ clientId, initialData, onSuccess, onCancel }: Vehi
     setLoading(false);
 
     if (dbError) {
-      setError(dbError.message);
+      if (dbError.code === "23505" || dbError.message?.includes("vehiculos_placas_key")) {
+        setError("Ya existe un vehículo registrado con esas placas.");
+      } else {
+        setError(dbError.message);
+      }
     } else {
       onSuccess();
     }
@@ -122,7 +126,11 @@ export function VehicleForm({ clientId, initialData, onSuccess, onCancel }: Vehi
     setLoading(false);
 
     if (dbError) {
-      setError(dbError.message);
+      if (dbError.code === "23505" || dbError.message?.includes("vehiculos_placas_key")) {
+        setError("Ya existe un vehículo registrado con esas placas.");
+      } else {
+        setError(dbError.message);
+      }
     } else {
       onSuccess();
     }
@@ -264,7 +272,6 @@ export function VehicleForm({ clientId, initialData, onSuccess, onCancel }: Vehi
               </label>
               <div className="relative">
                 <input
-                  required
                   type="number"
                   min="0"
                   name="kilometraje_actual"

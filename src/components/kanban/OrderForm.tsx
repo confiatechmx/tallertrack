@@ -40,6 +40,7 @@ interface Client {
   telefono?: string | null;
   empresa?: string | null;
   rfc?: string | null;
+  es_sistema?: boolean | null;
   vehiculos: Vehicle[];
 }
 
@@ -82,15 +83,6 @@ export function OrderForm({
   // Mode: Express vs Inspección Completa (DVI)
   const [tipoRecepcion, setTipoRecepcion] = useState<"express" | "inspeccion">("express");
 
-  // Mode: Express New Ingestion vs Registered Selection
-  const [isExpressMode, setIsExpressMode] = useState(false);
-  const [expressClientName, setExpressClientName] = useState("");
-  const [expressClientPhone, setExpressClientPhone] = useState("");
-  const [expressVehicleMarca, setExpressVehicleMarca] = useState("");
-  const [expressVehicleModelo, setExpressVehicleModelo] = useState("");
-  const [expressVehiclePlacas, setExpressVehiclePlacas] = useState("");
-  const [expressVehicleAnio, setExpressVehicleAnio] = useState(String(new Date().getFullYear()));
-
   const [selectedClientId, setSelectedClientId] = useState(initialClientId || "");
   const [selectedVehicleId, setSelectedVehicleId] = useState(initialVehicleId || "");
   const [estaciones, setEstaciones] = useState<string[]>(DEFAULT_COVA_ESTACIONES);
@@ -103,6 +95,10 @@ export function OrderForm({
     nombre: "",
     telefono: "",
     empresa: "",
+    marca: "",
+    modelo: "",
+    anio: String(new Date().getFullYear()),
+    placas: "",
   });
 
   const [showQuickCreateVehicle, setShowQuickCreateVehicle] = useState(false);
@@ -159,6 +155,7 @@ export function OrderForm({
             telefono,
             empresa,
             rfc,
+            es_sistema,
             vehiculos (id, marca, modelo, anio, placas, vin, kilometraje_actual)
           `
         )
@@ -314,6 +311,33 @@ export function OrderForm({
     );
   };
 
+  const formatVehicleDbError = (
+    err: { code?: string; message?: string } | null | undefined,
+    fallback: string
+  ) => {
+    if (err?.code === "23505" || err?.message?.includes("vehiculos_placas_key")) {
+      return "Ya existe un vehículo registrado con esas placas. Búscalo en el selector o deja las placas vacías.";
+    }
+    return err?.message || fallback;
+  };
+
+  const publicoGeneralClient = clients.find(
+    (c) => c.es_sistema || c.nombre.trim().toLowerCase() === "público en general"
+  );
+
+  const handleSelectPublicoGeneral = () => {
+    if (!publicoGeneralClient) {
+      setError("No se encontró el cliente del sistema 'Público en general'.");
+      return;
+    }
+    setSelectedClientId(publicoGeneralClient.id);
+    const defaultVeh = publicoGeneralClient.vehiculos?.[0];
+    setSelectedVehicleId(defaultVeh?.id || "");
+    setShowQuickCreateClient(false);
+    setShowQuickCreateVehicle(false);
+    setError("");
+  };
+
   const handleQuickCreateClient = async () => {
     if (!quickClientForm.nombre.trim()) {
       setQuickClientError("El nombre del cliente es obligatorio.");
@@ -321,6 +345,13 @@ export function OrderForm({
     }
     if (!quickClientForm.telefono.trim()) {
       setQuickClientError("El teléfono del cliente es obligatorio.");
+      return;
+    }
+
+    const hasMarca = Boolean(quickClientForm.marca.trim());
+    const hasModelo = Boolean(quickClientForm.modelo.trim());
+    if (hasMarca !== hasModelo) {
+      setQuickClientError("Si deseas registrar el vehículo en este paso, indica marca y modelo.");
       return;
     }
 
@@ -339,15 +370,69 @@ export function OrderForm({
     const { data, error: insErr } = await supabase
       .from("clientes")
       .insert(payload)
-      .select("id, nombre, telefono, empresa, rfc")
+      .select("id, nombre, telefono, empresa, rfc, es_sistema")
       .single();
 
-    setQuickClientSaving(false);
-
     if (insErr || !data) {
+      setQuickClientSaving(false);
       setQuickClientError(insErr?.message || "No se pudo crear el cliente.");
       return;
     }
+
+    let createdVehicles: Vehicle[] = [];
+    let nextSelectedVehicleId = "";
+    let shouldOpenVehiclePanel = false;
+    let vehicleInsertErrorMsg = "";
+
+    if (hasMarca && hasModelo) {
+      const cleanPlacas = quickClientForm.placas
+        ? quickClientForm.placas.trim().replace(/\s+/g, "-").toUpperCase()
+        : null;
+      const vehPayload: Record<string, any> = {
+        cliente_id: data.id,
+        marca: quickClientForm.marca.trim().toUpperCase(),
+        modelo: quickClientForm.modelo.trim().toUpperCase(),
+        anio: parseInt(quickClientForm.anio) || new Date().getFullYear(),
+        placas: cleanPlacas && cleanPlacas !== "MOSTRADOR" ? cleanPlacas : null,
+        kilometraje_actual: parseInt(formData.kilometraje_ingreso) || 0,
+      };
+      if (empresa?.id) {
+        vehPayload.empresa_id = empresa.id;
+      }
+
+      const { data: vehData, error: vehErr } = await supabase
+        .from("vehiculos")
+        .insert(vehPayload)
+        .select("id, marca, modelo, anio, placas, vin, kilometraje_actual")
+        .single();
+
+      if (vehErr || !vehData) {
+        shouldOpenVehiclePanel = true;
+        vehicleInsertErrorMsg = formatVehicleDbError(vehErr, "Cliente creado, pero no se pudo registrar el vehículo.");
+        setQuickVehicleForm({
+          marca: quickClientForm.marca.trim().toUpperCase(),
+          modelo: quickClientForm.modelo.trim().toUpperCase(),
+          anio: quickClientForm.anio || String(new Date().getFullYear()),
+          placas: quickClientForm.placas,
+          kilometraje_actual: formData.kilometraje_ingreso || "",
+        });
+      } else {
+        createdVehicles = [
+          {
+            id: vehData.id,
+            marca: vehData.marca,
+            modelo: vehData.modelo,
+            anio: vehData.anio,
+            placas: vehData.placas,
+            vin: vehData.vin,
+            kilometraje_actual: vehData.kilometraje_actual ?? undefined,
+          },
+        ];
+        nextSelectedVehicleId = vehData.id;
+      }
+    }
+
+    setQuickClientSaving(false);
 
     const createdClient: Client = {
       id: data.id,
@@ -355,17 +440,27 @@ export function OrderForm({
       telefono: data.telefono,
       empresa: data.empresa,
       rfc: data.rfc,
-      vehiculos: [],
+      es_sistema: data.es_sistema,
+      vehiculos: createdVehicles,
     };
 
     setClients((prev) =>
       [...prev, createdClient].sort((a, b) => a.nombre.localeCompare(b.nombre))
     );
     setSelectedClientId(createdClient.id);
-    setSelectedVehicleId("");
+    setSelectedVehicleId(nextSelectedVehicleId);
     setShowQuickCreateClient(false);
-    setQuickClientForm({ nombre: "", telefono: "", empresa: "" });
-    setShowQuickCreateVehicle(true);
+    setQuickClientForm({
+      nombre: "",
+      telefono: "",
+      empresa: "",
+      marca: "",
+      modelo: "",
+      anio: String(new Date().getFullYear()),
+      placas: "",
+    });
+    setShowQuickCreateVehicle(shouldOpenVehiclePanel);
+    setQuickVehicleError(vehicleInsertErrorMsg);
     setError("");
   };
 
@@ -405,7 +500,7 @@ export function OrderForm({
     setQuickVehicleSaving(false);
 
     if (insErr || !data) {
-      setQuickVehicleError(insErr?.message || "No se pudo registrar el vehículo.");
+      setQuickVehicleError(formatVehicleDbError(insErr, "No se pudo registrar el vehículo."));
       return;
     }
 
@@ -446,126 +541,23 @@ export function OrderForm({
     setLoading(true);
     setError("");
 
-    let targetVehicleId = selectedVehicleId;
+    const targetVehicleId = selectedVehicleId;
     const kmIngreso = parseInt(formData.kilometraje_ingreso) || 0;
 
     const isOffline = typeof navigator !== "undefined" && !navigator.onLine;
 
-    // Express New Ingestion Logic
-    if (isExpressMode) {
-      if (!expressClientName.trim() || !expressClientPhone.trim()) {
-        setError("Por favor ingresa el nombre y teléfono del cliente.");
-        setLoading(false);
-        return;
-      }
-      if (!expressVehicleMarca.trim() || !expressVehicleModelo.trim()) {
-        setError("Por favor ingresa la marca y modelo del vehículo.");
-        setLoading(false);
-        return;
-      }
-
-      // 1. Create client
-      const clientPayload: Record<string, any> = {
-        nombre: expressClientName.trim(),
-        telefono: expressClientPhone.trim(),
-        tags: ["Ingreso Express Mostrador"],
-      };
-      if (empresa?.id) {
-        clientPayload.empresa_id = empresa.id;
-      }
-
-      // 2. Create vehicle
-      const cleanPlacas = expressVehiclePlacas.trim().toUpperCase();
-      const normalizedPlacas =
-        cleanPlacas && cleanPlacas !== "MOSTRADOR" ? cleanPlacas : null;
-
-      const vehiclePayload: Record<string, any> = {
-        marca: expressVehicleMarca.trim(),
-        modelo: expressVehicleModelo.trim(),
-        placas: normalizedPlacas,
-        anio: parseInt(expressVehicleAnio) || new Date().getFullYear(),
-        kilometraje_actual: kmIngreso || null,
-      };
-      if (empresa?.id) {
-        vehiclePayload.empresa_id = empresa.id;
-      }
-
-      if (isOffline) {
-        const localCliId = crypto.randomUUID();
-        const localVehId = crypto.randomUUID();
-        clientPayload.id = localCliId;
-        vehiclePayload.id = localVehId;
-        vehiclePayload.cliente_id = localCliId;
-
-        await localDB.clientes.put({
-          id: localCliId,
-          empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
-          nombre: clientPayload.nombre,
-          telefono: clientPayload.telefono,
-          updated_at: new Date().toISOString(),
-        });
-
-        await localDB.vehiculos.put({
-          id: localVehId,
-          cliente_id: localCliId,
-          empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
-          placas: vehiclePayload.placas || "S/P",
-          marca: vehiclePayload.marca,
-          modelo: vehiclePayload.modelo,
-          anio: vehiclePayload.anio,
-          updated_at: new Date().toISOString(),
-        });
-
-        await offlineSyncService.enqueueMutation({
-          empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
-          sucursal_id: formData.sucursal_id || sucursalActiva?.id,
-          mutation_type: "CREAR_CLIENTE_EXPRESS",
-          entity_id: localCliId,
-          payload: { cliente: clientPayload, vehiculo: vehiclePayload },
-        });
-
-        targetVehicleId = localVehId;
-      } else {
-        const { data: newClient, error: clientErr } = await supabase
-          .from("clientes")
-          .insert(clientPayload)
-          .select("id")
-          .single();
-
-        if (clientErr || !newClient) {
-          setError(clientErr?.message || "Error al crear el cliente.");
-          setLoading(false);
-          return;
-        }
-
-        vehiclePayload.cliente_id = newClient.id;
-
-        const { data: newVehicle, error: vehicleErr } = await supabase
-          .from("vehiculos")
-          .insert(vehiclePayload)
-          .select("id")
-          .single();
-
-        if (vehicleErr || !newVehicle) {
-          setError(vehicleErr?.message || "Error al registrar el vehículo.");
-          setLoading(false);
-          return;
-        }
-
-        targetVehicleId = newVehicle.id;
-      }
-    } else {
-      if (!selectedClientId) {
-        setError("Debes seleccionar un cliente registrado para crear la orden.");
-        setLoading(false);
-        return;
-      }
-      if (!targetVehicleId) {
-        setError("Debes seleccionar un vehículo para crear la orden.");
-        setLoading(false);
-        return;
-      }
+    if (!selectedClientId) {
+      setError("Debes seleccionar un cliente para crear la orden.");
+      setLoading(false);
+      return;
     }
+    if (!targetVehicleId) {
+      setError("Debes seleccionar o registrar un vehículo para crear la orden.");
+      setLoading(false);
+      return;
+    }
+
+    const selectedVehObj = availableVehicles.find((v) => v.id === targetVehicleId);
 
     // 3. Create Service Order
     const initialEstado = tipoRecepcion === "express" ? "En Rampa" : "Citas del Día";
@@ -602,10 +594,12 @@ export function OrderForm({
         empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
         sucursal_id: orderPayload.sucursal_id,
         folio: offlineFolio,
-        cliente_nombre: isExpressMode ? expressClientName : (selectedClient?.nombre || "Cliente Mostrador"),
-        cliente_telefono: isExpressMode ? expressClientPhone : (selectedClient?.telefono || null),
-        vehiculo_resumen: isExpressMode ? `${expressVehicleMarca} ${expressVehicleModelo} ${expressVehiclePlacas || ""}`.trim() : "Vehículo en Taller",
-        placas: isExpressMode ? expressVehiclePlacas : null,
+        cliente_nombre: selectedClient?.nombre || "Cliente Mostrador",
+        cliente_telefono: selectedClient?.telefono || null,
+        vehiculo_resumen: selectedVehObj
+          ? `${selectedVehObj.marca} ${selectedVehObj.modelo} ${selectedVehObj.placas || ""}`.trim()
+          : "Vehículo en Taller",
+        placas: selectedVehObj?.placas || null,
         estado: initialEstado,
         total: 0,
         saldo_pendiente: 0,
@@ -647,10 +641,12 @@ export function OrderForm({
           empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
           sucursal_id: orderPayload.sucursal_id,
           folio: offlineFolio,
-          cliente_nombre: isExpressMode ? expressClientName : (selectedClient?.nombre || "Cliente Mostrador"),
-          cliente_telefono: isExpressMode ? expressClientPhone : (selectedClient?.telefono || null),
-          vehiculo_resumen: isExpressMode ? `${expressVehicleMarca} ${expressVehicleModelo} ${expressVehiclePlacas || ""}`.trim() : "Vehículo en Taller",
-          placas: isExpressMode ? expressVehiclePlacas : null,
+          cliente_nombre: selectedClient?.nombre || "Cliente Mostrador",
+          cliente_telefono: selectedClient?.telefono || null,
+          vehiculo_resumen: selectedVehObj
+            ? `${selectedVehObj.marca} ${selectedVehObj.modelo} ${selectedVehObj.placas || ""}`.trim()
+            : "Vehículo en Taller",
+          placas: selectedVehObj?.placas || null,
           estado: initialEstado,
           total: 0,
           saldo_pendiente: 0,
@@ -778,23 +774,6 @@ export function OrderForm({
         </span>
       </div>
 
-      {/* Selector de Cliente: Registrado vs Nuevo */}
-      <div className="flex items-center justify-between px-1 text-xs text-slate-600">
-        <span className="font-medium">
-          {isExpressMode ? "Registro de cliente nuevo en mostrador" : "Cliente registrado en sistema"}
-        </span>
-        <button
-          type="button"
-          onClick={() => {
-            setIsExpressMode(!isExpressMode);
-            setError("");
-          }}
-          className="text-slate-700 hover:text-slate-900 underline font-semibold cursor-pointer"
-        >
-          {isExpressMode ? "Buscar cliente registrado" : "Registrar cliente nuevo"}
-        </button>
-      </div>
-
       {/* Branch Selection if multiple */}
       {sucursales.length > 1 && (
         <div>
@@ -820,197 +799,136 @@ export function OrderForm({
       )}
 
       {/* SECTION 1: Client & Vehicle Identification */}
-      {isExpressMode ? (
-        <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-3">
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
-              <User size={14} className="text-slate-600" /> Datos del Nuevo Cliente y Unidad en Patio
-            </h3>
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 flex items-center gap-1.5">
+            <User size={14} className="text-blue-600" /> 1. Cliente y Unidad
+          </h3>
+          {publicoGeneralClient && (
             <button
               type="button"
-              onClick={() => {
-                setExpressClientName("Público General");
-                setExpressClientPhone("0000000000");
-                setExpressVehicleMarca("Mostrador");
-                setExpressVehicleModelo("Venta Rápida");
-                setExpressVehiclePlacas("MOSTRADOR");
-              }}
-              className="text-[10px] text-slate-400 hover:text-slate-600 underline font-normal transition-colors cursor-pointer"
+              onClick={handleSelectPublicoGeneral}
+              className={`inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-lg border transition-colors cursor-pointer ${
+                selectedClientId === publicoGeneralClient.id
+                  ? "bg-slate-900 text-white border-slate-900"
+                  : "bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-300"
+              }`}
             >
-              Llenar como Público General (Venta Mostrador)
+              <Zap size={13} />
+              {selectedClientId === publicoGeneralClient.id
+                ? "Público en general seleccionado"
+                : "Venta Mostrador (Público en general)"}
             </button>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label className={labelClasses}>Nombre Completo del Titular *</label>
-              <input
-                type="text"
-                required={isExpressMode}
-                value={expressClientName}
-                onChange={(e) => setExpressClientName(e.target.value)}
-                placeholder="Ej. Roberto Sánchez Martínez"
-                className={inputClasses}
-              />
-            </div>
-            <div>
-              <label className={labelClasses}>WhatsApp / Teléfono Celular *</label>
-              <input
-                type="tel"
-                required={isExpressMode}
-                value={expressClientPhone}
-                onChange={(e) => setExpressClientPhone(e.target.value)}
-                placeholder="Ej. 81 1234 5678"
-                className={inputClasses}
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div>
-              <label className={labelClasses}>Marca *</label>
-              <input
-                type="text"
-                required={isExpressMode}
-                value={expressVehicleMarca}
-                onChange={(e) => setExpressVehicleMarca(e.target.value)}
-                placeholder="Ej. Nissan"
-                className={inputClasses}
-              />
-            </div>
-            <div>
-              <label className={labelClasses}>Modelo *</label>
-              <input
-                type="text"
-                required={isExpressMode}
-                value={expressVehicleModelo}
-                onChange={(e) => setExpressVehicleModelo(e.target.value)}
-                placeholder="Ej. Versa Sense"
-                className={inputClasses}
-              />
-            </div>
-            <div>
-              <label className={labelClasses}>Placas</label>
-              <input
-                type="text"
-                value={expressVehiclePlacas}
-                onChange={(e) => setExpressVehiclePlacas(e.target.value)}
-                placeholder="Ej. STN-492-B"
-                className={`${inputClasses} font-mono uppercase`}
-              />
-            </div>
-            <div>
-              <label className={labelClasses}>Año</label>
-              <input
-                type="number"
-                value={expressVehicleAnio}
-                onChange={(e) => setExpressVehicleAnio(e.target.value)}
-                placeholder="2022"
-                className={inputClasses}
-              />
-            </div>
-          </div>
+          )}
         </div>
-      ) : (
-        <div className="space-y-3">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-800 border-b border-slate-200 pb-1.5 flex items-center gap-1.5">
-            <User size={14} className="text-blue-600" /> 1. Cliente y Unidad Registrada
-          </h3>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                  Cliente Titular
-                </label>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                Cliente Titular
+              </label>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickCreateClient((v) => !v);
+                  setShowQuickCreateVehicle(false);
+                  setQuickClientError("");
+                }}
+                className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+              >
+                <Plus size={12} /> Nuevo cliente
+              </button>
+            </div>
+            <Combobox
+              value={selectedClientId}
+              onChange={(cid) => {
+                setSelectedClientId(cid);
+                setShowQuickCreateVehicle(false);
+                setError("");
+                const cl = clients.find((c) => c.id === cid);
+                if (cl?.vehiculos?.length === 1) {
+                  setSelectedVehicleId(cl.vehiculos[0].id);
+                  if (cl.vehiculos[0].kilometraje_actual) {
+                    setFormData((prev) => ({
+                      ...prev,
+                      kilometraje_ingreso: String(cl.vehiculos[0].kilometraje_actual),
+                    }));
+                  }
+                } else {
+                  setSelectedVehicleId("");
+                }
+              }}
+              options={clients.map((c) => {
+                const vehText = (c.vehiculos || [])
+                  .map((v) => `${v.marca} ${v.modelo} ${v.placas || ""}`)
+                  .join(" ");
+                return {
+                  value: c.id,
+                  label: c.nombre,
+                  description: `${c.vehiculos?.length || 0} auto${(c.vehiculos?.length || 0) === 1 ? "" : "s"}${
+                    c.telefono ? ` · ${c.telefono}` : ""
+                  }${c.empresa ? ` · ${c.empresa}` : ""}`,
+                  keywords: `${c.telefono || ""} ${c.empresa || ""} ${c.rfc || ""} ${vehText}`,
+                  icon: <User size={13} className="text-blue-600" />,
+                };
+              })}
+              placeholder="Buscar o seleccionar cliente..."
+              searchPlaceholder="Buscar por nombre, teléfono, placas o empresa..."
+              emptyMessage="No se encontraron clientes"
+              variant="default"
+              className="w-full"
+              triggerClassName="h-9 text-xs font-semibold rounded-md border-slate-300"
+              actionFooter={
                 <button
                   type="button"
                   onClick={() => {
-                    setShowQuickCreateClient((v) => !v);
+                    setShowQuickCreateClient(true);
                     setShowQuickCreateVehicle(false);
                     setQuickClientError("");
                   }}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-700 hover:text-blue-800 bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition-colors cursor-pointer"
                 >
-                  <Plus size={12} /> Nuevo cliente
+                  <Plus size={13} /> Crear cliente nuevo
                 </button>
-              </div>
-              <Combobox
-                value={selectedClientId}
-                onChange={(cid) => {
-                  setSelectedClientId(cid);
-                  setShowQuickCreateVehicle(false);
-                  setError("");
-                  const cl = clients.find((c) => c.id === cid);
-                  if (cl?.vehiculos?.length === 1) {
-                    setSelectedVehicleId(cl.vehiculos[0].id);
-                    if (cl.vehiculos[0].kilometraje_actual) {
-                      setFormData((prev) => ({
-                        ...prev,
-                        kilometraje_ingreso: String(cl.vehiculos[0].kilometraje_actual),
-                      }));
-                    }
-                  } else {
-                    setSelectedVehicleId("");
-                  }
-                }}
-                options={clients.map((c) => {
-                  const vehText = (c.vehiculos || [])
-                    .map((v) => `${v.marca} ${v.modelo} ${v.placas || ""}`)
-                    .join(" ");
-                  return {
-                    value: c.id,
-                    label: c.nombre,
-                    description: `${c.vehiculos?.length || 0} auto${(c.vehiculos?.length || 0) === 1 ? "" : "s"}${
-                      c.telefono ? ` · ${c.telefono}` : ""
-                    }${c.empresa ? ` · ${c.empresa}` : ""}`,
-                    keywords: `${c.telefono || ""} ${c.empresa || ""} ${c.rfc || ""} ${vehText}`,
-                    icon: <User size={13} className="text-blue-600" />,
-                  };
-                })}
-                placeholder="Buscar o seleccionar cliente..."
-                searchPlaceholder="Buscar por nombre, teléfono, placas o empresa..."
-                emptyMessage="No se encontraron clientes"
-                variant="default"
-                className="w-full"
-                triggerClassName="h-9 text-xs font-semibold rounded-md border-slate-300"
-                actionFooter={
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowQuickCreateClient(true);
-                      setShowQuickCreateVehicle(false);
-                      setQuickClientError("");
-                    }}
-                    className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition-colors cursor-pointer"
-                  >
-                    <Plus size={13} /> Crear cliente nuevo
-                  </button>
-                }
-              />
-            </div>
+              }
+            />
+          </div>
 
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                  Vehículo a Ingresar
-                </label>
-                {selectedClientId && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowQuickCreateVehicle((v) => !v);
-                      setShowQuickCreateClient(false);
-                      setQuickVehicleError("");
-                    }}
-                    className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
-                  >
-                    <Plus size={12} /> Nuevo auto
-                  </button>
-                )}
-              </div>
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+                Vehículo a Ingresar
+              </label>
+              {selectedClientId && availableVehicles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowQuickCreateVehicle((v) => !v);
+                    setShowQuickCreateClient(false);
+                    setQuickVehicleError("");
+                  }}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2 py-0.5 rounded-md transition-colors cursor-pointer"
+                >
+                  <Plus size={12} /> Nuevo auto
+                </button>
+              )}
+            </div>
+            {selectedClientId && availableVehicles.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setShowQuickCreateVehicle(true);
+                  setShowQuickCreateClient(false);
+                  setQuickVehicleError("");
+                }}
+                className="w-full h-9 px-3 rounded-md border border-dashed border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Plus size={14} /> Registrar primer vehículo
+              </button>
+            ) : (
               <Combobox
-                disabled={!selectedClientId || availableVehicles.length === 0}
+                disabled={!selectedClientId}
                 value={selectedVehicleId}
                 onChange={(vid) => {
                   setSelectedVehicleId(vid);
@@ -1035,8 +953,6 @@ export function OrderForm({
                 placeholder={
                   !selectedClientId
                     ? "Primero selecciona un cliente"
-                    : availableVehicles.length === 0
-                    ? "Cliente sin vehículos — usa + Nuevo auto"
                     : "Selecciona un vehículo..."
                 }
                 searchPlaceholder="Buscar por marca, modelo, año o placas..."
@@ -1060,8 +976,9 @@ export function OrderForm({
                   ) : undefined
                 }
               />
-            </div>
+            )}
           </div>
+        </div>
 
           {/* Panel inline de Alta Rápida de Cliente */}
           {showQuickCreateClient && (
@@ -1122,6 +1039,74 @@ export function OrderForm({
                   />
                 </div>
               </div>
+              <div className="pt-2 border-t border-blue-200/80 space-y-2">
+                <p className="text-[11px] font-bold text-blue-900 flex items-center gap-1.5">
+                  <Car size={13} className="text-blue-600" />
+                  Vehículo inicial (opcional, regístralo en el mismo paso)
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div>
+                    <label className={labelClasses}>Marca</label>
+                    <input
+                      type="text"
+                      value={quickClientForm.marca}
+                      onChange={(e) =>
+                        setQuickClientForm((prev) => ({
+                          ...prev,
+                          marca: e.target.value.toUpperCase(),
+                        }))
+                      }
+                      placeholder="NISSAN"
+                      className={`${inputClasses} uppercase`}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClasses}>Modelo</label>
+                    <input
+                      type="text"
+                      value={quickClientForm.modelo}
+                      onChange={(e) =>
+                        setQuickClientForm((prev) => ({
+                          ...prev,
+                          modelo: e.target.value.toUpperCase(),
+                        }))
+                      }
+                      placeholder="VERSA"
+                      className={`${inputClasses} uppercase`}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClasses}>Placas (Opc.)</label>
+                    <input
+                      type="text"
+                      value={quickClientForm.placas}
+                      onChange={(e) =>
+                        setQuickClientForm((prev) => ({
+                          ...prev,
+                          placas: e.target.value.toUpperCase(),
+                        }))
+                      }
+                      placeholder="STN-492-B"
+                      className={`${inputClasses} font-mono uppercase`}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClasses}>Año</label>
+                    <input
+                      type="number"
+                      value={quickClientForm.anio}
+                      onChange={(e) =>
+                        setQuickClientForm((prev) => ({
+                          ...prev,
+                          anio: e.target.value,
+                        }))
+                      }
+                      placeholder="2024"
+                      className={inputClasses}
+                    />
+                  </div>
+                </div>
+              </div>
               <div className="flex justify-end gap-2">
                 <button
                   type="button"
@@ -1137,7 +1122,9 @@ export function OrderForm({
                   className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   {quickClientSaving && <Loader2 size={13} className="animate-spin" />}
-                  Guardar Cliente
+                  {quickClientForm.marca.trim() && quickClientForm.modelo.trim()
+                    ? "Guardar Cliente y Auto"
+                    : "Guardar Cliente"}
                 </button>
               </div>
             </div>
@@ -1260,23 +1247,6 @@ export function OrderForm({
             </div>
           )}
 
-          <div className="flex justify-end pt-0.5">
-            <button
-              type="button"
-              onClick={() => {
-                setIsExpressMode(true);
-                setExpressClientName("Público General");
-                setExpressClientPhone("0000000000");
-                setExpressVehicleMarca("Mostrador");
-                setExpressVehicleModelo("Venta Rápida");
-                setExpressVehiclePlacas("MOSTRADOR");
-              }}
-              className="text-[11px] text-slate-400 hover:text-slate-600 underline cursor-pointer"
-            >
-              Venta mostrador a público general
-            </button>
-          </div>
-
           {/* Active Deferred Works Alert inside New Order Form */}
           {vehicleDeferredWorks.length > 0 && (
             <div className="bg-amber-50 border border-amber-300 rounded-md p-3 space-y-2">
@@ -1319,8 +1289,7 @@ export function OrderForm({
               </div>
             </div>
           )}
-        </div>
-      )}
+      </div>
 
       {/* SECTION 2: Operation & Bay Assignment */}
       <div className="space-y-3 pt-2">
