@@ -6,6 +6,7 @@ import React, { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useTenant } from "@/context/TenantContext";
 import {
+  ENABLE_PROMO_AND_CARD_DIFF_PRICING,
   calcularTotalTarjeta,
   prorratearPreciosParaTarjeta,
   type PricingEngineItem,
@@ -207,11 +208,13 @@ export function OrderPrintSheet({
 
   const tieneRefacciones = (parts.length + tires.length) > 0;
   const tarjetaAjustePct = Number(activeEmpresa?.tarjeta_ajuste_porcentaje ?? 4.3);
-  const precioTarjetaCotizado = calcularTotalTarjeta({
-    monto: granTotal,
-    porcentaje: tarjetaAjustePct,
-    tieneRefacciones,
-  });
+  const precioTarjetaCotizado = ENABLE_PROMO_AND_CARD_DIFF_PRICING
+    ? calcularTotalTarjeta({
+        monto: granTotal,
+        porcentaje: tarjetaAjustePct,
+        tieneRefacciones,
+      })
+    : granTotal;
 
   const engineItems: PricingEngineItem[] = useMemo(() => [
     ...services.map((s: any) => ({
@@ -241,7 +244,7 @@ export function OrderPrintSheet({
   ], [services, parts, tires]);
 
   const pricingProrrateo = useMemo(() => {
-    if (pricingMode !== "tarjeta" || !tieneRefacciones) return null;
+    if (!ENABLE_PROMO_AND_CARD_DIFF_PRICING || pricingMode !== "tarjeta" || !tieneRefacciones) return null;
     return prorratearPreciosParaTarjeta(engineItems, { porcentajeTarjeta: tarjetaAjustePct });
   }, [pricingMode, tieneRefacciones, engineItems, tarjetaAjustePct]);
 
@@ -920,8 +923,8 @@ export function OrderPrintSheet({
               </div>
             )}
 
-            {/* En Cotización: Opciones según forma de pago */}
-            {docType === "cotizacion" && (
+            {/* En Cotización: Opciones según forma de pago (solo si está habilitado el diferencial) */}
+            {ENABLE_PROMO_AND_CARD_DIFF_PRICING && docType === "cotizacion" && (
               <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-slate-800">
                 <span className="font-bold uppercase tracking-wider text-[9px] text-slate-600 block mb-1">
                   Precios según forma de pago
@@ -953,7 +956,15 @@ export function OrderPrintSheet({
               </span>
             </div>
             <div className="flex justify-between text-xs sm:text-sm font-black text-slate-900 border-t border-slate-200 pt-1">
-              <span>{docType === "nota_venta" ? "TOTAL VENTA:" : (pricingMode === "tarjeta" ? "TOTAL TARIFA TARJETA:" : "PRECIO PROMOCIÓN:")}</span>
+              <span>
+                {docType === "nota_venta"
+                  ? "TOTAL VENTA:"
+                  : !ENABLE_PROMO_AND_CARD_DIFF_PRICING
+                  ? "TOTAL COTIZACIÓN:"
+                  : pricingMode === "tarjeta"
+                  ? "TOTAL TARIFA TARJETA:"
+                  : "PRECIO PROMOCIÓN:"}
+              </span>
               <span className="tabular-nums" style={{ color: primaryColor }}>
                 ${displayGranTotal.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN
               </span>
@@ -1241,35 +1252,37 @@ export function OrderPrintSheet({
               </button>
             </div>
 
-            {/* Toggle Modalidad de Precio (Promoción Efectivo vs Tarjeta +4.3% Prorrateada) */}
-            <div className="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700">
-              <button
-                type="button"
-                onClick={() => setPricingMode("efectivo")}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-                  pricingMode === "efectivo"
-                    ? "bg-emerald-600 text-white shadow-xs"
-                    : "text-slate-300 hover:text-white"
-                }`}
-                title="Mostrar precios base de promoción (efectivo / transferencia)"
-              >
-                <Banknote size={13} />
-                <span>Promoción (Efectivo)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setPricingMode("tarjeta")}
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
-                  pricingMode === "tarjeta"
-                    ? "bg-blue-600 text-white shadow-xs"
-                    : "text-slate-300 hover:text-white"
-                }`}
-                title="Prorratear ajuste de tarjeta (+4.3%) a la decena superior en refacciones"
-              >
-                <CreditCard size={13} />
-                <span>Tarifa Tarjeta (+4.3%)</span>
-              </button>
-            </div>
+            {/* Toggle Modalidad de Precio (solo si está habilitado el diferencial) */}
+            {ENABLE_PROMO_AND_CARD_DIFF_PRICING && (
+              <div className="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => setPricingMode("efectivo")}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                    pricingMode === "efectivo"
+                      ? "bg-emerald-600 text-white shadow-xs"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                  title="Mostrar precios base de promoción (efectivo / transferencia)"
+                >
+                  <Banknote size={13} />
+                  <span>Promoción (Efectivo)</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPricingMode("tarjeta")}
+                  className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer ${
+                    pricingMode === "tarjeta"
+                      ? "bg-blue-600 text-white shadow-xs"
+                      : "text-slate-300 hover:text-white"
+                  }`}
+                  title="Prorratear ajuste de tarjeta (+4.3%) a la decena superior en refacciones"
+                >
+                  <CreditCard size={13} />
+                  <span>Tarifa Tarjeta (+4.3%)</span>
+                </button>
+              </div>
+            )}
 
             {/* Toggle Inspección e Inventario (Configurable por Tenant / Control Rápido) */}
             <div className="flex items-center bg-slate-800 p-0.5 rounded-lg border border-slate-700">

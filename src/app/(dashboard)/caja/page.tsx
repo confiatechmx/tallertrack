@@ -12,6 +12,7 @@ import { SplitPaymentManager } from "@/components/caja/SplitPaymentManager";
 import { CustomSelect } from "@/components/ui/Select";
 import { Combobox } from "@/components/ui/Combobox";
 import { TenantMetodosPagoService, TenantMetodoPago } from "@/services/tenantMetodosPagoService";
+import { ENABLE_PROMO_AND_CARD_DIFF_PRICING } from "@/services/pricingEngineService";
 import { MultiPaymentService, PaymentSplitItem } from "@/services/multiPaymentService";
 import { TurnoStatusBar } from "@/components/caja/TurnoStatusBar";
 import { AbrirTurnoModal } from "@/components/caja/AbrirTurnoModal";
@@ -125,6 +126,7 @@ export default function CajaPage() {
   const [paymentAmount, setPaymentAmount] = useState<string>("");
   const [cashGiven, setCashGiven] = useState<string>("");
   const [tpvType, setTpvType] = useState<string>("Terminal Point Smart (Mercado Pago)");
+  const [tpvPlazoMsi, setTpvPlazoMsi] = useState<number | null>(null);
   const [tpvReference, setTpvReference] = useState<string>("");
   const [speiRastreo, setSpeiRastreo] = useState<string>("");
   const [copiedClabe, setCopiedClabe] = useState(false);
@@ -794,8 +796,12 @@ export default function CajaPage() {
         if (!metodoPagoConfigObj) {
           metodoPagoConfigObj = tenantMetodos.find((m) => ["TARJETA_CREDITO", "MSI", "DEBITO", "TPV"].includes(m.tipo?.toUpperCase() || ""));
         }
+        const effectiveMsi = tpvPlazoMsi ?? metodoPagoConfigObj?.plazo_msi ?? null;
         dbProvider = (metodoPagoConfigObj?.proveedor as any) || "Mercado Pago";
-        detalle = metodoPagoConfigObj ? metodoPagoConfigObj.nombre : tpvType;
+        const baseDetalle = metodoPagoConfigObj ? metodoPagoConfigObj.nombre : tpvType;
+        detalle = effectiveMsi && !baseDetalle.toLowerCase().includes("msi")
+          ? `${baseDetalle} (${effectiveMsi} MSI)`
+          : baseDetalle;
         ref = tpvReference.trim() || `TPV-${Math.floor(100000 + Math.random() * 900000)}`;
       } else if (selectedMethod === "SPEI") {
         dbProvider = "Transferencia";
@@ -849,7 +855,7 @@ export default function CajaPage() {
           comision_pasarela: comisionMonto,
           comision_monto: comisionMonto,
           monto_neto: Number(Math.max(0, amountNum - comisionMonto).toFixed(2)),
-          plazo_msi: metodoPagoConfigObj?.plazo_msi || null,
+          plazo_msi: selectedMethod === "TPV" ? (tpvPlazoMsi ?? metodoPagoConfigObj?.plazo_msi ?? null) : null,
           tenant_metodo_pago_id: metodoPagoConfigObj?.id || null,
           descuento_aplicado: null,
           fecha_pago: new Date().toISOString(),
@@ -1853,7 +1859,11 @@ export default function CajaPage() {
                               {tenantMetodos && tenantMetodos.length > 0 ? (
                                 <CustomSelect
                                   value={selectedTenantMetodoId}
-                                  onChange={(val) => setSelectedTenantMetodoId(val)}
+                                  onChange={(val) => {
+                                    setSelectedTenantMetodoId(val);
+                                    const found = tenantMetodos.find((m) => m.id === val);
+                                    setTpvPlazoMsi(found?.plazo_msi || null);
+                                  }}
                                   options={tenantMetodos
                                     .filter((m) =>
                                       ["TARJETA_CREDITO", "MSI", "DEBITO", "TPV"].includes(
@@ -1864,7 +1874,7 @@ export default function CajaPage() {
                                       value: m.id,
                                       label: m.nombre,
                                       description:
-                                        Number(m.ajuste_porcentaje || 0) > 0
+                                        ENABLE_PROMO_AND_CARD_DIFF_PRICING && Number(m.ajuste_porcentaje || 0) > 0
                                           ? `Precio (+${m.ajuste_porcentaje}%)`
                                           : undefined,
                                     }))}
@@ -1901,6 +1911,46 @@ export default function CajaPage() {
                                 className="w-full p-2 text-xs border border-slate-300 rounded-lg bg-white font-mono"
                               />
                             </div>
+                          </div>
+
+                          {/* Selector de Mensualidades (MSI) en TPV */}
+                          <div>
+                            <label className="text-[11px] font-bold text-slate-600 block mb-1.5">
+                              Plan de Pago / Mensualidades (MSI):
+                            </label>
+                            <div className="grid grid-cols-5 gap-1.5">
+                              {[
+                                { value: null, label: "1 Exh." },
+                                { value: 3, label: "3 Meses" },
+                                { value: 6, label: "6 Meses" },
+                                { value: 9, label: "9 Meses" },
+                                { value: 12, label: "12 Meses" },
+                              ].map((opt) => {
+                                const isSel = tpvPlazoMsi === opt.value;
+                                return (
+                                  <button
+                                    key={String(opt.value)}
+                                    type="button"
+                                    onClick={() => setTpvPlazoMsi(opt.value)}
+                                    className={`h-9 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                                      isSel
+                                        ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
+                                        : "bg-white text-slate-700 border-slate-300 hover:border-blue-400"
+                                    }`}
+                                  >
+                                    {opt.label}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                            {tpvPlazoMsi && Number(paymentAmount || activeOrder?.saldo || 0) > 0 && (
+                              <p className="text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5 mt-2 flex items-center justify-between">
+                                <span>{tpvPlazoMsi} mensualidades sin intereses:</span>
+                                <span className="font-mono font-black">
+                                  ${(Number(paymentAmount || activeOrder?.saldo || 0) / tpvPlazoMsi).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / mes
+                                </span>
+                              </p>
+                            )}
                           </div>
                           <div className="text-[10px] text-slate-500 bg-slate-100/70 p-2 rounded-lg flex items-center justify-between">
                             <span className="flex items-center gap-1 text-slate-600">

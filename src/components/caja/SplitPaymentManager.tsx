@@ -35,7 +35,7 @@ const METODO_OPTIONS: Array<{
   { value: "Efectivo", label: "Efectivo", icon: Banknote, color: "text-emerald-600 bg-emerald-50 border-emerald-200" },
   { value: "Tarjeta", label: "BanBajío Tarjeta (TPV)", icon: CreditCard, color: "text-blue-600 bg-blue-50 border-blue-200" },
   { value: "Mercado Pago", label: "Mercado Pago (1 Exhibición)", icon: CreditCard, color: "text-sky-600 bg-sky-50 border-sky-200" },
-  { value: "MSI", label: "Mercado Pago (Meses Sin Intereses)", icon: CreditCard, color: "text-purple-600 bg-purple-50 border-purple-200" },
+  { value: "MSI", label: "Tarjeta a Meses Sin Intereses (3, 6, 9, 12 MSI)", icon: CreditCard, color: "text-purple-600 bg-purple-50 border-purple-200" },
   { value: "Transferencia", label: "SPEI (Transferencia)", icon: Landmark, color: "text-indigo-600 bg-indigo-50 border-indigo-200" },
   { value: "KueskiPay", label: "KueskiPay (BNPL)", icon: Smartphone, color: "text-amber-600 bg-amber-50 border-amber-200" },
   { value: "Atrato", label: "Atrato Pago", icon: Smartphone, color: "text-indigo-600 bg-indigo-50 border-indigo-200" },
@@ -313,7 +313,10 @@ export function SplitPaymentManager({
                     />
                   </div>
                   <div className="flex flex-col justify-center text-right">
-                    <span className="text-[10px] text-purple-700">Comisión taller: -${(p.comisionMonto || 0).toFixed(2)}</span>
+                    <span className="text-[11px] font-bold text-purple-900 tabular-nums">
+                      ${(Number(p.monto || 0) / (p.plazoMsi || 3)).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / mes
+                    </span>
+                    <span className="text-[10px] text-purple-700">Comisión interna: -${(p.comisionMonto || 0).toFixed(2)}</span>
                     <span className="text-xs font-bold text-purple-950">Neto: ${(p.montoNeto || p.monto).toFixed(2)}</span>
                   </div>
                 </div>

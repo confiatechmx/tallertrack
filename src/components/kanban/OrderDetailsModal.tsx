@@ -11,7 +11,10 @@ import { ReceiptModal } from "@/components/caja/ReceiptModal";
 import { OrderPrintSheet } from "./OrderPrintSheet";
 import { VisualInspectionPanel } from "./VisualInspectionPanel";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
-import { calcularTotalTarjeta } from "@/services/pricingEngineService";
+import {
+  ENABLE_PROMO_AND_CARD_DIFF_PRICING,
+  calcularTotalTarjeta,
+} from "@/services/pricingEngineService";
 import { TicketEvidenceLightbox } from "@/components/proveedores/TicketEvidenceLightbox";
 import { ProveedorEvidenceModal } from "@/components/proveedores/ProveedorEvidenceModal";
 import { ProveedorService, type Proveedor } from "@/services/proveedorService";
@@ -405,6 +408,7 @@ export function OrderDetailsModal({
   const [posPaymentMethod, setPosPaymentMethod] = useState<"Efectivo" | "TPV" | "SPEI" | "SPLIT" | "BNPL">("Efectivo");
   const [cashGiven, setCashGiven] = useState<string>("");
   const [tpvType, setTpvType] = useState("BanBajío TPV (Débito/Crédito)");
+  const [tpvPlazoMsi, setTpvPlazoMsi] = useState<number | null>(null);
   const [tpvAuth, setTpvAuth] = useState("");
   const [speiRastreo, setSpeiRastreo] = useState("");
   const [bnplProvider, setBnplProvider] = useState<"KueskiPay" | "Atrato" | "Stripe">("KueskiPay");
@@ -841,6 +845,7 @@ export function OrderDetailsModal({
   const tieneRefacciones = (activeParts.length + activeTires.length) > 0;
 
   const precioTarjetaCalculado = useMemo(() => {
+    if (!ENABLE_PROMO_AND_CARD_DIFF_PRICING) return granTotal;
     return calcularTotalTarjeta({
       monto: granTotal,
       porcentaje: Number(empresa?.tarjeta_ajuste_porcentaje ?? 4.3),
@@ -849,6 +854,7 @@ export function OrderDetailsModal({
   }, [granTotal, empresa?.tarjeta_ajuste_porcentaje, tieneRefacciones]);
 
   const montoTarjetaPendiente = useMemo(() => {
+    if (!ENABLE_PROMO_AND_CARD_DIFF_PRICING) return saldoPendiente;
     return calcularTotalTarjeta({
       monto: saldoPendiente,
       porcentaje: Number(empresa?.tarjeta_ajuste_porcentaje ?? 4.3),
@@ -856,10 +862,12 @@ export function OrderDetailsModal({
     });
   }, [saldoPendiente, empresa?.tarjeta_ajuste_porcentaje, tieneRefacciones]);
 
-  // POS Cash Discount & Tender calculations
-  const hasCashDiscount = Boolean(
-    empresa?.descuento_efectivo_habilitado && Number(empresa?.descuento_efectivo_porcentaje || 0) > 0
-  );
+  // POS Cash Discount & Tender calculations (deshabilitado temporalmente cuando ENABLE_PROMO_AND_CARD_DIFF_PRICING = false)
+  const hasCashDiscount =
+    ENABLE_PROMO_AND_CARD_DIFF_PRICING &&
+    Boolean(
+      empresa?.descuento_efectivo_habilitado && Number(empresa?.descuento_efectivo_porcentaje || 0) > 0
+    );
   const cashDiscountPct = hasCashDiscount ? Number(empresa?.descuento_efectivo_porcentaje) : 0;
   const cashAhorro = (hasCashDiscount && applyCashDiscount && saldoPendiente > 0)
     ? Math.round((saldoPendiente * (cashDiscountPct / 100)) * 100) / 100
@@ -2784,7 +2792,7 @@ export function OrderDetailsModal({
           dbProvider = tpvType.includes("BanBajío") ? "BanBajío" : "Mercado Pago";
           amountNum = montoTarjetaPendiente;
           finalAhorro = 0;
-          detalle = tpvType;
+          detalle = tpvPlazoMsi ? `${tpvType} (${tpvPlazoMsi} MSI)` : tpvType;
           ref = tpvAuth.trim() || `TPV-${Math.floor(100000 + Math.random() * 900000)}`;
           setReceiptCashGiven(undefined);
           setReceiptChangeDue(undefined);
@@ -2828,6 +2836,7 @@ export function OrderDetailsModal({
             referencia: ref,
             estatus: "Aprobado",
             descuento_aplicado: finalAhorro > 0 ? finalAhorro : null,
+            plazo_msi: posPaymentMethod === "TPV" ? (tpvPlazoMsi || null) : null,
             fecha_pago: new Date().toISOString(),
             cuenta_bancaria_id: posPaymentMethod === "SPEI" ? (selectedCuentaBancariaId || null) : null,
             caja_turno_id: turnoActivo?.id || null,
@@ -5120,17 +5129,19 @@ export function OrderDetailsModal({
                     </span>
                   </div>
 
-                  <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 text-xs flex flex-col gap-1.5">
-                    <span className="text-[11px] font-bold text-slate-700">Precios según forma de pago:</span>
-                    <div className="flex items-center justify-between text-slate-700">
-                      <span>• Precio Promoción (Efectivo / Transferencia):</span>
-                      <span className="font-mono font-bold text-slate-900">${granTotal.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</span>
+                  {ENABLE_PROMO_AND_CARD_DIFF_PRICING && (
+                    <div className="p-2.5 rounded-md bg-slate-50 border border-slate-200 text-xs flex flex-col gap-1.5">
+                      <span className="text-[11px] font-bold text-slate-700">Precios según forma de pago:</span>
+                      <div className="flex items-center justify-between text-slate-700">
+                        <span>• Precio Promoción (Efectivo / Transferencia):</span>
+                        <span className="font-mono font-bold text-slate-900">${granTotal.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</span>
+                      </div>
+                      <div className="flex items-center justify-between text-slate-700">
+                        <span>• Pago con Tarjeta TPV:</span>
+                        <span className="font-mono font-bold text-slate-900">${precioTarjetaCalculado.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</span>
+                      </div>
                     </div>
-                    <div className="flex items-center justify-between text-slate-700">
-                      <span>• Pago con Tarjeta TPV:</span>
-                      <span className="font-mono font-bold text-slate-900">${precioTarjetaCalculado.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</span>
-                    </div>
-                  </div>
+                  )}
                 </div>
 
                 {/* Quick Actions */}
@@ -6041,6 +6052,44 @@ export function OrderDetailsModal({
                         />
                       </div>
                       <div>
+                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1.5">
+                          Plan de Pago / Mensualidades (MSI)
+                        </label>
+                        <div className="grid grid-cols-5 gap-1.5">
+                          {[
+                            { value: null, label: "1 Exh." },
+                            { value: 3, label: "3 Meses" },
+                            { value: 6, label: "6 Meses" },
+                            { value: 9, label: "9 Meses" },
+                            { value: 12, label: "12 Meses" },
+                          ].map((opt) => {
+                            const isSelected = tpvPlazoMsi === opt.value;
+                            return (
+                              <button
+                                key={String(opt.value)}
+                                type="button"
+                                onClick={() => setTpvPlazoMsi(opt.value)}
+                                className={`h-10 rounded-lg border text-[11px] font-bold transition-all cursor-pointer ${
+                                  isSelected
+                                    ? "bg-blue-600 text-white border-blue-600 shadow-2xs"
+                                    : "bg-white text-slate-700 border-slate-300 hover:border-blue-400"
+                                }`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        {tpvPlazoMsi && montoTarjetaPendiente > 0 && (
+                          <p className="text-[11px] font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded-lg px-2.5 py-1.5 mt-2 flex items-center justify-between">
+                            <span>{tpvPlazoMsi} mensualidades sin intereses:</span>
+                            <span className="font-mono font-black">
+                              ${(montoTarjetaPendiente / tpvPlazoMsi).toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / mes
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                      <div>
                         <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
                           Folio / No. Autorización Voucher
                         </label>
@@ -6194,7 +6243,7 @@ export function OrderDetailsModal({
                       : posPaymentMethod === "Efectivo"
                       ? `COBRAR ${saldoPendiente.toLocaleString("es-MX", { minimumFractionDigits: 2 })} E IMPRIMIR RECIBO →`
                       : posPaymentMethod === "TPV"
-                      ? `COBRAR ${montoTarjetaPendiente.toLocaleString("es-MX", { minimumFractionDigits: 2 })} E IMPRIMIR RECIBO →`
+                      ? `COBRAR ${montoTarjetaPendiente.toLocaleString("es-MX", { minimumFractionDigits: 2 })}${tpvPlazoMsi ? ` (${tpvPlazoMsi} MSI)` : ""} E IMPRIMIR RECIBO →`
                       : posPaymentMethod === "SPLIT"
                       ? `COBRAR ${saldoPendiente.toLocaleString("es-MX", { minimumFractionDigits: 2 })} (PAGO DIVIDIDO) →`
                       : `COBRAR ${saldoPendiente.toLocaleString("es-MX", { minimumFractionDigits: 2 })} E IMPRIMIR RECIBO →`}

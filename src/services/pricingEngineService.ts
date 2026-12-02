@@ -14,6 +14,13 @@
  * 7. Pagos parciales / multimetal aplican el cálculo exclusivamente a la porción de tarjeta.
  */
 
+/**
+ * Bandera temporal para habilitar/deshabilitar el cálculo de "Precio Promoción"
+ * y diferencial por pago con tarjeta en mostrador y cotizaciones.
+ * En `false`, todos los métodos de pago cobran exactamente el mismo importe.
+ */
+export const ENABLE_PROMO_AND_CARD_DIFF_PRICING = false;
+
 export interface PricingEngineItem {
   id: string;
   tipo: "servicio" | "refaccion" | "llanta";
