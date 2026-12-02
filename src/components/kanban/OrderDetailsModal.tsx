@@ -361,6 +361,7 @@ export function OrderDetailsModal({
   const [jitCostoUnitario, setJitCostoUnitario] = useState<string>("");
   const [jitMargen, setJitMargen] = useState<string>("25");
   const [jitPrecioVentaUnitario, setJitPrecioVentaUnitario] = useState<string>("");
+  const [jitPrecioTotal, setJitPrecioTotal] = useState<string>("");
   const [jitIndiceCarga, setJitIndiceCarga] = useState("91V");
   const [jitTipoTerreno, setJitTipoTerreno] = useState("HT");
   const [copiedWhatsAppTireQuote, setCopiedWhatsAppTireQuote] = useState(false);
@@ -1008,8 +1009,10 @@ export function OrderDetailsModal({
       "BFGoodrich", "Toyo", "Cooper", "Falken", "General", "Dunlop", "Maxxis",
       "Royal Black", "Haida", "Waterfall", "Westlake"
     ];
+    let detectedBrand = "";
     for (const b of brandCandidates) {
       if (new RegExp(`\\b${b}\\b`, "i").test(input)) {
+        detectedBrand = b;
         setJitMarca(b);
         break;
       }
@@ -1024,19 +1027,34 @@ export function OrderDetailsModal({
       if (a >= 135 && a <= 335) setJitAncho(a);
       if (p >= 25 && p <= 85) setJitPerfil(p);
       if (r >= 12 && r <= 24) setJitRin(r);
-      return;
+    } else {
+      // 3. Medidas de flotación en pulgadas (ej. 33x12.50R15, 35x12.50R17, 31x10.50R15)
+      const matchFlot = cleaned.match(/(\d{2})x(\d{2}(?:\.\d{1,2})?)[rR](\d{2})/i);
+      if (matchFlot) {
+        const diam = parseInt(matchFlot[1]);
+        const anchoFlot = Math.round(parseFloat(matchFlot[2]));
+        const r = parseInt(matchFlot[3]);
+        setJitAncho(diam);
+        setJitPerfil(anchoFlot);
+        setJitRin(r);
+      }
     }
 
-    // 3. Medidas de flotación en pulgadas (ej. 33x12.50R15, 35x12.50R17, 31x10.50R15)
-    const matchFlot = cleaned.match(/(\d{2})x(\d{2}(?:\.\d{1,2})?)[rR](\d{2})/i);
-    if (matchFlot) {
-      const diam = parseInt(matchFlot[1]);
-      const anchoFlot = Math.round(parseFloat(matchFlot[2]));
-      const r = parseInt(matchFlot[3]);
-      setJitAncho(diam);
-      setJitPerfil(anchoFlot);
-      setJitRin(r);
-      return;
+    // 4. Extraer modelo limpio (quitando medida y marca detectada)
+    let remainder = input
+      .replace(/(\d{3})\s*[\/\-]?\s*(\d{2})\s*[rR\/\-]?\s*(\d{2})/gi, "")
+      .replace(/(\d{2})x(\d{2}(?:\.\d{1,2})?)[rR](\d{2})/gi, "")
+      .trim();
+    if (detectedBrand) {
+      remainder = remainder.replace(new RegExp(`\\b${detectedBrand}\\b`, "i"), "").trim();
+      setJitModelo(remainder || "Sobre Pedido");
+    } else if (remainder) {
+      const parts = remainder.split(/\s+/);
+      setJitMarca(parts[0]);
+      setJitModelo(parts.slice(1).join(" ") || "Sobre Pedido");
+    } else {
+      setJitMarca("Sobre Pedido");
+      setJitModelo("Sobre Pedido");
     }
   };
 
@@ -1071,6 +1089,44 @@ export function OrderDetailsModal({
     if (c > 0 && p > 0) {
       const m = Math.round(((p - c) / c) * 1000) / 10;
       setJitMargen(String(m));
+    }
+    if (val === "") {
+      setJitPrecioTotal("");
+    } else {
+      const total = Math.round(p * numericJitCant * 100) / 100;
+      setJitPrecioTotal(String(total));
+    }
+  };
+
+  const handleJitPrecioTotalChange = (val: string) => {
+    setJitPrecioTotal(val);
+    const total = parseFloat(val) || 0;
+    if (val === "") {
+      setJitPrecioVentaUnitario("");
+      return;
+    }
+    const unit = numericJitCant > 0 ? Math.round((total / numericJitCant) * 100) / 100 : 0;
+    setJitPrecioVentaUnitario(String(unit));
+    const c = parseFloat(jitCostoUnitario) || 0;
+    if (c > 0 && unit > 0) {
+      const m = Math.round(((unit - c) / c) * 1000) / 10;
+      setJitMargen(String(m));
+    }
+  };
+
+  const handleJitCantidadChange = (val: string) => {
+    const qty = Math.max(1, parseInt(val, 10) || 1);
+    setJitCantidad(qty);
+    const unit = parseFloat(jitPrecioVentaUnitario) || 0;
+    if (jitPrecioVentaUnitario !== "" && unit >= 0) {
+      const total = Math.round(unit * qty * 100) / 100;
+      setJitPrecioTotal(String(total));
+    } else {
+      const total = parseFloat(jitPrecioTotal) || 0;
+      if (jitPrecioTotal !== "" && total > 0) {
+        const nextUnit = Math.round((total / qty) * 100) / 100;
+        setJitPrecioVentaUnitario(String(nextUnit));
+      }
     }
   };
 
@@ -2349,7 +2405,7 @@ export function OrderDetailsModal({
           .insert({
             cliente_id: order.vehiculos?.clientes?.id || order.cliente_id,
             vehiculo_id: order.vehiculos?.id || order.vehiculo_id,
-            estatus: "Aprobada",
+            estatus: "Aceptada",
             total: Number(tire.precio_venta || 0) * selectedTireQty,
             empresa_id: targetEmpresaId,
             sucursal_id: targetSucursalId || null,
@@ -2493,7 +2549,7 @@ export function OrderDetailsModal({
           .insert({
             cliente_id: order.vehiculos?.clientes?.id || order.cliente_id,
             vehiculo_id: order.vehiculos?.id || order.vehiculo_id,
-            estatus: "Aprobada",
+            estatus: "Aceptada",
             total: finalPrice * jitCantidad,
             empresa_id: targetEmpresaId,
             sucursal_id: targetSucursalId || null,
@@ -2566,6 +2622,7 @@ export function OrderDetailsModal({
       setIsAddingTire(false);
       setJitCostoUnitario("");
       setJitPrecioVentaUnitario("");
+      setJitPrecioTotal("");
       setJitMedidaExpress("");
       onUpdate();
     } catch (err: any) {
@@ -3383,346 +3440,88 @@ export function OrderDetailsModal({
           </div>
         </div>
 
-        {/* TAB A: Just-in-Time Express Quoter */}
+        {/* TAB A: Just-in-Time Express Quoter (Single-Row Sobre Pedido) */}
         {tireTab === "jit" ? (
-          <div className="space-y-3">
-            {/* Accelerator 1: Vehicle OEM Suggested Size */}
-            {suggestedOemSize && (
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300/80 rounded-lg px-3 py-2 text-xs shadow-2xs">
-                <div className="flex items-center gap-2 text-amber-950 font-medium">
-                  <Car size={15} className="text-amber-600 shrink-0" />
-                  <span>
-                    Medida OEM sugerida para <strong className="font-bold text-slate-900">{order?.vehiculos?.marca} {order?.vehiculos?.modelo} {order?.vehiculos?.anio ? `'${String(order?.vehiculos?.anio).slice(-2)}` : ""}</strong>:
-                    <span className="ml-1.5 px-2 py-0.5 rounded font-mono font-black text-amber-900 bg-amber-200/80 border border-amber-300">
-                      {suggestedOemSize}
-                    </span>
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => parseMedidaExpress(suggestedOemSize)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold rounded-md transition-colors cursor-pointer shadow-2xs shrink-0"
-                >
-                  <Zap size={12} className="fill-current" /> 1-Clic: Aplicar {suggestedOemSize}
-                </button>
-              </div>
-            )}
-
-            {/* Row 1: Medida Express Parser & Fine Tuning */}
-            <div>
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 mb-1.5">
-                <label className="text-[11px] font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1">
-                  <Sparkles size={12} className="text-amber-500" />
-                  Medida de Llanta (Escribe o Selecciona)
-                </label>
-                <span className="text-[10px] text-slate-500">
-                  Detecta automáticamente: ej. <code className="bg-slate-200 px-1 py-0.5 rounded font-mono text-slate-800">205/55R16</code> o <code className="bg-slate-200 px-1 py-0.5 rounded font-mono text-slate-800">225 65 17</code>
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <div className="sm:col-span-5">
-                  <input
-                    type="text"
-                    placeholder="Escribe medida express (ej. 205/55R16)..."
-                    value={jitMedidaExpress}
-                    onChange={(e) => parseMedidaExpress(e.target.value)}
-                    className="w-full h-8 px-2.5 text-xs bg-white border border-blue-400 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 rounded-md font-semibold text-slate-900 shadow-2xs"
-                  />
-
-                  {/* Accelerator 2: Live Typeahead Size Suggestions */}
-                  {matchingSizes.length > 0 && (
-                    <div className="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                      <span className="text-[10px] text-blue-700 font-bold flex items-center gap-0.5">
-                        <Sparkles size={10} /> Sugerencias:
-                      </span>
-                      {matchingSizes.map((sz) => (
-                        <button
-                          key={sz}
-                          type="button"
-                          onClick={() => parseMedidaExpress(sz)}
-                          className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-blue-100 hover:bg-blue-200 text-blue-900 border border-blue-300 transition-colors cursor-pointer"
-                        >
-                          {sz}
-                        </button>
-                      ))}
-                    </div>
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+              <div className="sm:col-span-5">
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
+                    Llanta (Marca, Modelo y Medida)
+                  </label>
+                  {suggestedOemSize && (
+                    <button
+                      type="button"
+                      onClick={() => parseMedidaExpress(suggestedOemSize)}
+                      className="text-[10px] font-mono font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 border border-amber-300 px-1.5 py-0.5 rounded cursor-pointer transition-colors"
+                      title="Aplicar medida OEM del vehículo"
+                    >
+                      OEM: {suggestedOemSize}
+                    </button>
                   )}
                 </div>
-
-                {/* Fine Tuning 3 Inputs */}
-                <div className="sm:col-span-7 grid grid-cols-3 gap-2">
-                  <div>
-                    <label className="text-[9px] font-bold uppercase text-slate-500 block mb-0.5">
-                      Ancho (mm)
-                    </label>
-                    <input
-                      type="number"
-                      step="5"
-                      value={jitAncho}
-                      onChange={(e) => setJitAncho(e.target.value === "" ? "" : Number(e.target.value))}
-                      className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded-md font-mono font-bold text-center"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[9px] font-bold uppercase text-slate-500 block mb-0.5">
-                      Perfil (%)
-                    </label>
-                    <input
-                      type="number"
-                      step="5"
-                      value={jitPerfil}
-                      onChange={(e) => setJitPerfil(e.target.value === "" ? "" : Number(e.target.value))}
-                      className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded-md font-mono font-bold text-center"
-                    />
-                  </div>
-                  <div>
-                    <label className="text-[9px] font-bold uppercase text-slate-500 block mb-0.5">
-                      Rin (pulgadas)
-                    </label>
-                    <input
-                      type="number"
-                      step="1"
-                      value={jitRin}
-                      onChange={(e) => setJitRin(e.target.value === "" ? "" : Number(e.target.value))}
-                      className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded-md font-mono font-bold text-center text-blue-700"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              {/* Accelerator 3: 3-Tier Good / Better / Best Presets */}
-              <div className="mt-2.5 pt-2 border-t border-slate-200">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block mb-1.5 flex items-center gap-1">
-                  <Zap size={11} className="text-amber-500" /> Cotizador Express por Niveles (Good / Better / Best) para Rin {jitRin}:
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {/* Tier 1: Económica */}
-                  <button
-                    type="button"
-                    onClick={() => handleApplyTierPreset(tierPresets.eco)}
-                    className="flex flex-col text-left p-2 rounded-md bg-white hover:bg-emerald-50/60 border border-slate-200 hover:border-emerald-400 transition-all cursor-pointer group shadow-2xs"
-                  >
-                    <div className="flex items-center justify-between w-full mb-1">
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-900">
-                        🟢 Económica
-                      </span>
-                      <span className="text-[9px] text-slate-400 font-mono">
-                        {tierPresets.eco.source}
-                      </span>
-                    </div>
-                    <div className="text-xs font-bold text-slate-900 group-hover:text-emerald-900 truncate">
-                      {tierPresets.eco.marca} <span className="font-normal text-slate-600">{tierPresets.eco.modelo}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] mt-1 pt-1 border-t border-slate-100 font-mono">
-                      <span className="text-slate-500 text-[10px]">Costo: ${tierPresets.eco.costo.toLocaleString("es-MX")}</span>
-                      <span className="font-black text-emerald-900 font-bold">${tierPresets.eco.precio.toLocaleString("es-MX")}</span>
-                    </div>
-                  </button>
-
-                  {/* Tier 2: Calidad / Balance */}
-                  <button
-                    type="button"
-                    onClick={() => handleApplyTierPreset(tierPresets.mid)}
-                    className="flex flex-col text-left p-2 rounded-md bg-white hover:bg-blue-50/60 border border-slate-200 hover:border-blue-400 transition-all cursor-pointer group shadow-2xs"
-                  >
-                    <div className="flex items-center justify-between w-full mb-1">
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-900">
-                        🔵 Calidad / Balance
-                      </span>
-                      <span className="text-[9px] text-slate-400 font-mono">
-                        {tierPresets.mid.source}
-                      </span>
-                    </div>
-                    <div className="text-xs font-bold text-slate-900 group-hover:text-blue-900 truncate">
-                      {tierPresets.mid.marca} <span className="font-normal text-slate-600">{tierPresets.mid.modelo}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] mt-1 pt-1 border-t border-slate-100 font-mono">
-                      <span className="text-slate-500 text-[10px]">Costo: ${tierPresets.mid.costo.toLocaleString("es-MX")}</span>
-                      <span className="font-black text-blue-900 font-bold">${tierPresets.mid.precio.toLocaleString("es-MX")}</span>
-                    </div>
-                  </button>
-
-                  {/* Tier 3: Premium */}
-                  <button
-                    type="button"
-                    onClick={() => handleApplyTierPreset(tierPresets.prem)}
-                    className="flex flex-col text-left p-2 rounded-md bg-white hover:bg-amber-50/60 border border-slate-200 hover:border-amber-400 transition-all cursor-pointer group shadow-2xs"
-                  >
-                    <div className="flex items-center justify-between w-full mb-1">
-                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-100 text-amber-900">
-                        ⭐ Premium
-                      </span>
-                      <span className="text-[9px] text-slate-400 font-mono">
-                        {tierPresets.prem.source}
-                      </span>
-                    </div>
-                    <div className="text-xs font-bold text-slate-900 group-hover:text-amber-900 truncate">
-                      {tierPresets.prem.marca} <span className="font-normal text-slate-600">{tierPresets.prem.modelo}</span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] mt-1 pt-1 border-t border-slate-100 font-mono">
-                      <span className="text-slate-500 text-[10px]">Costo: ${tierPresets.prem.costo.toLocaleString("es-MX")}</span>
-                      <span className="font-black text-amber-900 font-bold">${tierPresets.prem.precio.toLocaleString("es-MX")}</span>
-                    </div>
-                  </button>
-                </div>
-              </div>
-            </div>
-
-            {/* Row 2: Brand, Model, Supplier */}
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2 pt-1 border-t border-slate-200">
-              <div className="sm:col-span-5 space-y-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                  Marca del Neumático
-                </label>
                 <input
                   type="text"
-                  value={jitMarca}
-                  onChange={(e) => setJitMarca(e.target.value)}
-                  placeholder="Ej. Michelin, Bridgestone, Tornel..."
-                  className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded-md font-semibold text-slate-900"
-                />
-                {/* Brand Chips */}
-                <div className="flex flex-wrap gap-1">
-                  {TOP_TIRE_BRANDS.slice(0, 8).map((b) => (
-                    <button
-                      key={b}
-                      type="button"
-                      onClick={() => setJitMarca(b)}
-                      className={`px-1.5 py-0.5 rounded text-[9px] font-bold transition-colors cursor-pointer ${
-                        jitMarca.toLowerCase() === b.toLowerCase()
-                          ? "bg-slate-900 text-white"
-                          : "bg-white text-slate-600 hover:bg-slate-200 border border-slate-200"
-                      }`}
-                    >
-                      {b}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="sm:col-span-4 space-y-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                  Modelo / Línea
-                </label>
-                <input
-                  type="text"
-                  value={jitModelo}
-                  onChange={(e) => setJitModelo(e.target.value)}
-                  placeholder="Ej. Primacy 4, Real, Turanza..."
-                  className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded-md font-semibold text-slate-900"
+                  placeholder="Ej. Michelin Primacy 4 205/55R16"
+                  value={jitMedidaExpress}
+                  onChange={(e) => parseMedidaExpress(e.target.value)}
+                  className="w-full h-9 px-2.5 text-xs bg-white border border-slate-300 focus:border-blue-600 focus:ring-1 focus:ring-blue-600 rounded-md font-semibold text-slate-900"
                 />
               </div>
 
-              <div className="sm:col-span-3 space-y-1.5">
-                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600">
-                  Distribuidor / Origen
+              <div className="sm:col-span-1">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block mb-1">
+                  Cant.
                 </label>
                 <input
-                  type="text"
-                  value={jitProveedor}
-                  onChange={(e) => setJitProveedor(e.target.value)}
-                  placeholder="Ej. Bodega Matriz, Tires Depot..."
-                  className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded-md font-semibold text-slate-900"
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={jitCantidad}
+                  onChange={(e) => handleJitCantidadChange(e.target.value)}
+                  className="w-full h-9 px-2 text-xs bg-white border border-slate-300 rounded-md font-mono font-bold text-center text-slate-900"
                 />
               </div>
-            </div>
 
-            {/* Row 3: Economics & Quantity */}
-            <div className="bg-blue-50/70 border border-blue-200/80 rounded-lg p-3 space-y-2">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">
-                    Costo x Llanta ($)
-                  </label>
-                  <input
-                    type="number"
-                    step="10"
-                    placeholder="0.00"
-                    value={jitCostoUnitario}
-                    onChange={(e) => setJitCostoUnitario(e.target.value)}
-                    className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded-md font-mono font-bold text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">
-                    Margen Taller (%)
-                  </label>
-                  <input
-                    type="number"
-                    step="1"
-                    value={jitMargen}
-                    onChange={(e) => handleJitMargenChange(e.target.value)}
-                    className="w-full h-8 px-2 text-xs bg-white border border-slate-300 rounded-md font-mono font-bold text-slate-900"
-                  />
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-blue-900 block mb-1">
-                    Precio Venta x Pza
-                  </label>
-                  <div className="h-8 px-2 bg-blue-100/70 border border-blue-300 rounded-md flex items-center font-mono font-black text-xs text-blue-950">
-                    ${calcJitPrecioUnitario.toLocaleString("es-MX", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-                  </div>
-                </div>
-
-                <div>
-                  <label className="text-[10px] font-bold uppercase text-slate-700 block mb-1">
-                    Cantidad
-                  </label>
-                  <div className="flex items-center gap-1">
-                    {[1, 2, 4].map((q) => (
-                      <button
-                        key={q}
-                        type="button"
-                        onClick={() => setJitCantidad(q)}
-                        className={`flex-1 h-8 text-xs font-bold rounded-md cursor-pointer transition-colors ${
-                          jitCantidad === q
-                            ? "bg-blue-600 text-white shadow-2xs"
-                            : "bg-white text-slate-700 border border-slate-300 hover:bg-slate-100"
-                        }`}
-                      >
-                        x{q}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+              <div className="sm:col-span-2">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-slate-600 block mb-1">
+                  P. Unitario ($)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="0.00"
+                  value={jitPrecioVentaUnitario}
+                  onChange={(e) => handleJitPrecioVentaChange(e.target.value)}
+                  className="w-full h-9 px-2 text-xs bg-white border border-slate-300 rounded-md font-mono font-bold text-slate-900"
+                />
               </div>
 
-              {/* Live Profitability Summary Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-blue-200 text-xs">
-                <div className="flex items-center gap-3">
-                  <span className="text-slate-600">
-                    Total Venta: <strong className="font-mono text-slate-900 font-bold">${calcJitSubtotal.toLocaleString("es-MX", { minimumFractionDigits: 2 })}</strong>
-                  </span>
-                  <span className="text-slate-400">|</span>
-                  <span className="text-slate-600">
-                    Costo: <strong className="font-mono text-slate-700">${(numericJitCosto * numericJitCant).toLocaleString("es-MX", { minimumFractionDigits: 2 })}</strong>
-                  </span>
-                  <span className="text-slate-400">|</span>
-                  <span className="text-emerald-700 font-bold">
-                    Ganancia: <strong className="font-mono font-black">+${calcJitUtilidad.toLocaleString("es-MX", { minimumFractionDigits: 2 })} ({numericJitMargen.toFixed(0)}%)</strong>
-                  </span>
-                </div>
+              <div className="sm:col-span-2">
+                <label className="text-[10px] font-bold uppercase tracking-wider text-blue-800 block mb-1">
+                  P. Total ($)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  placeholder="0.00"
+                  value={jitPrecioTotal}
+                  onChange={(e) => handleJitPrecioTotalChange(e.target.value)}
+                  className="w-full h-9 px-2 text-xs bg-blue-50/60 border border-blue-300 focus:border-blue-600 rounded-md font-mono font-black text-blue-950"
+                />
+              </div>
 
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    disabled={addingTireLoading || calcJitPrecioUnitario <= 0}
-                    onClick={handleAddJustInTimeTire}
-                    className="px-4 h-8 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-md disabled:opacity-50 cursor-pointer transition-colors shadow-2xs"
-                  >
-                    {addingTireLoading ? "Guardando..." : `+ Agregar ${jitCantidad} Neumáticos a Cotización`}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsAddingTire(false)}
-                    className="px-3 h-8 text-xs text-slate-500 hover:text-slate-700"
-                  >
-                    Cancelar
-                  </button>
-                </div>
+              <div className="sm:col-span-2 flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={addingTireLoading || calcJitPrecioUnitario <= 0 || !jitMedidaExpress.trim()}
+                  onClick={handleAddJustInTimeTire}
+                  className="flex-1 h-9 px-3 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-md disabled:opacity-50 cursor-pointer transition-colors shadow-2xs"
+                >
+                  {addingTireLoading ? "Guardando..." : "+ Agregar"}
+                </button>
               </div>
             </div>
           </div>
