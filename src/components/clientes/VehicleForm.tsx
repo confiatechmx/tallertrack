@@ -32,7 +32,7 @@ export function VehicleForm({ clientId, initialData, onSuccess, onCancel }: Vehi
   const [formData, setFormData] = useState({
     marca: initialData?.marca || "",
     modelo: initialData?.modelo || "",
-    anio: initialData?.anio?.toString() || new Date().getFullYear().toString(),
+    anio: initialData?.anio?.toString() || "",
     placas: initialData?.placas || "",
     vin: initialData?.vin || "",
     color: initialData?.color || "",
@@ -68,7 +68,7 @@ export function VehicleForm({ clientId, initialData, onSuccess, onCancel }: Vehi
       cliente_id: clientId,
       marca: formData.marca.trim().toUpperCase(),
       modelo: formData.modelo.trim().toUpperCase(),
-      anio: parseInt(formData.anio) || new Date().getFullYear(),
+      anio: formData.anio.trim() ? parseInt(formData.anio, 10) || null : null,
       placas: cleanPlacas && cleanPlacas !== "MOSTRADOR" ? cleanPlacas : null,
       vin: formData.vin ? formData.vin.trim().toUpperCase() : null,
       color: formData.color ? formData.color.trim() : null,

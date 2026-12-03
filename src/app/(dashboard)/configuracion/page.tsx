@@ -36,6 +36,7 @@ import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
 import CustomDomainModal from "@/components/hq/CustomDomainModal";
 import { TenantMetodosPagoConfig } from "@/components/configuracion/TenantMetodosPagoConfig";
 import { TenantEstacionesConfig } from "@/components/configuracion/TenantEstacionesConfig";
+import { TenantGarantiasConfig } from "@/components/configuracion/TenantGarantiasConfig";
 import { TenantUsuariosConfigSection } from "@/components/configuracion/TenantUsuariosConfigSection";
 
 type ConfigTab = "Marca" | "Empresa" | "Sucursales" | "Estaciones" | "Personal" | "Pagos";
@@ -938,6 +939,9 @@ function ConfiguracionContent() {
             <TenantEstacionesConfig
               empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
               sucursalId={sucursalActiva?.id}
+            />
+            <TenantGarantiasConfig
+              empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
             />
           </div>
         )}

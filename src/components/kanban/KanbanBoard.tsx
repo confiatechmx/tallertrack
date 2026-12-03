@@ -165,6 +165,12 @@ export function KanbanBoard() {
           mecanico_id,
           aprobado_cliente_nombre,
           checklist_recepcion,
+          cliente_id,
+          clientes (
+            id,
+            nombre,
+            telefono
+          ),
           vehiculos (
             id,
             marca,
@@ -310,6 +316,11 @@ export function KanbanBoard() {
           (f: any) => !f.purgado_at
         ).length;
 
+        const clienteObj = d.clientes || d.vehiculos?.clientes;
+        const vehOcasional = !d.vehiculos
+          ? (d.checklist_recepcion as any)?.vehiculo_ocasional || null
+          : null;
+
         return {
           id: d.id,
           folio: d.folio || 1,
@@ -318,12 +329,18 @@ export function KanbanBoard() {
           sucursalId: d.sucursal_id,
           sucursalCodigo: suc?.codigo || null,
           vehicleId: d.vehiculos?.id || "",
-          customerId: d.vehiculos?.clientes?.id || "",
-          carModel: `${d.vehiculos?.marca || ""} ${d.vehiculos?.modelo || ""}`.trim(),
-          carYear: d.vehiculos?.anio || null,
-          plates: d.vehiculos?.placas || "S/P",
-          customerName: d.vehiculos?.clientes?.nombre || "Cliente",
-          customerPhone: d.vehiculos?.clientes?.telefono || null,
+          customerId: clienteObj?.id || d.cliente_id || "",
+          carModel: d.vehiculos
+            ? `${d.vehiculos.marca || ""} ${d.vehiculos.modelo || ""}`.trim()
+            : vehOcasional
+            ? `${vehOcasional.marca || ""} ${vehOcasional.modelo || ""}`.trim() || "Vehículo Mostrador"
+            : "Mostrador / Sin vehículo",
+          carYear: d.vehiculos?.anio || vehOcasional?.anio || null,
+          plates: d.vehiculos
+            ? (d.vehiculos.placas || "S/P")
+            : vehOcasional?.placas || "MOSTRADOR",
+          customerName: clienteObj?.nombre || "Cliente",
+          customerPhone: clienteObj?.telefono || null,
           priority: (d.prioridad as OrderPriority) || "normal",
           services: serviceLabels,
           createdAt: d.fecha_ingreso

@@ -1103,6 +1103,7 @@ export type Database = {
           garantia_especifica: string | null
           id: string
           llanta_id: string
+          notas: string | null
           paquete_operacion: string | null
           precio_unitario: number
           subtotal: number
@@ -1117,6 +1118,7 @@ export type Database = {
           garantia_especifica?: string | null
           id?: string
           llanta_id: string
+          notas?: string | null
           paquete_operacion?: string | null
           precio_unitario: number
           subtotal: number
@@ -1130,6 +1132,7 @@ export type Database = {
           garantia_especifica?: string | null
           id?: string
           llanta_id?: string
+          notas?: string | null
           paquete_operacion?: string | null
           precio_unitario?: number
           subtotal?: number
@@ -1692,6 +1695,7 @@ export type Database = {
           id: string
           margen_porcentaje: number
           nombre: string
+          notas: string | null
           numero_parte: string | null
           orden_servicio_id: string
           paquete_operacion: string | null
@@ -1716,6 +1720,7 @@ export type Database = {
           id?: string
           margen_porcentaje?: number
           nombre: string
+          notas?: string | null
           numero_parte?: string | null
           orden_servicio_id: string
           paquete_operacion?: string | null
@@ -1739,6 +1744,7 @@ export type Database = {
           id?: string
           margen_porcentaje?: number
           nombre?: string
+          notas?: string | null
           numero_parte?: string | null
           orden_servicio_id?: string
           paquete_operacion?: string | null
@@ -1872,6 +1878,7 @@ export type Database = {
           asesor_id: string | null
           bahia_rampa: string | null
           checklist_recepcion: Json | null
+          cliente_id: string | null
           cotizacion_id: string | null
           descuento_efectivo_monto: number | null
           descuento_efectivo_porcentaje: number | null
@@ -1894,7 +1901,7 @@ export type Database = {
           sucursal_id: string | null
           tags: string[] | null
           updated_at: string | null
-          vehiculo_id: string
+          vehiculo_id: string | null
           version: number
         }
         ComputedFields: never
@@ -1904,6 +1911,7 @@ export type Database = {
           asesor_id?: string | null
           bahia_rampa?: string | null
           checklist_recepcion?: Json | null
+          cliente_id?: string | null
           cotizacion_id?: string | null
           descuento_efectivo_monto?: number | null
           descuento_efectivo_porcentaje?: number | null
@@ -1926,7 +1934,7 @@ export type Database = {
           sucursal_id?: string | null
           tags?: string[] | null
           updated_at?: string | null
-          vehiculo_id: string
+          vehiculo_id?: string | null
           version?: number
         }
         Update: {
@@ -1935,6 +1943,7 @@ export type Database = {
           asesor_id?: string | null
           bahia_rampa?: string | null
           checklist_recepcion?: Json | null
+          cliente_id?: string | null
           cotizacion_id?: string | null
           descuento_efectivo_monto?: number | null
           descuento_efectivo_porcentaje?: number | null
@@ -1957,7 +1966,7 @@ export type Database = {
           sucursal_id?: string | null
           tags?: string[] | null
           updated_at?: string | null
-          vehiculo_id?: string
+          vehiculo_id?: string | null
           version?: number
         }
         Relationships: [
@@ -2652,6 +2661,45 @@ export type Database = {
           },
         ]
       }
+      tenant_plazos_garantia: {
+        Row: {
+          activo: boolean
+          created_at: string
+          empresa_id: string
+          id: string
+          nombre: string
+          orden: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activo?: boolean
+          created_at?: string
+          empresa_id: string
+          id?: string
+          nombre: string
+          orden?: number
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          created_at?: string
+          empresa_id?: string
+          id?: string
+          nombre?: string
+          orden?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_plazos_garantia_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tenant_estaciones_trabajo: {
         Row: {
           activo: boolean
@@ -2931,7 +2979,7 @@ export type Database = {
       }
       vehiculos: {
         Row: {
-          anio: number
+          anio: number | null
           cliente_id: string
           color: string | null
           empresa_id: string
@@ -2948,7 +2996,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
-          anio: number
+          anio?: number | null
           cliente_id: string
           color?: string | null
           empresa_id?: string
@@ -2964,7 +3012,7 @@ export type Database = {
           vin?: string | null
         }
         Update: {
-          anio?: number
+          anio?: number | null
           cliente_id?: string
           color?: string | null
           empresa_id?: string

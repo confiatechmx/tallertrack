@@ -97,7 +97,7 @@ export function OrderForm({
     empresa: "",
     marca: "",
     modelo: "",
-    anio: String(new Date().getFullYear()),
+    anio: "",
     placas: "",
   });
 
@@ -107,10 +107,29 @@ export function OrderForm({
   const [quickVehicleForm, setQuickVehicleForm] = useState({
     marca: "",
     modelo: "",
-    anio: String(new Date().getFullYear()),
+    anio: "",
     placas: "",
     kilometraje_actual: "",
   });
+
+  // Ephemeral vehicle for "Público en general" (stored only on ordenes_servicio.checklist_recepcion)
+  const [showOcasionalVehicle, setShowOcasionalVehicle] = useState(false);
+  const [ocasionalVehicleForm, setOcasionalVehicleForm] = useState({
+    marca: "",
+    modelo: "",
+    anio: "",
+    placas: "",
+  });
+
+  // Plate-based prior order linking when a real client/vehicle is created
+  const [matchingPriorOrders, setMatchingPriorOrders] = useState<{
+    ids: string[];
+    placas: string;
+    clienteId: string;
+    vehiculoId: string;
+  } | null>(null);
+  const [linkingPriorOrders, setLinkingPriorOrders] = useState(false);
+  const [linkedPriorCount, setLinkedPriorCount] = useState<number>(0);
 
   const [formData, setFormData] = useState({
     sucursal_id: sucursalActiva?.id || "",
@@ -325,6 +344,60 @@ export function OrderForm({
     (c) => c.es_sistema || c.nombre.trim().toLowerCase() === "público en general"
   );
 
+  const isPublicoGeneral = (c?: Client | null) =>
+    Boolean(c && (c.es_sistema || c.nombre.trim().toLowerCase() === "público en general"));
+
+  const allowOcasionalVehicle = Boolean(
+    (empresa?.custom_metadata as any)?.operacion?.permitir_vehiculo_ocasional_mostrador ?? true
+  );
+
+  const checkPriorOcasionalOrdersByPlacas = async (
+    placas: string | null,
+    clienteId: string,
+    vehiculoId: string
+  ) => {
+    if (!placas) return;
+    const targetEmpId = empresa?.id;
+    let query = supabase
+      .from("ordenes_servicio")
+      .select("id")
+      .is("vehiculo_id", null)
+      .filter("checklist_recepcion->vehiculo_ocasional->>placas", "eq", placas);
+
+    if (targetEmpId) {
+      query = query.eq("empresa_id", targetEmpId);
+    }
+
+    const { data } = await query;
+    if (data && data.length > 0) {
+      setMatchingPriorOrders({
+        ids: data.map((o) => o.id),
+        placas,
+        clienteId,
+        vehiculoId,
+      });
+      setLinkedPriorCount(0);
+    }
+  };
+
+  const handleLinkPriorOrders = async () => {
+    if (!matchingPriorOrders) return;
+    setLinkingPriorOrders(true);
+    const { error: updErr } = await supabase
+      .from("ordenes_servicio")
+      .update({
+        cliente_id: matchingPriorOrders.clienteId,
+        vehiculo_id: matchingPriorOrders.vehiculoId,
+      })
+      .in("id", matchingPriorOrders.ids);
+    setLinkingPriorOrders(false);
+
+    if (!updErr) {
+      setLinkedPriorCount(matchingPriorOrders.ids.length);
+      setMatchingPriorOrders(null);
+    }
+  };
+
   const handleSelectPublicoGeneral = () => {
     if (!publicoGeneralClient) {
       setError("No se encontró el cliente del sistema 'Público en general'.");
@@ -333,10 +406,11 @@ export function OrderForm({
     if (selectedClientId === publicoGeneralClient.id) {
       setSelectedClientId("");
       setSelectedVehicleId("");
+      setShowOcasionalVehicle(false);
     } else {
       setSelectedClientId(publicoGeneralClient.id);
-      const defaultVeh = publicoGeneralClient.vehiculos?.[0];
-      setSelectedVehicleId(defaultVeh?.id || "");
+      setSelectedVehicleId("");
+      setShowOcasionalVehicle(false);
     }
     setShowQuickCreateClient(false);
     setShowQuickCreateVehicle(false);
@@ -397,7 +471,7 @@ export function OrderForm({
         cliente_id: data.id,
         marca: quickClientForm.marca.trim().toUpperCase(),
         modelo: quickClientForm.modelo.trim().toUpperCase(),
-        anio: parseInt(quickClientForm.anio) || new Date().getFullYear(),
+        anio: quickClientForm.anio.trim() ? parseInt(quickClientForm.anio, 10) || null : null,
         placas: cleanPlacas && cleanPlacas !== "MOSTRADOR" ? cleanPlacas : null,
         kilometraje_actual: parseInt(formData.kilometraje_ingreso) || 0,
       };
@@ -417,7 +491,7 @@ export function OrderForm({
         setQuickVehicleForm({
           marca: quickClientForm.marca.trim().toUpperCase(),
           modelo: quickClientForm.modelo.trim().toUpperCase(),
-          anio: quickClientForm.anio || String(new Date().getFullYear()),
+          anio: quickClientForm.anio || "",
           placas: quickClientForm.placas,
           kilometraje_actual: formData.kilometraje_ingreso || "",
         });
@@ -434,6 +508,7 @@ export function OrderForm({
           },
         ];
         nextSelectedVehicleId = vehData.id;
+        await checkPriorOcasionalOrdersByPlacas(vehData.placas, data.id, vehData.id);
       }
     }
 
@@ -461,7 +536,7 @@ export function OrderForm({
       empresa: "",
       marca: "",
       modelo: "",
-      anio: String(new Date().getFullYear()),
+      anio: "",
       placas: "",
     });
     setShowQuickCreateVehicle(shouldOpenVehiclePanel);
@@ -488,7 +563,7 @@ export function OrderForm({
       cliente_id: selectedClientId,
       marca: quickVehicleForm.marca.trim().toUpperCase(),
       modelo: quickVehicleForm.modelo.trim().toUpperCase(),
-      anio: parseInt(quickVehicleForm.anio) || new Date().getFullYear(),
+      anio: quickVehicleForm.anio.trim() ? parseInt(quickVehicleForm.anio, 10) || null : null,
       placas: cleanPlacas && cleanPlacas !== "MOSTRADOR" ? cleanPlacas : null,
       kilometraje_actual: km,
     };
@@ -527,6 +602,7 @@ export function OrderForm({
       )
     );
     setSelectedVehicleId(createdVeh.id);
+    await checkPriorOcasionalOrdersByPlacas(createdVeh.placas, selectedClientId, createdVeh.id);
     if (km > 0) {
       setFormData((prev) => ({ ...prev, kilometraje_ingreso: String(km) }));
     }
@@ -534,7 +610,7 @@ export function OrderForm({
     setQuickVehicleForm({
       marca: "",
       modelo: "",
-      anio: String(new Date().getFullYear()),
+      anio: "",
       placas: "",
       kilometraje_actual: "",
     });
@@ -556,24 +632,42 @@ export function OrderForm({
       setLoading(false);
       return;
     }
-    if (!targetVehicleId) {
-      setError("Debes seleccionar o registrar un vehículo para crear la orden.");
-      setLoading(false);
-      return;
-    }
 
-    const selectedVehObj = availableVehicles.find((v) => v.id === targetVehicleId);
+    const selectedVehObj = targetVehicleId
+      ? availableVehicles.find((v) => v.id === targetVehicleId)
+      : undefined;
+
+    const hasOcasionalVehicle =
+      isPublicoGeneralSelected &&
+      allowOcasionalVehicle &&
+      showOcasionalVehicle &&
+      Boolean(ocasionalVehicleForm.marca.trim() || ocasionalVehicleForm.modelo.trim() || ocasionalVehicleForm.placas.trim());
+
+    const cleanOcasionalPlacas = ocasionalVehicleForm.placas
+      ? ocasionalVehicleForm.placas.trim().replace(/\s+/g, "-").toUpperCase()
+      : null;
+
+    const ocasionalPayload = hasOcasionalVehicle
+      ? {
+          marca: ocasionalVehicleForm.marca.trim().toUpperCase() || "VEHÍCULO",
+          modelo: ocasionalVehicleForm.modelo.trim().toUpperCase() || "MOSTRADOR",
+          anio: ocasionalVehicleForm.anio.trim() ? parseInt(ocasionalVehicleForm.anio, 10) || null : null,
+          placas: cleanOcasionalPlacas && cleanOcasionalPlacas !== "MOSTRADOR" ? cleanOcasionalPlacas : null,
+        }
+      : null;
 
     // 3. Create Service Order
     const initialEstado = tipoRecepcion === "express" ? "En Rampa" : "Citas del Día";
-    const initialChecklist = {
+    const initialChecklist: Record<string, any> = {
       tipo_recepcion: tipoRecepcion,
       dvi_omitido: tipoRecepcion === "express",
       fecha_ingreso: new Date().toISOString(),
+      ...(ocasionalPayload ? { vehiculo_ocasional: ocasionalPayload } : {}),
     };
 
     const orderPayload: Record<string, any> = {
-      vehiculo_id: targetVehicleId,
+      cliente_id: selectedClientId,
+      vehiculo_id: targetVehicleId || null,
       sucursal_id: formData.sucursal_id || sucursalActiva?.id || sucursales[0]?.id || null,
       mecanico_id: formData.mecanico_id || null,
       bahia_rampa: formData.bahia_rampa || null,
@@ -603,7 +697,7 @@ export function OrderForm({
         cliente_telefono: selectedClient?.telefono || null,
         vehiculo_resumen: selectedVehObj
           ? `${selectedVehObj.marca} ${selectedVehObj.modelo} ${selectedVehObj.placas || ""}`.trim()
-          : "Vehículo en Taller",
+          : "Venta Mostrador / Sin vehículo",
         placas: selectedVehObj?.placas || null,
         estado: initialEstado,
         total: 0,
@@ -682,7 +776,7 @@ export function OrderForm({
     }
 
     // Update vehicle kilometraje_actual if greater
-    if (kmIngreso > 0) {
+    if (targetVehicleId && kmIngreso > 0) {
       await supabase
         .from("vehiculos")
         .update({ kilometraje_actual: kmIngreso })
@@ -725,7 +819,8 @@ export function OrderForm({
   };
 
   const selectedClient = clients.find((c) => c.id === selectedClientId);
-  const availableVehicles = selectedClient?.vehiculos || [];
+  const isPublicoGeneralSelected = isPublicoGeneral(selectedClient);
+  const availableVehicles = isPublicoGeneralSelected ? [] : (selectedClient?.vehiculos || []);
 
   const inputClasses =
     "w-full text-xs font-semibold border border-slate-300 rounded-md p-2 bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-blue-600 focus:border-blue-600 shadow-2xs";
@@ -835,9 +930,12 @@ export function OrderForm({
               onChange={(cid) => {
                 setSelectedClientId(cid);
                 setShowQuickCreateVehicle(false);
+                setShowOcasionalVehicle(false);
                 setError("");
                 const cl = clients.find((c) => c.id === cid);
-                if (cl?.vehiculos?.length === 1) {
+                if (isPublicoGeneral(cl)) {
+                  setSelectedVehicleId("");
+                } else if (cl?.vehiculos?.length === 1) {
                   setSelectedVehicleId(cl.vehiculos[0].id);
                   if (cl.vehiculos[0].kilometraje_actual) {
                     setFormData((prev) => ({
@@ -850,15 +948,20 @@ export function OrderForm({
                 }
               }}
               options={clients.map((c) => {
-                const vehText = (c.vehiculos || [])
-                  .map((v) => `${v.marca} ${v.modelo} ${v.placas || ""}`)
-                  .join(" ");
+                const sysClient = isPublicoGeneral(c);
+                const vehText = sysClient
+                  ? ""
+                  : (c.vehiculos || [])
+                      .map((v) => `${v.marca} ${v.modelo} ${v.placas || ""}`)
+                      .join(" ");
                 return {
                   value: c.id,
                   label: c.nombre,
-                  description: `${c.vehiculos?.length || 0} auto${(c.vehiculos?.length || 0) === 1 ? "" : "s"}${
-                    c.telefono ? ` · ${c.telefono}` : ""
-                  }${c.empresa ? ` · ${c.empresa}` : ""}`,
+                  description: sysClient
+                    ? "Mostrador · Sin historial de vehículos"
+                    : `${c.vehiculos?.length || 0} auto${(c.vehiculos?.length || 0) === 1 ? "" : "s"}${
+                        c.telefono ? ` · ${c.telefono}` : ""
+                      }${c.empresa ? ` · ${c.empresa}` : ""}`,
                   keywords: `${c.telefono || ""} ${c.empresa || ""} ${c.rfc || ""} ${vehText}`,
                   icon: <User size={13} className="text-blue-600" />,
                 };
@@ -886,8 +989,29 @@ export function OrderForm({
           </div>
 
           <div>
-            <label className={labelClasses}>Vehículo a Ingresar</label>
-            {selectedClientId && availableVehicles.length === 0 ? (
+            <label className={labelClasses}>Vehículo a Ingresar (Opcional)</label>
+            {isPublicoGeneralSelected ? (
+              allowOcasionalVehicle ? (
+                <button
+                  type="button"
+                  onClick={() => setShowOcasionalVehicle((prev) => !prev)}
+                  className={`w-full h-9 px-3 rounded-md border text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                    showOcasionalVehicle
+                      ? "border-amber-400 bg-amber-50 text-amber-900"
+                      : "border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  <Car size={14} />
+                  {showOcasionalVehicle
+                    ? "Vehículo solo para esta orden (activo)"
+                    : "+ Anotar vehículo solo para esta orden"}
+                </button>
+              ) : (
+                <div className="w-full h-9 px-3 rounded-md border border-slate-200 bg-slate-50 text-slate-500 text-xs font-medium flex items-center">
+                  Venta mostrador sin vehículo
+                </div>
+              )
+            ) : selectedClientId && availableVehicles.length === 0 ? (
               <button
                 type="button"
                 onClick={() => {
@@ -897,7 +1021,7 @@ export function OrderForm({
                 }}
                 className="w-full h-9 px-3 rounded-md border border-dashed border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
               >
-                <Plus size={14} /> Registrar primer vehículo
+                <Plus size={14} /> Registrar vehículo (opcional)
               </button>
             ) : (
               <Combobox
@@ -914,19 +1038,27 @@ export function OrderForm({
                     }));
                   }
                 }}
-                options={availableVehicles.map((v) => ({
-                  value: v.id,
-                  label: `${v.marca} ${v.modelo}${v.anio ? ` (${v.anio})` : ""}${
-                    v.placas ? ` [${v.placas}]` : ""
-                  }`,
-                  description: v.vin ? `VIN: ${v.vin}` : v.placas ? `Placas: ${v.placas}` : undefined,
-                  keywords: `${v.marca} ${v.modelo} ${v.anio || ""} ${v.placas || ""} ${v.vin || ""}`,
-                  icon: <Car size={13} className="text-slate-600" />,
-                }))}
+                options={[
+                  {
+                    value: "",
+                    label: "Sin vehículo (Mostrador / Rines / Piezas)",
+                    description: "Crear orden solo a nombre del cliente",
+                    icon: <Car size={13} className="text-slate-400" />,
+                  },
+                  ...availableVehicles.map((v) => ({
+                    value: v.id,
+                    label: `${v.marca} ${v.modelo}${v.anio ? ` (${v.anio})` : ""}${
+                      v.placas ? ` [${v.placas}]` : ""
+                    }`,
+                    description: v.vin ? `VIN: ${v.vin}` : v.placas ? `Placas: ${v.placas}` : undefined,
+                    keywords: `${v.marca} ${v.modelo} ${v.anio || ""} ${v.placas || ""} ${v.vin || ""}`,
+                    icon: <Car size={13} className="text-slate-600" />,
+                  })),
+                ]}
                 placeholder={
                   !selectedClientId
                     ? "Primero selecciona un cliente"
-                    : "Selecciona un vehículo..."
+                    : "Sin vehículo (opcional)..."
                 }
                 searchPlaceholder="Buscar por marca, modelo, año o placas..."
                 emptyMessage="Sin vehículos coincidentes"
@@ -952,6 +1084,121 @@ export function OrderForm({
             )}
           </div>
         </div>
+
+          {/* Panel inline de Vehículo Ocasional (Solo para esta orden en Público en general) */}
+          {isPublicoGeneralSelected && allowOcasionalVehicle && showOcasionalVehicle && (
+            <div className="bg-amber-50/70 border border-amber-200 rounded-xl p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+                  <Car size={14} className="text-amber-600" />
+                  Vehículo solo para esta orden (no se guarda en historial de Público en general)
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowOcasionalVehicle(false);
+                    setOcasionalVehicleForm({ marca: "", modelo: "", anio: "", placas: "" });
+                  }}
+                  className="text-slate-500 hover:text-slate-800 p-1 rounded cursor-pointer"
+                  aria-label="Quitar vehículo ocasional"
+                >
+                  <X size={14} />
+                </button>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <div>
+                  <label className={labelClasses}>Marca</label>
+                  <input
+                    type="text"
+                    value={ocasionalVehicleForm.marca}
+                    onChange={(e) =>
+                      setOcasionalVehicleForm((prev) => ({
+                        ...prev,
+                        marca: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    placeholder="NISSAN"
+                    className={`${inputClasses} uppercase`}
+                  />
+                </div>
+                <div>
+                  <label className={labelClasses}>Modelo</label>
+                  <input
+                    type="text"
+                    value={ocasionalVehicleForm.modelo}
+                    onChange={(e) =>
+                      setOcasionalVehicleForm((prev) => ({
+                        ...prev,
+                        modelo: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    placeholder="VERSA"
+                    className={`${inputClasses} uppercase`}
+                  />
+                </div>
+                <div>
+                  <label className={labelClasses}>Año (Opc.)</label>
+                  <input
+                    type="number"
+                    value={ocasionalVehicleForm.anio}
+                    onChange={(e) =>
+                      setOcasionalVehicleForm((prev) => ({ ...prev, anio: e.target.value }))
+                    }
+                    placeholder="Ej. 2020"
+                    className={inputClasses}
+                  />
+                </div>
+                <div>
+                  <label className={labelClasses}>Placas (Opc.)</label>
+                  <input
+                    type="text"
+                    value={ocasionalVehicleForm.placas}
+                    onChange={(e) =>
+                      setOcasionalVehicleForm((prev) => ({
+                        ...prev,
+                        placas: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    placeholder="VJS-123"
+                    className={`${inputClasses} font-mono uppercase`}
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          {/* Banner de vinculación de órdenes previas de mostrador por placas */}
+          {matchingPriorOrders && (
+            <div className="bg-blue-50 border border-blue-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs text-blue-950 font-medium">
+                Se encontraron <strong>{matchingPriorOrders.ids.length}</strong> orden(es) previa(s) de mostrador con placas{" "}
+                <span className="font-mono font-bold">{matchingPriorOrders.placas}</span>. ¿Vincularlas al expediente de este cliente y vehículo?
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setMatchingPriorOrders(null)}
+                  className="px-2.5 py-1 rounded-md text-xs font-semibold text-slate-600 hover:bg-blue-100 cursor-pointer"
+                >
+                  Omitir
+                </button>
+                <button
+                  type="button"
+                  disabled={linkingPriorOrders}
+                  onClick={handleLinkPriorOrders}
+                  className="px-3 py-1 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center gap-1 disabled:opacity-50 cursor-pointer"
+                >
+                  {linkingPriorOrders && <Loader2 size={12} className="animate-spin" />}
+                  Vincular historial
+                </button>
+              </div>
+            </div>
+          )}
+          {linkedPriorCount > 0 && (
+            <div className="bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2 text-xs font-semibold text-emerald-800">
+              Se vincularon {linkedPriorCount} orden(es) previa(s) de mostrador al expediente del vehículo.
+            </div>
+          )}
 
           {/* Panel inline de Alta Rápida de Cliente */}
           {showQuickCreateClient && (
@@ -1374,14 +1621,13 @@ export function OrderForm({
         )}
 
         <div>
-          <label className={labelClasses}>Motivo de Ingreso / Falla Reportada por el Cliente *</label>
+          <label className={labelClasses}>Motivo de Ingreso / Falla Reportada por el Cliente (Opcional)</label>
           <textarea
-            required
             name="problema_reportado"
             rows={2}
             value={formData.problema_reportado}
             onChange={handleChange}
-            placeholder="Ej. Ruido al frenar en frío y testigo de Check Engine encendido..."
+            placeholder="Ej. Ruido al frenar en frío, venta de rines, cambio de aceite... (opcional)"
             className={`${inputClasses} resize-none`}
           />
         </div>

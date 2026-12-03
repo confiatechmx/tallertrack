@@ -23,7 +23,7 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
   const [placas, setPlacas] = useState('');
   const [marca, setMarca] = useState('');
   const [modelo, setModelo] = useState('');
-  const [anio, setAnio] = useState<number | string>(new Date().getFullYear());
+  const [anio, setAnio] = useState<number | string>('');
   const [kilometraje, setKilometraje] = useState<number | string>(50000);
 
   if (!isOpen) return null;
@@ -81,7 +81,7 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
         cliente_id: client.id,
         marca: marca.trim(),
         modelo: modelo.trim(),
-        anio: Number(anio) || new Date().getFullYear(),
+        anio: anio ? Number(anio) : null,
         placas: cleanPlacas && cleanPlacas !== 'MOSTRADOR' ? cleanPlacas : null,
         kilometraje_actual: Number(kilometraje) || 0,
         presion_delantera_psi: 32,
@@ -234,16 +234,13 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
 
               <div className="relative">
                 <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
-                  Año *
+                  Año
                 </label>
                 <input
                   type="number"
-                  required
                   value={anio}
                   onChange={(e) => setAnio(e.target.value === "" ? "" : parseInt(e.target.value) || "")}
-                  onBlur={() => {
-                    if (!anio || Number(anio) < 1900) setAnio(new Date().getFullYear());
-                  }}
+                  placeholder="Ej. 2020"
                   className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400 font-mono"
                 />
               </div>

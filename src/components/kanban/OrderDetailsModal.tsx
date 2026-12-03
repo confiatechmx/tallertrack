@@ -19,6 +19,7 @@ import { TicketEvidenceLightbox } from "@/components/proveedores/TicketEvidenceL
 import { ProveedorEvidenceModal } from "@/components/proveedores/ProveedorEvidenceModal";
 import { ProveedorService, type Proveedor } from "@/services/proveedorService";
 import { TenantEstacionesService } from "@/services/tenantEstacionesService";
+import { TenantGarantiasService } from "@/services/tenantGarantiasService";
 import { offlineSyncService, isNetworkError } from "@/services/offlineSyncService";
 import { localDB } from "@/lib/offline/db";
 import { toast } from "sonner";
@@ -240,6 +241,8 @@ export function OrderDetailsModal({
   const [guardarEnCatalogo, setGuardarEnCatalogo] = useState(false);
   const [serviceMechanicId, setServiceMechanicId] = useState("");
   const [servicePrice, setServicePrice] = useState<string>("");
+  const [serviceTotalManual, setServiceTotalManual] = useState<string>("");
+  const [lastServicePriceEdited, setLastServicePriceEdited] = useState<"unit" | "subtotal">("unit");
   const [serviceCantidad, setServiceCantidad] = useState<string>("1");
   const [serviceCommission, setServiceCommission] = useState<string>("15");
   const [serviceNotes, setServiceNotes] = useState<string>("");
@@ -288,6 +291,10 @@ export function OrderDetailsModal({
   const [lastPartPriceEdited, setLastPartPriceEdited] = useState<"unit" | "subtotal">("unit");
   const [partPackage, setPartPackage] = useState<string>("Suspensión y Dirección");
   const [partGarantia, setPartGarantia] = useState<string>("");
+  const [garantiaOptions, setGarantiaOptions] = useState<SelectOption<string>[]>(GARANTIA_PART_OPTIONS);
+  const [showNewGarantiaInput, setShowNewGarantiaInput] = useState(false);
+  const [newGarantiaNombre, setNewGarantiaNombre] = useState("");
+  const [savingNewGarantia, setSavingNewGarantia] = useState(false);
   const [orderCompras, setOrderCompras] = useState<any[]>([]);
   const [addingPartLoading, setAddingPartLoading] = useState(false);
 
@@ -317,6 +324,19 @@ export function OrderDetailsModal({
       }
     };
     fetchProveedores();
+
+    const fetchGarantias = async () => {
+      const targetEmpresaId = empresa?.id || order?.empresa_id;
+      if (!targetEmpresaId) return;
+      const { data } = await TenantGarantiasService.obtenerPlazos(targetEmpresaId);
+      if (data && data.length > 0) {
+        setGarantiaOptions([
+          { value: "", label: "Sin garantía" },
+          ...data.map((g) => ({ value: g.nombre, label: g.nombre })),
+        ]);
+      }
+    };
+    fetchGarantias();
   }, [empresa?.id, order?.empresa_id]);
 
   // Supplier Evidence & Warranty modal states
@@ -338,7 +358,7 @@ export function OrderDetailsModal({
   const [inlineEdit, setInlineEdit] = useState<{
     itemType: "servicio" | "refaccion" | "llanta";
     itemId: string;
-    field: "nombre" | "cantidad" | "precio" | "costo" | "mecanico" | "horas";
+    field: "nombre" | "cantidad" | "precio" | "costo" | "mecanico" | "horas" | "notas";
     value: string;
   } | null>(null);
 
@@ -520,6 +540,7 @@ export function OrderDetailsModal({
         .select(
           `
           *,
+          clientes ( id, nombre, telefono, correo, rfc, empresa ),
           vehiculos (
             id, marca, modelo, anio, color, placas, vin, medida_oem, kilometraje_actual,
             clientes ( id, nombre, telefono, correo, rfc, empresa )
@@ -529,7 +550,7 @@ export function OrderDetailsModal({
             servicios_taller ( id, nombre, codigo_sku, categoria, horas_estimadas, precio, garantia_meses, condicion_promo )
           ),
           orden_servicio_refacciones (
-            id, nombre, numero_parte, proveedor, cantidad, costo_unitario, margen_porcentaje, precio_unitario, subtotal, estatus_aprobacion, paquete_operacion, es_cortesia, garantia_especifica, compra_proveedor_id,
+            id, nombre, numero_parte, proveedor, cantidad, costo_unitario, margen_porcentaje, precio_unitario, subtotal, estatus_aprobacion, paquete_operacion, es_cortesia, garantia_especifica, notas, compra_proveedor_id,
             compras_proveedores (
               id, folio_ticket_nota, meses_garantia, fecha_compra, fecha_vencimiento_garantia, estatus_garantia, evidencia_url, evidencia_tipo, descripcion, monto_costo,
               proveedores ( nombre_comercial )
@@ -538,7 +559,7 @@ export function OrderDetailsModal({
           cotizaciones (
             id, total,
             detalles_cotizacion (
-              id, cantidad, precio_unitario, subtotal, estatus_aprobacion, paquete_operacion, es_cortesia, garantia_especifica,
+              id, cantidad, precio_unitario, subtotal, estatus_aprobacion, paquete_operacion, es_cortesia, garantia_especifica, notas,
               inventario_llantas ( id, marca, modelo_llanta, rin, ancho, perfil, stock_actual, costo_adquisicion )
             )
           ),
@@ -979,6 +1000,56 @@ export function OrderDetailsModal({
       const pu = parseFloat(partPrecioVentaManual);
       if (!isNaN(pu) && pu > 0) {
         setPartSubtotalManual(String(Math.round(pu * q * 100) / 100));
+      }
+    }
+  };
+
+  const handleServicePriceChange = (val: string) => {
+    setLastServicePriceEdited("unit");
+    setServicePrice(val);
+    const pu = parseFloat(val);
+    const q = Math.max(1, Number(serviceCantidad) || 1);
+    if (!isNaN(pu) && pu > 0) {
+      setServiceIsCortesia(false);
+      setServiceTotalManual(String(Math.round(pu * q * 100) / 100));
+    } else if (pu === 0) {
+      setServiceIsCortesia(true);
+      setServiceTotalManual("0");
+    } else if (val === "") {
+      setServiceIsCortesia(false);
+      setServiceTotalManual("");
+    }
+  };
+
+  const handleServiceTotalChange = (val: string) => {
+    setLastServicePriceEdited("subtotal");
+    setServiceTotalManual(val);
+    const sub = parseFloat(val);
+    const q = Math.max(1, Number(serviceCantidad) || 1);
+    if (!isNaN(sub) && sub > 0) {
+      setServiceIsCortesia(false);
+      setServicePrice(String(Math.round((sub / q) * 100) / 100));
+    } else if (sub === 0) {
+      setServiceIsCortesia(true);
+      setServicePrice("0");
+    } else if (val === "") {
+      setServiceIsCortesia(false);
+      setServicePrice("");
+    }
+  };
+
+  const handleServiceCantidadChange = (val: string) => {
+    setServiceCantidad(val);
+    const q = Math.max(1, Number(val) || 1);
+    if (lastServicePriceEdited === "subtotal" && serviceTotalManual) {
+      const sub = parseFloat(serviceTotalManual);
+      if (!isNaN(sub) && sub >= 0) {
+        setServicePrice(String(Math.round((sub / q) * 100) / 100));
+      }
+    } else if (servicePrice) {
+      const pu = parseFloat(servicePrice);
+      if (!isNaN(pu) && pu >= 0) {
+        setServiceTotalManual(String(Math.round(pu * q * 100) / 100));
       }
     }
   };
@@ -1608,8 +1679,11 @@ export function OrderDetailsModal({
     const srv = availableServices.find((s) => s.id === srvId);
     if (srv) {
       setServiceCustomNombre(srv.nombre);
-      setServicePrice(String(srv.precio || 0));
+      const unit = Number(srv.precio || 0);
+      setServicePrice(String(unit));
       setServiceCantidad("1");
+      setServiceTotalManual(unit > 0 ? String(unit) : "");
+      setLastServicePriceEdited("unit");
       if (srv.categoria) setServicePackage(srv.categoria);
     }
     const mech = mechanics.find((m) => m.id === (serviceMechanicId || order?.mecanico_id));
@@ -1632,8 +1706,15 @@ export function OrderDetailsModal({
     const isCova = (empresa?.subdominio === "cova") || (empresa?.nombre_comercial || "").toLowerCase().includes("cova");
     const targetEmpId = order?.empresa_id || empresa?.id || (isCova ? "b2ad09db-0a34-4876-9ca3-d584c40bd294" : "a0000000-0000-0000-0000-000000000001");
 
-    const finalPrice = serviceIsCortesia ? 0.0 : (parseFloat(servicePrice) || 0);
     const finalCantidad = Math.max(1, parseInt(serviceCantidad, 10) || 1);
+    const parsedUnit = parseFloat(servicePrice);
+    const parsedTotal = parseFloat(serviceTotalManual);
+    const resolvedUnit = !isNaN(parsedUnit) && parsedUnit >= 0
+      ? parsedUnit
+      : !isNaN(parsedTotal) && parsedTotal > 0
+      ? Math.round((parsedTotal / finalCantidad) * 100) / 100
+      : 0;
+    const finalPrice = serviceIsCortesia ? 0.0 : resolvedUnit;
     const finalHours = Number(selectedCatalogSrv?.horas_estimadas) || 1.0;
     const finalPackage = servicePackage || "Mantenimiento y Servicios Generales";
 
@@ -1704,6 +1785,8 @@ export function OrderDetailsModal({
       setServiceNotes("");
       setServiceIsCortesia(false);
       setServiceCantidad("1");
+      setServiceTotalManual("");
+      setLastServicePriceEdited("unit");
       setGuardarEnCatalogo(false);
       toast.info("Mano de obra guardada localmente (Modo sin conexión)");
       onUpdate();
@@ -1730,6 +1813,8 @@ export function OrderDetailsModal({
       setServiceNotes("");
       setServiceIsCortesia(false);
       setServiceCantidad("1");
+      setServiceTotalManual("");
+      setLastServicePriceEdited("unit");
       setGuardarEnCatalogo(false);
       toast.success("Mano de obra agregada a la orden");
       onUpdate();
@@ -1861,7 +1946,7 @@ export function OrderDetailsModal({
   const saveInlineEdit = async (targetOverride?: {
     itemType: "servicio" | "refaccion" | "llanta";
     itemId: string;
-    field: "nombre" | "cantidad" | "precio" | "costo" | "mecanico" | "horas";
+    field: "nombre" | "cantidad" | "precio" | "costo" | "mecanico" | "horas" | "notas";
     value: string;
   }) => {
     const target = targetOverride || inlineEdit;
@@ -1896,6 +1981,10 @@ export function OrderDetailsModal({
           const mId = value || null;
           if (mId === current.mecanico_id) return;
           updates.mecanico_id = mId;
+        } else if (field === "notas") {
+          const nextNotas = value.trim() || null;
+          if (nextNotas === (current.notas || null)) return;
+          updates.notas = nextNotas;
         }
 
         if (Object.keys(updates).length === 0) return;
@@ -1951,6 +2040,10 @@ export function OrderDetailsModal({
               ((Number(current.precio_unitario) - c) / c) * 100
             );
           }
+        } else if (field === "notas") {
+          const nextNotas = value.trim() || null;
+          if (nextNotas === (current.notas || null)) return;
+          updates.notas = nextNotas;
         }
 
         if (Object.keys(updates).length === 0) return;
@@ -2000,6 +2093,10 @@ export function OrderDetailsModal({
           if (p === Number(current.precio_unitario || 0)) return;
           updates.precio_unitario = p;
           updates.subtotal = Math.round(Number(current.cantidad || 1) * p * 100) / 100;
+        } else if (field === "notas") {
+          const nextNotas = value.trim() || null;
+          if (nextNotas === (current.notas || null)) return;
+          updates.notas = nextNotas;
         }
 
         if (Object.keys(updates).length === 0) return;
@@ -2994,8 +3091,8 @@ export function OrderDetailsModal({
     );
   }
 
-  const v = order.vehiculos || {};
-  const c = v.clientes || {};
+  const v = order.vehiculos || order.checklist_recepcion?.vehiculo_ocasional || {};
+  const c = order.clientes || order.vehiculos?.clientes || {};
   const folioStr = `#${1000 + Number(order.folio || 1)}`;
   const assignedMechanic = mechanics.find((m) => m.id === order.mecanico_id);
 
@@ -3010,9 +3107,10 @@ export function OrderDetailsModal({
     const cleanPhone = (c.telefono || "8112345678").replace(/\D/g, "");
     const portalUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/orden/${orderId}`;
     
+    const unitDesc = v.marca ? `Tu unidad *${v.marca} ${v.modelo}* (${v.placas || "S/P"}) con Orden *${folioStr}*` : `Tu Orden *${folioStr}*`;
     let msg = `Hola *${c.nombre || "Cliente"}*, te saludamos de *${
       activeEmpresa?.nombre_comercial || "Cova"
-    }*. 🚗\n\nTu unidad *${v.marca} ${v.modelo}* (${v.placas || "S/P"}) con Orden *${folioStr}* tiene lista su cotización por *$${granTotal.toLocaleString(
+    }*. 🚗\n\n${unitDesc} tiene lista su cotización por *$${granTotal.toLocaleString(
       "es-MX",
       { minimumFractionDigits: 2 }
     )} MXN*.`;
@@ -3051,14 +3149,14 @@ export function OrderDetailsModal({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-        <div className="sm:col-span-5">
+        <div className="sm:col-span-3">
           <label className="block text-[10px] font-bold uppercase text-slate-700 mb-1">
-            Concepto / Mano de Obra * (Libre o Catálogo)
+            Concepto / Mano de Obra *
           </label>
           <input
             type="text"
             required
-            placeholder="Ej. Torneado de flecha, Ajuste de mordazas, Diagnóstico..."
+            placeholder="Ej. Montaje, Alineación, Diagnóstico..."
             value={serviceCustomNombre}
             onChange={(e) => {
               setServiceCustomNombre(e.target.value);
@@ -3067,7 +3165,7 @@ export function OrderDetailsModal({
             className="w-full h-8 text-xs bg-white border border-slate-300 rounded-md px-2.5 text-slate-900 font-bold focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none"
           />
           <div className="flex items-center gap-1.5 mt-1">
-            <span className="text-[10px] text-slate-400 font-semibold shrink-0">O sugerencia:</span>
+            <span className="text-[10px] text-slate-400 font-semibold shrink-0">O catálogo:</span>
             <Combobox
               value={selectedServiceId}
               onChange={(val) => handleSelectCatalogService(val)}
@@ -3075,7 +3173,7 @@ export function OrderDetailsModal({
               placeholder="Elegir del catálogo..."
               searchPlaceholder="Buscar servicio..."
               variant="compact"
-              className="flex-1 max-w-[260px]"
+              className="flex-1 min-w-0"
               triggerClassName="h-7 text-[11px] bg-slate-100 hover:bg-slate-200 border-slate-200 text-slate-700"
             />
           </div>
@@ -3108,39 +3206,44 @@ export function OrderDetailsModal({
           />
         </div>
 
-        <div className="sm:col-span-1">
-          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-            Cantidad
+        <div className="sm:col-span-1 min-w-[55px]">
+          <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1 text-center">
+            Cant.
           </label>
           <input
             type="number"
             min="1"
             step="1"
             value={serviceCantidad}
-            onChange={(e) => setServiceCantidad(e.target.value)}
+            onChange={(e) => handleServiceCantidadChange(e.target.value)}
             onBlur={() => {
               if (!serviceCantidad || parseInt(serviceCantidad, 10) < 1) {
-                setServiceCantidad("1");
+                handleServiceCantidadChange("1");
               }
             }}
-            className="w-full h-8 text-xs bg-white border border-slate-300 rounded-md px-2 text-slate-900 tabular-nums text-center font-semibold"
+            className="w-full h-8 text-xs bg-white border border-slate-300 rounded-md px-1 text-slate-900 tabular-nums text-center font-bold"
           />
         </div>
 
         <div className="sm:col-span-2">
           <div className="flex items-center justify-between mb-1">
-            <label className="text-[10px] font-bold uppercase text-slate-500">
-              Precio ($)
+            <label className="text-[10px] font-bold uppercase text-blue-700">
+              P. Unitario ($)
             </label>
             <button
               type="button"
               onClick={() => {
                 const next = !serviceIsCortesia;
                 setServiceIsCortesia(next);
-                if (next) setServicePrice("0");
-                else {
+                if (next) {
+                  setServicePrice("0");
+                  setServiceTotalManual("0");
+                } else {
                   const s = availableServices.find((x) => x.id === selectedServiceId);
-                  setServicePrice(String(s?.precio || 150));
+                  const pu = Number(s?.precio || 150);
+                  const q = Math.max(1, Number(serviceCantidad) || 1);
+                  setServicePrice(String(pu));
+                  setServiceTotalManual(String(Math.round(pu * q * 100) / 100));
                 }
               }}
               className={`text-[9px] font-bold px-1.5 py-0.2 rounded cursor-pointer ${
@@ -3154,17 +3257,33 @@ export function OrderDetailsModal({
           </div>
           <input
             type="number"
-            step="10"
+            step="any"
+            placeholder="0.00"
             value={servicePrice}
-            onChange={(e) => {
-              setServicePrice(e.target.value);
-              if (parseFloat(e.target.value) === 0) setServiceIsCortesia(true);
-              else setServiceIsCortesia(false);
-            }}
-            className={`w-full h-8 text-xs bg-white border rounded-md px-2 font-bold tabular-nums no-spinners ${
+            onChange={(e) => handleServicePriceChange(e.target.value)}
+            className={`w-full h-8 text-xs bg-white border rounded-md px-2 font-black tabular-nums font-mono no-spinners ${
               serviceIsCortesia
                 ? "border-emerald-400 text-emerald-700 bg-emerald-50/50"
-                : "border-slate-300 text-slate-900"
+                : "border-blue-300 text-blue-950 focus:ring-1 focus:ring-blue-500 outline-none"
+            }`}
+          />
+        </div>
+
+        <div className="sm:col-span-2">
+          <label className="block text-[10px] font-bold uppercase text-emerald-700 mb-1 flex items-center justify-between">
+            <span>Total ($)</span>
+            <span className="text-[9px] font-normal text-slate-400">subtotal</span>
+          </label>
+          <input
+            type="number"
+            step="any"
+            placeholder="0.00"
+            value={serviceTotalManual}
+            onChange={(e) => handleServiceTotalChange(e.target.value)}
+            className={`w-full h-8 text-xs border rounded-md px-2 font-black tabular-nums font-mono no-spinners ${
+              serviceIsCortesia
+                ? "border-emerald-400 text-emerald-700 bg-emerald-50/50"
+                : "bg-emerald-50/50 border-emerald-300 text-emerald-950 focus:ring-1 focus:ring-emerald-500 outline-none"
             }`}
           />
         </div>
@@ -3327,7 +3446,7 @@ export function OrderDetailsModal({
 
         {/* Fila Opcional: Selector de Garantía Discreta & Totales */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-indigo-100">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <label className="text-[10px] font-bold uppercase text-slate-500 flex items-center gap-1">
               <ShieldCheck size={13} className="text-slate-400" />
               Garantía (Opcional):
@@ -3335,10 +3454,92 @@ export function OrderDetailsModal({
             <CustomSelect
               value={partGarantia}
               onChange={(val) => setPartGarantia(val)}
-              options={GARANTIA_PART_OPTIONS}
+              options={garantiaOptions}
               variant="compact"
-              triggerClassName="h-7 min-w-[120px] bg-white border border-slate-200/90 rounded-md"
+              triggerClassName="h-7 min-w-[140px] bg-white border border-slate-200/90 rounded-md"
+              actionFooter={
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNewGarantiaInput(true);
+                    setNewGarantiaNombre("");
+                  }}
+                  className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold text-xs transition-colors cursor-pointer"
+                >
+                  <Plus size={12} /> Agregar plazo personalizado
+                </button>
+              }
             />
+            {showNewGarantiaInput && (
+              <div className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  value={newGarantiaNombre}
+                  onChange={(e) => setNewGarantiaNombre(e.target.value)}
+                  onKeyDown={async (e) => {
+                    if (e.key === "Escape") {
+                      setShowNewGarantiaInput(false);
+                    } else if (e.key === "Enter" && newGarantiaNombre.trim()) {
+                      e.preventDefault();
+                      const targetEmpId = order?.empresa_id || empresa?.id;
+                      if (!targetEmpId) return;
+                      setSavingNewGarantia(true);
+                      const { data } = await TenantGarantiasService.crearPlazo({
+                        empresa_id: targetEmpId,
+                        nombre: newGarantiaNombre.trim(),
+                        orden: garantiaOptions.length,
+                        activo: true,
+                      });
+                      setSavingNewGarantia(false);
+                      if (data) {
+                        setGarantiaOptions((prev) => [...prev, { value: data.nombre, label: data.nombre }]);
+                        setPartGarantia(data.nombre);
+                        setShowNewGarantiaInput(false);
+                        setNewGarantiaNombre("");
+                        toast.success("Plazo de garantía guardado");
+                      }
+                    }
+                  }}
+                  placeholder="Ej. 4 meses"
+                  className="h-7 w-28 px-2 text-xs bg-white border border-emerald-400 rounded-md outline-none text-slate-900"
+                />
+                <button
+                  type="button"
+                  disabled={savingNewGarantia || !newGarantiaNombre.trim()}
+                  onClick={async () => {
+                    const targetEmpId = order?.empresa_id || empresa?.id;
+                    if (!targetEmpId || !newGarantiaNombre.trim()) return;
+                    setSavingNewGarantia(true);
+                    const { data } = await TenantGarantiasService.crearPlazo({
+                      empresa_id: targetEmpId,
+                      nombre: newGarantiaNombre.trim(),
+                      orden: garantiaOptions.length,
+                      activo: true,
+                    });
+                    setSavingNewGarantia(false);
+                    if (data) {
+                      setGarantiaOptions((prev) => [...prev, { value: data.nombre, label: data.nombre }]);
+                      setPartGarantia(data.nombre);
+                      setShowNewGarantiaInput(false);
+                      setNewGarantiaNombre("");
+                      toast.success("Plazo de garantía guardado");
+                    }
+                  }}
+                  className="h-7 px-2 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold disabled:opacity-50 cursor-pointer"
+                >
+                  {savingNewGarantia ? "..." : "Guardar"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowNewGarantiaInput(false)}
+                  className="h-7 px-1.5 rounded-md text-slate-500 hover:text-slate-800 cursor-pointer"
+                  aria-label="Cancelar nuevo plazo"
+                >
+                  <X size={13} />
+                </button>
+              </div>
+            )}
             {partGarantia && partGarantia !== "Sin garantía" && (
               <span className="text-[10px] text-slate-400 font-mono">
                 • Gtía: {partGarantia}
@@ -4158,6 +4359,37 @@ export function OrderDetailsModal({
                                       <td className="py-2 px-3">
                                         <div className="font-semibold text-slate-900">{name}</div>
                                         <div className="text-[11px] font-mono font-bold text-slate-600">{medida}</div>
+                                        {inlineEdit?.itemId === t.id && inlineEdit?.field === "notas" ? (
+                                          <input
+                                            type="text"
+                                            autoFocus
+                                            placeholder="Observación o nota técnica..."
+                                            value={inlineEdit?.value || ""}
+                                            onChange={(e) => updateInlineEditValue(e.target.value)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === "Enter") saveInlineEdit();
+                                              else if (e.key === "Escape") setInlineEdit(null);
+                                            }}
+                                            onBlur={() => saveInlineEdit()}
+                                            className="mt-1 h-7 text-[11px] border-2 border-blue-500 rounded px-2 text-slate-800 outline-none w-full max-w-[320px] bg-white"
+                                          />
+                                        ) : t.notas ? (
+                                          <div
+                                            onClick={() => setInlineEdit({ itemType: "llanta", itemId: t.id, field: "notas", value: t.notas || "" })}
+                                            className="text-[11px] text-slate-600 cursor-pointer hover:bg-blue-100/60 rounded px-1.5 py-0.5 mt-0.5 inline-block transition-colors"
+                                            title="Clic para editar observación"
+                                          >
+                                            📝 {t.notas}
+                                          </div>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => setInlineEdit({ itemType: "llanta", itemId: t.id, field: "notas", value: "" })}
+                                            className="text-[10px] text-slate-400 hover:text-blue-600 mt-0.5 cursor-pointer block"
+                                          >
+                                            + Agregar observación
+                                          </button>
+                                        )}
                                       </td>
                                       <td className="py-2 px-3 text-center tabular-nums font-bold">
                                         {inlineEdit?.itemId === t.id && inlineEdit?.field === "cantidad" ? (
@@ -4272,6 +4504,37 @@ export function OrderDetailsModal({
                                           <div className="text-[10px] text-slate-400 font-mono">
                                             P/N: {r.numero_parte}
                                           </div>
+                                        )}
+                                        {inlineEdit?.itemId === r.id && inlineEdit?.field === "notas" ? (
+                                          <input
+                                            type="text"
+                                            autoFocus
+                                            placeholder="Observación o nota técnica..."
+                                            value={inlineEdit?.value || ""}
+                                            onChange={(e) => updateInlineEditValue(e.target.value)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === "Enter") saveInlineEdit();
+                                              else if (e.key === "Escape") setInlineEdit(null);
+                                            }}
+                                            onBlur={() => saveInlineEdit()}
+                                            className="mt-1 h-7 text-[11px] border-2 border-blue-500 rounded px-2 text-slate-800 outline-none w-full max-w-[320px] bg-white"
+                                          />
+                                        ) : r.notas ? (
+                                          <div
+                                            onClick={() => setInlineEdit({ itemType: "refaccion", itemId: r.id, field: "notas", value: r.notas || "" })}
+                                            className="text-[11px] text-slate-600 cursor-pointer hover:bg-blue-100/60 rounded px-1.5 py-0.5 mt-0.5 inline-block transition-colors"
+                                            title="Clic para editar observación"
+                                          >
+                                            📝 {r.notas}
+                                          </div>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => setInlineEdit({ itemType: "refaccion", itemId: r.id, field: "notas", value: "" })}
+                                            className="text-[10px] text-slate-400 hover:text-blue-600 mt-0.5 cursor-pointer block"
+                                          >
+                                            + Agregar observación
+                                          </button>
                                         )}
                                       </td>
                                       <td className="py-2 px-3 text-center tabular-nums font-bold">
@@ -4398,7 +4661,37 @@ export function OrderDetailsModal({
                                             </span>
                                           )}
                                         </div>
-                                        {s.notas && <div className="text-[11px] text-slate-500">{s.notas}</div>}
+                                        {inlineEdit?.itemId === s.id && inlineEdit?.field === "notas" ? (
+                                          <input
+                                            type="text"
+                                            autoFocus
+                                            placeholder="Observación o nota técnica..."
+                                            value={inlineEdit?.value || ""}
+                                            onChange={(e) => updateInlineEditValue(e.target.value)}
+                                            onKeyDown={(e) => {
+                                              if (e.key === "Enter") saveInlineEdit();
+                                              else if (e.key === "Escape") setInlineEdit(null);
+                                            }}
+                                            onBlur={() => saveInlineEdit()}
+                                            className="mt-1 h-7 text-[11px] border-2 border-blue-500 rounded px-2 text-slate-800 outline-none w-full max-w-[320px] bg-white"
+                                          />
+                                        ) : s.notas ? (
+                                          <div
+                                            onClick={() => setInlineEdit({ itemType: "servicio", itemId: s.id, field: "notas", value: s.notas || "" })}
+                                            className="text-[11px] text-slate-600 cursor-pointer hover:bg-blue-100/60 rounded px-1.5 py-0.5 mt-0.5 inline-block transition-colors"
+                                            title="Clic para editar observación"
+                                          >
+                                            📝 {s.notas}
+                                          </div>
+                                        ) : (
+                                          <button
+                                            type="button"
+                                            onClick={() => setInlineEdit({ itemType: "servicio", itemId: s.id, field: "notas", value: "" })}
+                                            className="text-[10px] text-slate-400 hover:text-blue-600 mt-0.5 cursor-pointer block"
+                                          >
+                                            + Agregar observación
+                                          </button>
+                                        )}
                                       </td>
                                       <td className="py-2 px-3 text-center tabular-nums font-bold">
                                         {inlineEdit?.itemId === s.id && inlineEdit?.field === "cantidad" ? (

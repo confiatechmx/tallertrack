@@ -99,8 +99,8 @@ export function OrderPrintSheet({
   );
   const [mostrarInspeccion, setMostrarInspeccion] = useState<boolean>(tenantDefaultInspeccion);
 
-  const v = order.vehiculo || order.vehiculos || {};
-  const c = order.cliente || v.clientes || {};
+  const v = order.vehiculo || order.vehiculos || order.checklist_recepcion?.vehiculo_ocasional || {};
+  const c = order.cliente || order.clientes || order.vehiculos?.clientes || v.clientes || {};
   const folioFormatted = `#${1000 + Number(order.folio || 1)}`;
   const primaryColor = activeEmpresa?.color_primario || "#1C3EFF";
 

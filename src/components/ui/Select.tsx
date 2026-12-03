@@ -193,6 +193,12 @@ export function CustomSelect<T extends string | number = string>({
   }, [isOpen]);
 
   useEffect(() => {
+    if (disabled && isOpen) {
+      setIsOpen(false);
+    }
+  }, [disabled, isOpen]);
+
+  useEffect(() => {
     if (!isOpen) {
       setSearchQuery("");
       setActiveIndex(-1);
@@ -222,12 +228,12 @@ export function CustomSelect<T extends string | number = string>({
       }
     };
 
-    document.addEventListener("mousedown", handleClickOutside);
+    document.addEventListener("mousedown", handleClickOutside, true);
     window.addEventListener("scroll", handleScrollOrResize, true);
     window.addEventListener("resize", handleScrollOrResize);
     window.addEventListener("keydown", handleGlobalKey);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener("mousedown", handleClickOutside, true);
       window.removeEventListener("scroll", handleScrollOrResize, true);
       window.removeEventListener("resize", handleScrollOrResize);
       window.removeEventListener("keydown", handleGlobalKey);
@@ -483,6 +489,11 @@ export function CustomSelect<T extends string | number = string>({
 
         {actionFooter && (
           <div
+            onClick={(e) => {
+              if ((e.target as HTMLElement).closest("button, a, [role='button']")) {
+                setIsOpen(false);
+              }
+            }}
             className={`p-2 border-t shrink-0 ${
               isDark ? "border-slate-800 bg-slate-950/70" : "border-zinc-100 bg-zinc-50/80"
             }`}

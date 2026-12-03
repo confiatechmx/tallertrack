@@ -118,8 +118,8 @@ export function ReceiptModal({
 
   if (!isOpen || !order) return null;
 
-  const veh = order.vehiculo || order.vehiculos || {};
-  const cli = order.cliente || veh.clientes || {};
+  const veh = order.vehiculo || order.vehiculos || order.checklist_recepcion?.vehiculo_ocasional || {};
+  const cli = order.cliente || order.clientes || order.vehiculos?.clientes || veh.clientes || {};
   const folioDisplay = `#${1000 + Number(order.folio || 1)}`;
   const ticketFolio = `REC-${order.folio ? 1000 + Number(order.folio) : order.id?.slice(0, 4).toUpperCase()}`;
   const nowStr = new Date().toLocaleString("es-MX", {

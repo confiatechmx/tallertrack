@@ -27,7 +27,7 @@ export default function ModalAltaVehiculo({
   const [placas, setPlacas] = useState('');
   const [marca, setMarca] = useState('');
   const [modelo, setModelo] = useState('');
-  const [anio, setAnio] = useState<number | string>(new Date().getFullYear());
+  const [anio, setAnio] = useState<number | string>('');
   const [kilometraje, setKilometraje] = useState<number | string>(50000);
   const [vin, setVin] = useState('');
 
@@ -50,7 +50,7 @@ export default function ModalAltaVehiculo({
         cliente_id: clienteId,
         marca: marca.trim(),
         modelo: modelo.trim(),
-        anio: Number(anio) || new Date().getFullYear(),
+        anio: anio ? Number(anio) : null,
         placas: cleanPlacas && cleanPlacas !== 'MOSTRADOR' ? cleanPlacas : null,
         vin: vin.trim() || null,
         kilometraje_actual: Number(kilometraje) || 0,
@@ -154,16 +154,13 @@ export default function ModalAltaVehiculo({
 
               <div>
                 <label className="text-sm font-medium text-slate-700 block mb-1.5">
-                  Año *
+                  Año
                 </label>
                 <input
                   type="number"
-                  required
                   value={anio}
                   onChange={(e) => setAnio(e.target.value === "" ? "" : parseInt(e.target.value) || "")}
-                  onBlur={() => {
-                    if (!anio || Number(anio) < 1900) setAnio(new Date().getFullYear());
-                  }}
+                  placeholder="Ej. 2020"
                   className="w-full bg-white border border-slate-300 rounded-md shadow-sm px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent tabular-nums"
                 />
               </div>
