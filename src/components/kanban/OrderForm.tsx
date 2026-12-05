@@ -1571,9 +1571,10 @@ export function OrderForm({
                 setFormData((prev) => ({ ...prev, prioridad: val }))
               }
               options={[
-                { value: "normal", label: "Normal", dotColor: "bg-slate-400" },
-                { value: "urgente", label: "Urgente (Espera en Sala)", dotColor: "bg-rose-500" },
-                { value: "flotilla", label: "Flotilla Comercial", dotColor: "bg-blue-600" },
+                { value: "low", label: "Baja", dotColor: "bg-slate-400" },
+                { value: "normal", label: "Normal", dotColor: "bg-blue-500" },
+                { value: "high", label: "Alta / Flotilla", dotColor: "bg-amber-500" },
+                { value: "urgent", label: "Urgente (Espera en Sala)", dotColor: "bg-rose-500" },
               ]}
               variant="default"
               className="w-full"

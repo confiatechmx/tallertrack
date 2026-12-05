@@ -662,7 +662,7 @@ export function OrderPrintSheet({
                     {group.services.map((s: any) => {
                       const qty = Number(s.cantidad || 1);
                       const unit = Number(s.precio_cobrado || 0);
-                      const srvName = s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Servicio de Taller";
+                      const srvName = s.concepto_personalizado || s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Servicio de Taller";
                       const isCortesia = s.es_cortesia || unit === 0;
                       return (
                         <tr key={`srv-${s.id}`} className="hover:bg-slate-50/50">
@@ -839,7 +839,7 @@ export function OrderPrintSheet({
                     {services.map((s: any) => {
                       const qty = Number(s.cantidad || 1);
                       const unit = Number(s.precio_cobrado || 0);
-                      const srvName = s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Servicio de Taller";
+                      const srvName = s.concepto_personalizado || s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Servicio de Taller";
                       const isCortesia = s.es_cortesia || unit === 0;
                       return (
                         <tr key={`classic-srv-${s.id}`} className="hover:bg-slate-50/50">
