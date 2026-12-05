@@ -12,6 +12,19 @@ export default function GlobalError({
 }) {
   useEffect(() => {
     console.error("Global uncaught runtime error:", error);
+    void fetch("/api/n1d/pulse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tipo_evento: "ERROR_P1",
+        nivel_severidad: "CRITICAL",
+        payload: {
+          module: "global-error",
+          message: error?.message || "Uncaught runtime error",
+          digest: error?.digest || null,
+        },
+      }),
+    }).catch(() => {});
   }, [error]);
 
   return (

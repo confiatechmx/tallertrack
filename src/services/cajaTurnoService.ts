@@ -893,6 +893,25 @@ export const CajaTurnoService = {
         return { success: false, error: error.message };
       }
 
+      if (typeof window !== "undefined") {
+        void fetch("/api/n1d/pulse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tipo_evento: "POS_CUT_CLOSED",
+            nivel_severidad: "INFO",
+            payload: {
+              turno_id: params.turnoId,
+              declarado_f1: params.declaradoF1,
+              declarado_f2: params.declaradoF2,
+              monto_remesa: params.montoRemesa,
+              diferencia_f1: data?.diferencia_f1 ?? 0,
+              diferencia_f2: data?.diferencia_f2 ?? 0,
+            },
+          }),
+        }).catch(() => {});
+      }
+
       return {
         success: data?.success ?? true,
         diferenciaF1: data?.diferencia_f1,
