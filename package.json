@@ -18,7 +18,6 @@
     "@sentry/nextjs": "^11.25.0",
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.108.2",
-    "@whiskeysockets/baileys": "^7.0.0-rc13",
     "dexie": "^4.4.7",
     "exceljs": "^4.4.0",
     "jimp": "^1.6.1",
