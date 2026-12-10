@@ -847,9 +847,28 @@ function ConfiguracionContent() {
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
-                    Póliza de Garantía & Términos
-                  </label>
+                  <div className="flex items-center justify-between gap-2 mb-1">
+                    <label className="block text-[11px] font-bold text-slate-500 uppercase">
+                      Póliza de Garantía & Términos
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormEmpresa({
+                          ...formEmpresa,
+                          terminos_condiciones:
+                            "CONDICIONES DE SERVICIO Y GARANTÍA (NOM-174-SCFI):\n" +
+                            "1. PRESUPUESTO Y AUTORIZACIÓN: Todo diagnóstico, reparación o sustitución de piezas requiere presupuesto previo y autorización expresa del cliente.\n" +
+                            "2. GARANTÍA DEL SERVICIO: La mano de obra cuenta con garantía de 30 días naturales (o 1,500 km, lo que ocurra primero) sobre los trabajos descritos en esta orden. Refacciones y neumáticos se rigen por la garantía del fabricante/proveedor.\n" +
+                            "3. OBJETOS DE VALOR: El taller no se hace responsable por objetos personales o de valor dejados dentro del vehículo que no hayan sido declarados en el inventario de recepción.\n" +
+                            "4. ENTREGA Y PENSIÓN: Notificada la terminación, el cliente cuenta con 48 horas hábiles para recoger su vehículo; posteriormente podrá aplicar cargo diario por resguardo vigente en mostrador.",
+                        })
+                      }
+                      className="text-[10.5px] font-semibold text-blue-600 hover:text-blue-700 hover:underline cursor-pointer"
+                    >
+                      Insertar plantilla recomendada PROFECO (NOM-174)
+                    </button>
+                  </div>
                   <textarea
                     rows={4}
                     value={formEmpresa.terminos_condiciones}
