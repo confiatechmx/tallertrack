@@ -93,6 +93,53 @@ export async function updateSession(request: NextRequest) {
 
   const pathname = request.nextUrl.pathname
 
+  // 0. En Control Plane HQ dedicado (admin.tallertrack.com / hq.tallertrack.com / admin.localhost)
+  if (tenantHost.isHqHost) {
+    const isPublicHqRoute =
+      pathname.startsWith('/login') ||
+      pathname.startsWith('/auth') ||
+      pathname.startsWith('/api')
+
+    if (!user && !isPublicHqRoute) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/login'
+      return redirectWithCookies(url)
+    }
+
+    if (user) {
+      const { data: userPerfil } = await supabase
+        .from('perfiles')
+        .select('rol')
+        .eq('id', user.id)
+        .maybeSingle()
+
+      const isSuperAdmin =
+        userPerfil?.rol === 'SuperAdmin' || userPerfil?.rol === 'SUPERADMIN'
+
+      if (!isSuperAdmin && !isPublicHqRoute) {
+        await supabase.auth.signOut()
+        const url = request.nextUrl.clone()
+        url.pathname = '/login'
+        url.searchParams.set('error', 'unauthorized_hq')
+        return redirectWithCookies(url)
+      }
+
+      if (isSuperAdmin && (pathname === '/' || pathname === '/login')) {
+        const url = request.nextUrl.clone()
+        url.pathname = '/hq'
+        return redirectWithCookies(url)
+      }
+
+      if (isSuperAdmin && !pathname.startsWith('/hq') && !isPublicHqRoute) {
+        const url = request.nextUrl.clone()
+        url.pathname = '/hq'
+        return redirectWithCookies(url)
+      }
+    }
+
+    return supabaseResponse
+  }
+
   // 1. En subdominios de tenant (ej. cova.tallertrack.com o cova.localhost)
   if (tenantHost.isTenantHost) {
     let activeUser = user
@@ -159,6 +206,13 @@ export async function updateSession(request: NextRequest) {
     if (!activeUser && !isPublicTenantRoute) {
       const url = request.nextUrl.clone()
       url.pathname = '/login'
+      return redirectWithCookies(url)
+    }
+
+    // Bloquear acceso a /hq desde subdominios de tenant
+    if (pathname.startsWith('/hq')) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/tablero'
       return redirectWithCookies(url)
     }
 

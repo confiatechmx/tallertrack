@@ -1,4 +1,5 @@
 import { createClient } from '../lib/supabase/client'
+import { assessTenantHealth, type TenantHealthAssessment } from '../lib/tenantHealth'
 
 export interface EmpresaHqRecord {
   id: string
@@ -30,6 +31,8 @@ export interface EmpresaHqRecord {
   total_ordenes: number
   total_vehiculos: number
   total_perfiles: number
+  ultima_actividad_at?: string | null
+  health?: TenantHealthAssessment
 }
 
 export interface SuperAdminAuditLog {
@@ -62,9 +65,7 @@ export const isHqEnvironment = (): boolean => {
   const path = (window.location.pathname || '').toLowerCase()
   return (
     host.startsWith('admin.') ||
-    host.startsWith('hq.') ||
     search.includes('mode=admin') ||
-    search.includes('mode=hq') ||
     search.includes('app=admin') ||
     path.startsWith('/hq')
   )
@@ -124,16 +125,23 @@ export const saasHqService = {
         console.warn('Error al consultar conteo de sucursales:', e)
       }
 
-      // 3. Conteo de órdenes de servicio por empresa
+      // 3. Conteo de órdenes de servicio y última actividad por empresa
       let ordenesPorEmpresa: Record<string, number> = {}
+      let ultimaActividadPorEmpresa: Record<string, string> = {}
       try {
         const { data: ordenes } = await supabase
           .from('ordenes_servicio')
-          .select('empresa_id')
+          .select('empresa_id, updated_at')
 
         if (ordenes) {
-          ordenes.forEach((o) => {
+          ordenes.forEach((o: any) => {
             ordenesPorEmpresa[o.empresa_id] = (ordenesPorEmpresa[o.empresa_id] || 0) + 1
+            if (o.updated_at) {
+              const prev = ultimaActividadPorEmpresa[o.empresa_id]
+              if (!prev || o.updated_at > prev) {
+                ultimaActividadPorEmpresa[o.empresa_id] = o.updated_at
+              }
+            }
           })
         }
       } catch (e) {
@@ -182,7 +190,7 @@ export const saasHqService = {
           limiteSucursales = 99999
         }
 
-        return {
+        const record: EmpresaHqRecord = {
           id: emp.id,
           nombre_comercial: emp.nombre_comercial,
           rfc: emp.rfc,
@@ -200,7 +208,10 @@ export const saasHqService = {
           total_ordenes: ordenesPorEmpresa[emp.id] || 0,
           total_vehiculos: vehiculosPorEmpresa[emp.id] || 0,
           total_perfiles: perfilesPorEmpresa[emp.id] || 0,
+          ultima_actividad_at: ultimaActividadPorEmpresa[emp.id] || emp.updated_at || null,
         }
+        record.health = assessTenantHealth(record)
+        return record
       })
 
       return enriched

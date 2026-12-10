@@ -29,6 +29,8 @@ import ConciliarPagoModal from "./ConciliarPagoModal";
 import CustomDomainModal from "./CustomDomainModal";
 import SuperAdminAuditDrawer from "./SuperAdminAuditDrawer";
 import TenantsManagementModal from "../auth/TenantsManagementModal";
+import HqMfaGuardBanner from "./HqMfaGuardBanner";
+import HqTelemetryPanel from "./HqTelemetryPanel";
 import { useRouter } from "next/navigation";
 
 const PLAN_MONTHLY_VALUES: Record<string, number> = {
@@ -46,6 +48,7 @@ export default function TallerTrackHQView() {
   const [filtroPlan, setFiltroPlan] = useState<string>("TODOS");
   const [filtroAmbiente, setFiltroAmbiente] = useState<string>("TODOS");
   const [filtroEstatus, setFiltroEstatus] = useState<string>("TODOS");
+  const [activeTab, setActiveTab] = useState<"TALLERES" | "TELEMETRIA">("TALLERES");
   const [showMrrBreakdown, setShowMrrBreakdown] = useState(false);
   const mrrCardRef = useRef<HTMLDivElement>(null);
 
@@ -78,12 +81,41 @@ export default function TallerTrackHQView() {
       setLoading(true);
       const list = await saasHqService.getEmpresasWithMetrics();
       setEmpresas(list);
+
+      const atRisk = list.filter((e) => e.health?.churnRisk);
+      if (atRisk.length > 0) {
+        void fetch("/api/n1d/pulse", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            tipo_evento: "CHURN_RISK",
+            nivel_severidad: "WARNING",
+            payload: {
+              tenants_en_riesgo: atRisk.map((t) => ({
+                empresa_id: t.id,
+                nombre: t.nombre_comercial,
+                score: t.health?.healthScore,
+                billing: t.health?.billingStatus,
+                reasons: t.health?.reasons,
+              })),
+            },
+          }),
+        }).catch(() => {});
+      }
     } catch (e: any) {
       toast.error("Error al cargar datos del Control Plane: " + (e.message || ""));
     } finally {
       setLoading(false);
     }
   };
+
+  const empresasMap = useMemo(() => {
+    const map: Record<string, string> = {};
+    empresas.forEach((e) => {
+      map[e.id] = e.nombre_comercial;
+    });
+    return map;
+  }, [empresas]);
 
   const filteredEmpresas = useMemo(() => {
     return empresas.filter((emp) => {
@@ -198,6 +230,7 @@ export default function TallerTrackHQView() {
               <span className="px-2.5 py-1 rounded-full text-[10px] font-mono font-bold bg-slate-800 text-slate-300 border border-slate-700">
                 v2.0 Multi-Tenant
               </span>
+              <HqMfaGuardBanner />
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
               TallerTrack Control Plane
@@ -329,6 +362,38 @@ export default function TallerTrackHQView() {
         </div>
       </div>
 
+      {/* Navegación HQ: Talleres vs Telemetría & Alertas */}
+      <div className="flex items-center gap-2 border-b border-slate-800 pb-3">
+        <button
+          type="button"
+          onClick={() => setActiveTab("TALLERES")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+            activeTab === "TALLERES"
+              ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+              : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
+          }`}
+        >
+          <Building2 className="h-3.5 w-3.5" />
+          <span>Talleres ({empresas.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("TELEMETRIA")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+            activeTab === "TELEMETRIA"
+              ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+              : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
+          }`}
+        >
+          <Activity className="h-3.5 w-3.5" />
+          <span>Telemetría & Alertas</span>
+        </button>
+      </div>
+
+      {activeTab === "TELEMETRIA" ? (
+        <HqTelemetryPanel empresasMap={empresasMap} />
+      ) : (
+      <>
       {/* Filtros y Búsqueda */}
       <div className="bg-slate-900 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 flex-1 min-w-[240px]">
@@ -461,19 +526,48 @@ export default function TallerTrackHQView() {
                         </div>
                       </td>
 
-                      {/* Estatus */}
+                      {/* Estatus + Billing & Health */}
                       <td className="py-3.5 px-4">
-                        {emp.activo ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                            Activo
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
-                            <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
-                            Suspendido
-                          </span>
-                        )}
+                        <div className="flex flex-col items-start gap-1">
+                          {emp.activo ? (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                              Activo
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/30">
+                              <span className="w-1.5 h-1.5 rounded-full bg-rose-400" />
+                              Suspendido
+                            </span>
+                          )}
+                          {emp.health && (
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-bold border ${
+                                  emp.health.billingStatus === "AL_CORRIENTE"
+                                    ? "bg-emerald-500/10 text-emerald-300 border-emerald-500/20"
+                                    : emp.health.billingStatus === "GRACIA_7D"
+                                    ? "bg-amber-500/10 text-amber-300 border-amber-500/20"
+                                    : "bg-rose-500/10 text-rose-300 border-rose-500/20"
+                                }`}
+                              >
+                                {emp.health.billingStatus.replace("_", " ")}
+                              </span>
+                              <span
+                                title={emp.health.reasons.join(" · ") || "Operación saludable"}
+                                className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold ${
+                                  emp.health.healthLevel === "SALUDABLE"
+                                    ? "bg-slate-800 text-emerald-300"
+                                    : emp.health.healthLevel === "ATENCION"
+                                    ? "bg-amber-500/15 text-amber-300"
+                                    : "bg-rose-500/15 text-rose-300"
+                                }`}
+                              >
+                                Salud {emp.health.healthScore}%
+                              </span>
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {/* Plan SaaS */}
@@ -617,6 +711,8 @@ export default function TallerTrackHQView() {
           </table>
         </div>
       </div>
+      </>
+      )}
 
       {/* Modal Conciliar Pago */}
       {selectedEmpresaPago && (

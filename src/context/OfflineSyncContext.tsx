@@ -11,6 +11,7 @@ interface OfflineSyncContextValue extends SyncStatusSummary {
   presetTerminales: TerminalOption[];
   cambiarTerminal: (id: string) => void;
   syncNow: () => Promise<void>;
+  retryFailed: () => Promise<void>;
   precacheNow: () => Promise<void>;
 }
 
@@ -25,6 +26,7 @@ const OfflineSyncContext = createContext<OfflineSyncContextValue>({
   presetTerminales: PRESET_TERMINALES,
   cambiarTerminal: () => {},
   syncNow: async () => {},
+  retryFailed: async () => {},
   precacheNow: async () => {},
 });
 
@@ -73,6 +75,10 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
     await offlineSyncService.syncPendingMutations();
   }, []);
 
+  const retryFailed = useCallback(async () => {
+    await offlineSyncService.retryFailedMutations();
+  }, []);
+
   const precacheNow = useCallback(async () => {
     if (empresa?.id) {
       await offlineSyncService.precacheTenantData(empresa.id, sucursalActiva?.id);
@@ -91,6 +97,7 @@ export function OfflineSyncProvider({ children }: { children: React.ReactNode })
         presetTerminales: PRESET_TERMINALES,
         cambiarTerminal,
         syncNow,
+        retryFailed,
         precacheNow,
       }}
     >

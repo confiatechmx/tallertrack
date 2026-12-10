@@ -5,6 +5,7 @@ import { groupItemsByOperation } from "@/lib/services/serviceOperationsEngine";
 import React, { useEffect, useState, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { useTenant } from "@/context/TenantContext";
+import { getTenantPrintFormat, getPrintDimensions } from "@/lib/printFormat";
 import {
   ENABLE_PROMO_AND_CARD_DIFF_PRICING,
   calcularTotalTarjeta,
@@ -1327,7 +1328,7 @@ export function OrderPrintSheet({
             {sheetDocument}
             <style>{`
               @page {
-                size: letter portrait;
+                size: ${getPrintDimensions(getTenantPrintFormat(order?.empresa)).pageSizeCss};
                 margin: 0;
               }
               @media print {
@@ -1338,6 +1339,13 @@ export function OrderPrintSheet({
                   print-color-adjust: exact !important;
                   margin: 0 !important;
                   padding: 0 !important;
+                }
+                ${
+                  getPrintDimensions(getTenantPrintFormat(order?.empresa)).isThermal
+                    ? `[data-print-portal="true"] { max-width: ${
+                        getPrintDimensions(getTenantPrintFormat(order?.empresa)).widthCss
+                      } !important; margin: 0 auto !important; font-size: 11px !important; }`
+                    : ""
                 }
                 .no-print, header, nav, footer, .modal-backdrop {
                   display: none !important;

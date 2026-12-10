@@ -1350,6 +1350,57 @@ export type Database = {
           },
         ]
       }
+      hq_telemetry_events: {
+        Row: {
+          created_at: string
+          empresa_id: string | null
+          id: string
+          n1d_dispatched: boolean
+          nivel_severidad: string
+          origen: string
+          payload: NonNullable<Json>
+          resuelto: boolean
+          resuelto_at: string | null
+          resuelto_por: string | null
+          tipo_evento: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          empresa_id?: string | null
+          id?: string
+          n1d_dispatched?: boolean
+          nivel_severidad?: string
+          origen?: string
+          payload?: NonNullable<Json>
+          resuelto?: boolean
+          resuelto_at?: string | null
+          resuelto_por?: string | null
+          tipo_evento: string
+        }
+        Update: {
+          created_at?: string
+          empresa_id?: string | null
+          id?: string
+          n1d_dispatched?: boolean
+          nivel_severidad?: string
+          origen?: string
+          payload?: NonNullable<Json>
+          resuelto?: boolean
+          resuelto_at?: string | null
+          resuelto_por?: string | null
+          tipo_evento?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "hq_telemetry_events_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inspecciones_dvi: {
         Row: {
           categoria: string
@@ -1975,6 +2026,13 @@ export type Database = {
             columns: ["asesor_id"]
             isOneToOne: false
             referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_servicio_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
             referencedColumns: ["id"]
           },
           {
@@ -2661,45 +2719,6 @@ export type Database = {
           },
         ]
       }
-      tenant_plazos_garantia: {
-        Row: {
-          activo: boolean
-          created_at: string
-          empresa_id: string
-          id: string
-          nombre: string
-          orden: number
-          updated_at: string
-        }
-        ComputedFields: never
-        Insert: {
-          activo?: boolean
-          created_at?: string
-          empresa_id: string
-          id?: string
-          nombre: string
-          orden?: number
-          updated_at?: string
-        }
-        Update: {
-          activo?: boolean
-          created_at?: string
-          empresa_id?: string
-          id?: string
-          nombre?: string
-          orden?: number
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "tenant_plazos_garantia_empresa_id_fkey"
-            columns: ["empresa_id"]
-            isOneToOne: false
-            referencedRelation: "empresas"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       tenant_estaciones_trabajo: {
         Row: {
           activo: boolean
@@ -2895,6 +2914,45 @@ export type Database = {
             columns: ["sucursal_id"]
             isOneToOne: false
             referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_plazos_garantia: {
+        Row: {
+          activo: boolean
+          created_at: string
+          empresa_id: string
+          id: string
+          nombre: string
+          orden: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activo?: boolean
+          created_at?: string
+          empresa_id: string
+          id?: string
+          nombre: string
+          orden?: number
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          created_at?: string
+          empresa_id?: string
+          id?: string
+          nombre?: string
+          orden?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_plazos_garantia_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
             referencedColumns: ["id"]
           },
         ]

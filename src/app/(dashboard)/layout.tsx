@@ -3,8 +3,11 @@ import { Topbar } from "@/components/layout/Topbar";
 import { TenantProvider } from "@/context/TenantContext";
 import { OfflineSyncProvider } from "@/context/OfflineSyncContext";
 import { DashboardContentWrapper } from "@/components/layout/DashboardContentWrapper";
+import { BillingStatusBanner } from "@/components/layout/BillingStatusBanner";
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
+import { parseTenantFromHost } from "@/lib/tenantRouting";
 
 export default async function DashboardLayout({
   children,
@@ -16,15 +19,35 @@ export default async function DashboardLayout({
     data: { user },
   } = await supabase.auth.getUser();
 
+  let host = "";
+  try {
+    const headersList = await headers();
+    host = headersList.get("host") || "";
+  } catch {
+    // Sin headers
+  }
+  const hostInfo = parseTenantFromHost(host);
+
   if (user) {
     const { data: perfil } = await supabase
       .from("perfiles")
       .select("id")
       .eq("id", user.id)
       .maybeSingle();
-    if (!perfil) {
+    if (!perfil && !hostInfo.isHqHost) {
       redirect("/onboarding");
     }
+  }
+
+  // En admin.tallertrack.com renderizar un shell limpio exclusivo de Control Plane HQ (sin sidebar de taller)
+  if (hostInfo.isHqHost) {
+    return (
+      <TenantProvider>
+        <div className="min-h-screen w-full bg-slate-950 text-slate-100 p-4 sm:p-6 lg:p-8">
+          {children}
+        </div>
+      </TenantProvider>
+    );
   }
 
   return (
@@ -33,6 +56,7 @@ export default async function DashboardLayout({
         <div className="flex h-screen w-full overflow-hidden bg-background">
           <Sidebar />
           <DashboardContentWrapper topbar={<Topbar />}>
+            <BillingStatusBanner />
             {children}
           </DashboardContentWrapper>
         </div>
