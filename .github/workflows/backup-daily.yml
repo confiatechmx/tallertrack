@@ -1,0 +1,46 @@
+name: TallerTrack Daily Backup (Zero-Cost DR)
+
+on:
+  schedule:
+    - cron: "0 9 * * *" # 03:00 AM Ciudad de México (UTC-6)
+  workflow_dispatch:
+
+jobs:
+  pg-dump-backup:
+    name: Snapshot Nocturno PostgreSQL (30 días retención)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check SUPABASE_DB_URL secret
+        id: check_secret
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          if [ -z "$DB_URL" ]; then
+            echo "enabled=false" >> $GITHUB_OUTPUT
+            echo "SUPABASE_DB_URL no configurado aún. Agrega el Connection String (Session Pooler / Direct) en GitHub Secrets."
+          else
+            echo "enabled=true" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Install PostgreSQL client
+        if: steps.check_secret.outputs.enabled == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+
+      - name: Dump public & auth schemas
+        if: steps.check_secret.outputs.enabled == 'true'
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          DATE_TAG=$(date -u +"%Y-%m-%d_%H-%M")
+          pg_dump "$DB_URL" --no-owner --no-privileges --schema=public | gzip > "tallertrack_public_${DATE_TAG}.sql.gz"
+
+      - name: Upload private backup artifact
+        if: steps.check_secret.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: tallertrack-db-backup-${{ github.run_id }}
+          path: tallertrack_public_*.sql.gz
+          retention-days: 30

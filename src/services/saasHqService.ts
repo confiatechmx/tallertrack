@@ -649,4 +649,57 @@ export const saasHqService = {
       total_perfiles: 0,
     }
   },
+
+  // 10. Exportar snapshot lógico completo de un tenant aislado (DR $0 USD)
+  async exportEmpresaSnapshot(empresaId: string): Promise<Record<string, unknown>> {
+    const supabase = createClient()
+    const {
+      data: { user },
+    } = await supabase.auth.getUser()
+
+    const tables = [
+      'sucursales',
+      'perfiles',
+      'clientes',
+      'vehiculos',
+      'servicios_taller',
+      'inventario_llantas_base',
+      'ordenes_servicio',
+      'caja_fondos',
+      'caja_turnos',
+      'cuentas_bancarias',
+    ] as const
+
+    const { data: empresa, error: empErr } = await supabase
+      .from('empresas')
+      .select('*')
+      .eq('id', empresaId)
+      .single()
+
+    if (empErr || !empresa) {
+      throw new Error(empErr?.message || 'No se encontró la empresa para respaldar.')
+    }
+
+    const entries = await Promise.all(
+      tables.map(async (table) => {
+        const { data } = await supabase.from(table).select('*').eq('empresa_id', empresaId)
+        return [table, data || []] as const
+      })
+    )
+
+    await this.logAudit({
+      superadmin_id: user?.id,
+      target_empresa_id: empresaId,
+      accion: 'TENANT_SNAPSHOT_EXPORTED',
+      detalles: { tables: tables.length },
+    })
+
+    return {
+      schema_version: '1.0',
+      exported_at: new Date().toISOString(),
+      empresa_id: empresaId,
+      empresa,
+      data: Object.fromEntries(entries),
+    }
+  },
 }

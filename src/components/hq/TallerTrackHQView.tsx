@@ -21,6 +21,7 @@ import {
   Info,
   MoreVertical,
   Trash2,
+  Download,
 } from "lucide-react";
 import { saasHqService, EmpresaHqRecord } from "@/services/saasHqService";
 import { toast } from "sonner";
@@ -69,8 +70,9 @@ export default function TallerTrackHQView() {
   const [confirmLimpiarText, setConfirmLimpiarText] = useState("");
   const [cleaningLoading, setCleaningLoading] = useState(false);
 
-  // Impersonation loading
+  // Impersonation & Backup loading
   const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
+  const [exportingId, setExportingId] = useState<string | null>(null);
 
   useEffect(() => {
     loadData();
@@ -197,6 +199,34 @@ export default function TallerTrackHQView() {
       toast.error("Error al modificar estatus de empresa: " + e.message);
     } finally {
       setSuspendingLoading(false);
+    }
+  };
+
+  const handleExportSnapshot = async (empresa: EmpresaHqRecord) => {
+    try {
+      setExportingId(empresa.id);
+      const snapshot = await saasHqService.exportEmpresaSnapshot(empresa.id);
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], {
+        type: "application/json",
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      const slug = empresa.nombre_comercial
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "");
+      const dateTag = new Date().toISOString().slice(0, 10);
+      a.href = url;
+      a.download = `tallertrack-backup-${slug || empresa.id}-${dateTag}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      toast.success(`Respaldo JSON exportado para "${empresa.nombre_comercial}".`);
+    } catch (e: any) {
+      toast.error("Error al exportar respaldo: " + (e.message || ""));
+    } finally {
+      setExportingId(null);
     }
   };
 
@@ -683,9 +713,21 @@ export default function TallerTrackHQView() {
 
                             {openMenuId === emp.id && (
                               <div
-                                className="absolute right-0 mt-1.5 w-52 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-30 py-1 text-left"
+                                className="absolute right-0 mt-1.5 w-56 bg-slate-900 border border-slate-700 rounded-xl shadow-2xl z-30 py-1 text-left"
                                 onMouseLeave={() => setOpenMenuId(null)}
                               >
+                                <button
+                                  type="button"
+                                  disabled={exportingId === emp.id}
+                                  onClick={() => {
+                                    setOpenMenuId(null);
+                                    void handleExportSnapshot(emp);
+                                  }}
+                                  className="w-full px-3 py-2 text-left text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/10 flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                >
+                                  <Download className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Exportar Respaldo JSON</span>
+                                </button>
                                 <button
                                   type="button"
                                   onClick={() => {
