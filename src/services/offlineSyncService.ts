@@ -23,13 +23,15 @@ export function isNetworkError(err: any): boolean {
     msg.includes("networkerror") ||
     msg.includes("network request failed") ||
     msg.includes("load failed") ||
-    msg.includes("fetch") && !err.code ||
+    (msg.includes("fetch") && !err.code) ||
     msg.includes("err_internet_disconnected") ||
     msg.includes("err_network_changed")
   );
 }
 
 type SyncListener = (status: SyncStatusSummary) => void;
+
+const MAX_OFFLINE_RETRIES = 5;
 
 class OfflineSyncService {
   private listeners: Set<SyncListener> = new Set();
@@ -158,6 +160,9 @@ class OfflineSyncService {
         .sortBy("client_recorded_at");
 
       for (const mut of pendingMutations) {
+        if (mut.status === "failed" && mut.retry_count >= MAX_OFFLINE_RETRIES) {
+          continue;
+        }
         // Marcar como 'syncing'
         await localDB.outbox_mutaciones.update(mut.id, { status: "syncing" });
 
@@ -188,6 +193,28 @@ class OfflineSyncService {
     }
 
     return { synced, failed };
+  }
+
+  /**
+   * Reinicia las mutaciones fallidas (incluso las que alcanzaron el tope de reintentos)
+   * y dispara un nuevo intento de sincronización manual.
+   */
+  public async retryFailedMutations(): Promise<{ synced: number; failed: number }> {
+    const failedMutations = await localDB.outbox_mutaciones
+      .where("status")
+      .equals("failed")
+      .toArray();
+
+    for (const mut of failedMutations) {
+      await localDB.outbox_mutaciones.update(mut.id, {
+        status: "pending",
+        retry_count: 0,
+        error_message: null,
+      });
+    }
+
+    await this.emitStatus();
+    return this.syncPendingMutations();
   }
 
   /**
@@ -278,6 +305,34 @@ class OfflineSyncService {
         if (vehiculo) {
           const { error: errVeh } = await supabase.from("vehiculos").upsert(vehiculo, { onConflict: "id" });
           if (errVeh) throw errVeh;
+        }
+        break;
+      }
+
+      case "CREAR_VEHICULO_EXPRESS": {
+        const vehiculo = payload?.vehiculo || payload;
+        if (vehiculo?.id) {
+          const { error: errVeh } = await supabase.from("vehiculos").upsert(vehiculo, { onConflict: "id" });
+          if (errVeh) throw errVeh;
+        }
+        break;
+      }
+
+      case "ACTUALIZAR_ODOMETRO": {
+        const { vehiculo_id, kilometraje_actual, orden_id, kilometraje_ingreso } = payload || {};
+        if (vehiculo_id && kilometraje_actual !== undefined) {
+          const { error: errVeh } = await supabase
+            .from("vehiculos")
+            .update({ kilometraje_actual })
+            .eq("id", vehiculo_id);
+          if (errVeh) throw errVeh;
+        }
+        if (orden_id && kilometraje_ingreso !== undefined) {
+          const { error: errOrd } = await supabase
+            .from("ordenes_servicio")
+            .update({ kilometraje_ingreso })
+            .eq("id", orden_id);
+          if (errOrd) throw errOrd;
         }
         break;
       }
@@ -416,10 +471,10 @@ class OfflineSyncService {
             empresa_id: o.empresa_id,
             sucursal_id: o.sucursal_id,
             folio: o.folio || "SIN-FOLIO",
-            cliente_id: null,
+            cliente_id: cli.id || null,
             cliente_nombre: cli.nombre || "Cliente Mostrador",
             cliente_telefono: cli.telefono || null,
-            vehiculo_id: null,
+            vehiculo_id: veh.id || null,
             vehiculo_resumen: vehResumen,
             placas: veh.placas || null,
             estado: o.estado || "recepcion",

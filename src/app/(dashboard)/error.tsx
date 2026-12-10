@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
+import * as Sentry from "@sentry/nextjs";
 import { AlertTriangle, RefreshCw, Home } from "lucide-react";
 import Link from "next/link";
 
@@ -13,6 +14,20 @@ export default function DashboardError({
 }) {
   useEffect(() => {
     console.error("Dashboard error boundary captured:", error);
+    Sentry.captureException(error);
+    void fetch("/api/n1d/pulse", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        tipo_evento: "ERROR_P1",
+        nivel_severidad: "CRITICAL",
+        payload: {
+          module: "dashboard-error",
+          message: error?.message || "Dashboard runtime error",
+          digest: error?.digest || null,
+        },
+      }),
+    }).catch(() => {});
   }, [error]);
 
   return (

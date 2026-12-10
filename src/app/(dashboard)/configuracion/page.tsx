@@ -57,6 +57,7 @@ const INITIAL_FORM_EMPRESA = {
   isotipo_url: "",
   color_primario: "#2563EB",
   color_sidebar: "#0F172A",
+  formato_impresion: "CARTA" as "CARTA" | "TICKET_80MM" | "TICKET_58MM",
 };
 
 function ConfiguracionContent() {
@@ -131,6 +132,11 @@ function ConfiguracionContent() {
           isotipo_url: sourceEmp.isotipo_url || "",
           color_primario: sourceEmp.color_primario || "#2563EB",
           color_sidebar: sourceEmp.color_sidebar || "#0F172A",
+          formato_impresion:
+            sourceEmp.custom_metadata?.formato_impresion === "TICKET_80MM" ||
+            sourceEmp.custom_metadata?.formato_impresion === "TICKET_58MM"
+              ? sourceEmp.custom_metadata.formato_impresion
+              : "CARTA",
         };
         setFormEmpresa(loaded);
         setBaselineForm(loaded);
@@ -226,6 +232,10 @@ function ConfiguracionContent() {
         isotipo_url: formEmpresa.isotipo_url || null,
         color_primario: formEmpresa.color_primario,
         color_sidebar: formEmpresa.color_sidebar,
+        custom_metadata: {
+          ...(tenantEmpresa?.custom_metadata || {}),
+          formato_impresion: formEmpresa.formato_impresion,
+        },
       });
 
       await refreshTenant();
@@ -811,6 +821,29 @@ function ConfiguracionContent() {
                       <span className="font-bold text-xs text-slate-500">%</span>
                     </div>
                   </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-500 uppercase mb-1">
+                    Formato de Impresión Predeterminado
+                  </label>
+                  <select
+                    value={formEmpresa.formato_impresion}
+                    onChange={(e) =>
+                      setFormEmpresa({
+                        ...formEmpresa,
+                        formato_impresion: e.target.value as "CARTA" | "TICKET_80MM" | "TICKET_58MM",
+                      })
+                    }
+                    className={inputClasses}
+                  >
+                    <option value="CARTA">Tamaño Carta (21.6 × 27.9 cm — Estándar Oficina)</option>
+                    <option value="TICKET_80MM">Ticket Térmico 80mm (Miniprinter Mostrador)</option>
+                    <option value="TICKET_58MM">Ticket Térmico 58mm (Miniprinter Compacta)</option>
+                  </select>
+                  <p className="text-[10.5px] text-slate-400 mt-1">
+                    Define el formato por defecto para recibos de pago, órdenes de servicio y Corte Z.
+                  </p>
                 </div>
 
                 <div>

@@ -450,6 +450,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
         sitio_web: next.sitio_web,
         margen_refacciones_default: next.margen_refacciones_default,
         terminos_condiciones: next.terminos_condiciones,
+        custom_metadata: next.custom_metadata,
       })
       .eq("id", empresa.id);
   };

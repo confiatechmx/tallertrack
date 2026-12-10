@@ -26,6 +26,7 @@ import {
   TurnoDetalleCompleto,
 } from "@/services/cajaTurnoService";
 import { ReportesExportService } from "@/services/reportesExportService";
+import { getTenantPrintFormat, getPrintDimensions } from "@/lib/printFormat";
 
 interface TicketCierreModalProps {
   isOpen: boolean;
@@ -51,7 +52,11 @@ export function TicketCierreModal({
   sucursalNombre = "Cova",
   cajeroNombre = "Cajero en Turno",
 }: TicketCierreModalProps) {
-  const [formato, setFormato] = useState<FormatoImpresion>("CARTA");
+  const tenantPrintFormat = getTenantPrintFormat(empresa);
+  const printDims = getPrintDimensions(tenantPrintFormat);
+  const [formato, setFormato] = useState<FormatoImpresion>(
+    printDims.isThermal ? "TICKET" : "CARTA"
+  );
   const [vista, setVista] = useState<VistaCorte>("VENTAS");
   const [mounted, setMounted] = useState(false);
   const [loadingDetalle, setLoadingDetalle] = useState(false);
@@ -866,7 +871,9 @@ export function TicketCierreModal({
   const renderTicketTermico = (
     <div
       id="pos-thermal-ticket"
-      className="bg-white border border-slate-200/90 rounded-xl p-5 font-mono text-xs text-slate-800 shadow-md flex flex-col gap-3 max-w-[340px] w-full mx-auto print:shadow-none print:border-0 print:rounded-none"
+      className={`bg-white border border-slate-200/90 rounded-xl p-4 font-mono text-xs text-slate-800 shadow-md flex flex-col gap-3 w-full mx-auto print:shadow-none print:border-0 print:rounded-none ${
+        printDims.format === "TICKET_58MM" ? "max-w-[230px]" : "max-w-[340px]"
+      }`}
     >
       <div className="text-center pb-3 border-b border-dashed border-slate-300">
         <h2 className="font-bold text-sm uppercase tracking-wider text-slate-900">
@@ -877,7 +884,7 @@ export function TicketCierreModal({
           {fechaStr} • {horaStr}
         </p>
         <div className="inline-block mt-2 px-2.5 py-0.5 bg-slate-900 text-white text-[10px] font-bold rounded">
-          TICKET DE CIERRE (80MM)
+          TICKET DE CIERRE ({printDims.format === "TICKET_58MM" ? "58MM" : "80MM"})
         </div>
       </div>
 
