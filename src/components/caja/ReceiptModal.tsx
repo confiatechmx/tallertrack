@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { prorratearPreciosParaTarjeta, type PricingEngineItem } from "@/services/pricingEngineService";
+import { groupItemsByOperation } from "@/lib/services/serviceOperationsEngine";
 import {
   Printer,
   X,
@@ -170,7 +171,7 @@ export function ReceiptModal({
     ...servicios.map((s: any) => ({
       id: `srv-${s.id}`,
       tipo: "servicio" as const,
-      nombre: s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Servicio",
+      nombre: s.concepto_personalizado || s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Servicio",
       cantidad: Number(s.cantidad || 1),
       precioUnitario: Number(s.precio_cobrado || 0),
       subtotal: Number(s.precio_cobrado || 0) * Number(s.cantidad || 1),
@@ -212,6 +213,8 @@ export function ReceiptModal({
         return { ...l, precio_unitario: match.precioUnitarioFinal, subtotal: match.subtotalFinal };
       })
     : llantas;
+
+  const operationGroups = groupItemsByOperation(displayLlantas, servicios, displayRefacciones);
 
   const total = receiptProrrateo ? receiptProrrateo.granTotalTarjeta : Number(order.granTotal || computedTotal);
   const totalPagadoHistorico = pagosList
@@ -466,56 +469,71 @@ export function ReceiptModal({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-[10.5px]">
-            {servicios.map((s: any) => (
-              <tr key={`srv-${s.id}`} className="hover:bg-slate-50/50">
-                <td className="py-2 px-3.5 font-semibold text-slate-600 text-[9.5px]">Mano de Obra</td>
-                <td className="py-2 px-3.5 text-slate-900 font-medium">
-                  {s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Servicio Técnico"}
-                </td>
-                <td className="py-2 px-3.5 text-center tabular-nums">{s.cantidad || 1}</td>
-                <td className="py-2 px-3.5 text-right tabular-nums text-slate-700">
-                  ${Number(s.precio_cobrado || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                </td>
-                <td className="py-2 px-3.5 text-right font-bold tabular-nums text-slate-900">
-                  ${(Number(s.precio_cobrado || 0) * Number(s.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                </td>
-              </tr>
-            ))}
-            {displayRefacciones.map((r: any) => (
-              <tr key={`ref-${r.id}`} className="hover:bg-slate-50/50">
-                <td className="py-2 px-3.5 font-semibold text-slate-600 text-[9.5px]">Refacción</td>
-                <td className="py-2 px-3.5 text-slate-900 font-medium">
-                  {r.nombre} {r.numero_parte ? `(P/N: ${r.numero_parte})` : ""}
-                </td>
-                <td className="py-2 px-3.5 text-center tabular-nums">{r.cantidad || 1}</td>
-                <td className="py-2 px-3.5 text-right tabular-nums text-slate-700">
-                  ${Number(r.precio_unitario || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                </td>
-                <td className="py-2 px-3.5 text-right font-bold tabular-nums text-slate-900">
-                  ${Number(r.subtotal || (r.precio_unitario || 0) * (r.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                </td>
-              </tr>
-            ))}
-            {displayLlantas.map((l: any) => {
-              const tire = l.inventario_llantas || l.llanta;
-              const tireName = tire ? `${tire.marca} ${tire.modelo_llanta}` : (l.nombre || "Neumático");
-              const medida = tire ? `${tire.ancho}/${tire.perfil} R${tire.rin}` : "";
-              return (
-                <tr key={`lla-${l.id}`} className="hover:bg-slate-50/50">
-                  <td className="py-2 px-3.5 font-semibold text-slate-600 text-[9.5px]">Neumático</td>
-                  <td className="py-2 px-3.5 text-slate-900 font-medium">
-                    {tireName} <span className="font-mono text-slate-700 font-semibold">{medida}</span>
+            {operationGroups.map((group) => (
+              <React.Fragment key={group.id}>
+                <tr className="bg-slate-50 border-y border-slate-200">
+                  <td colSpan={4} className="py-1.5 px-3.5 text-[9.5px] font-bold uppercase tracking-wide text-slate-700">
+                    {group.nombre}
                   </td>
-                  <td className="py-2 px-3.5 text-center tabular-nums font-bold">{l.cantidad || 1}</td>
-                  <td className="py-2 px-3.5 text-right tabular-nums text-slate-700">
-                    ${Number(l.precio_unitario || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                  </td>
-                  <td className="py-2 px-3.5 text-right font-bold tabular-nums text-slate-900">
-                    ${Number(l.subtotal || (l.precio_unitario || 0) * (l.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                  <td className="py-1.5 px-3.5 text-right text-[9.5px] font-bold tabular-nums text-slate-700">
+                    ${group.subtotal.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                   </td>
                 </tr>
-              );
-            })}
+                {group.tires.map((l: any) => {
+                  const tire = l.inventario_llantas || l.llanta;
+                  const tireName = tire ? `${tire.marca} ${tire.modelo_llanta}` : (l.nombre || "Neumático");
+                  const medida = tire ? `${tire.ancho}/${tire.perfil} R${tire.rin}` : "";
+                  return (
+                    <tr key={`lla-${l.id}`} className="hover:bg-slate-50/50">
+                      <td className="py-2 px-3.5 font-semibold text-slate-600 text-[9.5px]">Neumático</td>
+                      <td className="py-2 px-3.5 text-slate-900 font-medium">
+                        {tireName} <span className="font-mono text-slate-700 font-semibold">{medida}</span>
+                      </td>
+                      <td className="py-2 px-3.5 text-center tabular-nums font-bold">{l.cantidad || 1}</td>
+                      <td className="py-2 px-3.5 text-right tabular-nums text-slate-700">
+                        ${Number(l.precio_unitario || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2 px-3.5 text-right font-bold tabular-nums text-slate-900">
+                        ${Number(l.subtotal ?? (l.precio_unitario || 0) * (l.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })}
+                {group.parts.map((r: any) => (
+                  <tr key={`ref-${r.id}`} className="hover:bg-slate-50/50">
+                    <td className="py-2 px-3.5 font-semibold text-slate-600 text-[9.5px]">Refacción</td>
+                    <td className="py-2 px-3.5 text-slate-900 font-medium">
+                      {r.nombre} {r.numero_parte ? `(P/N: ${r.numero_parte})` : ""}
+                    </td>
+                    <td className="py-2 px-3.5 text-center tabular-nums">{r.cantidad || 1}</td>
+                    <td className="py-2 px-3.5 text-right tabular-nums text-slate-700">
+                      ${Number(r.precio_unitario || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                    </td>
+                    <td className="py-2 px-3.5 text-right font-bold tabular-nums text-slate-900">
+                      ${Number(r.subtotal ?? (r.precio_unitario || 0) * (r.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                    </td>
+                  </tr>
+                ))}
+                {group.services.map((s: any) => {
+                  const qty = Number(s.cantidad || 1);
+                  const unit = Number(s.precio_cobrado || 0);
+                  const srvName = s.concepto_personalizado || s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Servicio de Taller";
+                  return (
+                    <tr key={`srv-${s.id}`} className="hover:bg-slate-50/50">
+                      <td className="py-2 px-3.5 font-semibold text-slate-600 text-[9.5px]">Mano de Obra</td>
+                      <td className="py-2 px-3.5 text-slate-900 font-medium">{srvName}</td>
+                      <td className="py-2 px-3.5 text-center tabular-nums">{qty}</td>
+                      <td className="py-2 px-3.5 text-right tabular-nums text-slate-700">
+                        ${unit.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                      </td>
+                      <td className="py-2 px-3.5 text-right font-bold tabular-nums text-slate-900">
+                        ${(unit * qty).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </React.Fragment>
+            ))}
           </tbody>
         </table>
       </div>
@@ -728,37 +746,49 @@ export function ReceiptModal({
           <span>Concepto</span>
           <span>Importe</span>
         </div>
-        <div className="flex flex-col gap-1 text-[11px]">
-          {servicios.map((s: any) => (
-            <div key={s.id} className="flex justify-between">
-              <span className="truncate pr-2">
-                {s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Mano de Obra"}
-              </span>
-              <span className="font-bold shrink-0 font-mono">
-                ${Number(s.precio_cobrado || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-              </span>
+        <div className="flex flex-col gap-1.5 text-[11px]">
+          {operationGroups.map((group) => (
+            <div key={`ticket-${group.id}`} className="flex flex-col gap-1">
+              {operationGroups.length > 1 && (
+                <div className="text-[9.5px] font-bold uppercase text-slate-500 border-b border-dashed border-slate-200 pt-1">
+                  {group.nombre}
+                </div>
+              )}
+              {group.tires.map((l: any) => {
+                const tire = l.inventario_llantas || l.llanta;
+                const tName = tire ? `${tire.marca} ${tire.ancho}/${tire.perfil}` : (l.nombre || "Llanta");
+                return (
+                  <div key={l.id} className="flex justify-between text-slate-700">
+                    <span className="truncate pr-2">{tName} x{l.cantidad || 1}</span>
+                    <span className="font-bold shrink-0 font-mono">
+                      ${Number(l.subtotal ?? (l.precio_unitario || 0) * (l.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                );
+              })}
+              {group.parts.map((r: any) => (
+                <div key={r.id} className="flex justify-between text-slate-700">
+                  <span className="truncate pr-2">{r.nombre} x{r.cantidad || 1}</span>
+                  <span className="font-bold shrink-0 font-mono">
+                    ${Number(r.subtotal ?? (r.precio_unitario || 0) * (r.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                  </span>
+                </div>
+              ))}
+              {group.services.map((s: any) => {
+                const qty = Number(s.cantidad || 1);
+                const unit = Number(s.precio_cobrado || 0);
+                const srvName = s.concepto_personalizado || s.servicios_taller?.nombre || s.servicio?.nombre || s.nombre || "Mano de Obra";
+                return (
+                  <div key={s.id} className="flex justify-between">
+                    <span className="truncate pr-2">{srvName}{qty > 1 ? ` x${qty}` : ""}</span>
+                    <span className="font-bold shrink-0 font-mono">
+                      ${(unit * qty).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           ))}
-          {refacciones.map((r: any) => (
-            <div key={r.id} className="flex justify-between text-slate-700">
-              <span className="truncate pr-2">{r.nombre} x{r.cantidad || 1}</span>
-              <span className="font-bold shrink-0 font-mono">
-                ${Number(r.subtotal || (r.precio_unitario || 0) * (r.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-              </span>
-            </div>
-          ))}
-          {llantas.map((l: any) => {
-            const tire = l.inventario_llantas || l.llanta;
-            const tName = tire ? `${tire.marca} ${tire.ancho}/${tire.perfil}` : "Llanta";
-            return (
-              <div key={l.id} className="flex justify-between text-slate-700">
-                <span className="truncate pr-2">{tName} x{l.cantidad || 1}</span>
-                <span className="font-bold shrink-0 font-mono">
-                  ${Number(l.subtotal || (l.precio_unitario || 0) * (l.cantidad || 1)).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                </span>
-              </div>
-            );
-          })}
         </div>
       </div>
 

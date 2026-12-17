@@ -132,6 +132,7 @@ interface AsesorData {
 
 interface ServicioItem {
   id: string
+  concepto_personalizado?: string | null
   precio_cobrado: number
   cantidad: number
   horas_labor: number | null
@@ -1461,7 +1462,7 @@ export default function OrdenCustomerPortalPage() {
                                       : 'text-slate-600 line-through'
                                   }`}
                                 >
-                                  {item.servicio?.nombre || 'Servicio Técnico'}
+                                  {item.concepto_personalizado || item.servicio?.nombre || 'Servicio Técnico'}
                                 </span>
                                 {item.servicio?.categoria && (
                                   <span className="text-[11px] font-medium px-2 py-0.5 rounded bg-slate-100 text-slate-600">

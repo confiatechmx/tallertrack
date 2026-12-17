@@ -221,7 +221,7 @@ export function OrderPrintSheet({
     ...services.map((s: any) => ({
       id: `srv-${s.id}`,
       tipo: "servicio" as const,
-      nombre: s.servicios_taller?.nombre || s.servicio?.nombre || s.concepto_personalizado || "Servicio",
+      nombre: s.concepto_personalizado || s.servicios_taller?.nombre || s.servicio?.nombre || "Servicio",
       cantidad: Number(s.cantidad || 1),
       precioUnitario: Number(s.precio_cobrado || 0),
       subtotal: Number(s.precio_cobrado || 0) * Number(s.cantidad || 1),
