@@ -67,7 +67,13 @@ export const getOperationWarrantyText = (
  */
 export const isMountingService = (service: any): boolean => {
   const sku = (service.servicios_taller?.codigo_sku || service.codigo_sku || "").toUpperCase();
-  const name = (service.servicios_taller?.nombre || service.nombre || "").toLowerCase();
+  const name = (
+    service.concepto_personalizado ||
+    service.servicios_taller?.nombre ||
+    service.servicio?.nombre ||
+    service.nombre ||
+    ""
+  ).toLowerCase();
   return sku.startsWith("SRV-MONT") || name.includes("montaje");
 };
 
@@ -98,8 +104,14 @@ export const groupItemsByOperation = (
   for (const s of services) {
     let key = (s.paquete_operacion || "").trim();
     if (!key || key.toLowerCase() === "general") {
-      const srvName = (s.servicios_taller?.nombre || s.nombre || "").toLowerCase();
-      const srvCat = (s.servicios_taller?.categoria || "").toLowerCase();
+      const srvName = (
+        s.concepto_personalizado ||
+        s.servicios_taller?.nombre ||
+        s.servicio?.nombre ||
+        s.nombre ||
+        ""
+      ).toLowerCase();
+      const srvCat = (s.servicios_taller?.categoria || s.servicio?.categoria || "").toLowerCase();
       if (srvName.includes("montaje") || srvName.includes("balanceo") || srvName.includes("válvula") || srvCat.includes("llanta")) {
         key = "Llantas y Ruedas";
       } else if (srvName.includes("amortiguador") || srvCat.includes("suspens")) {
@@ -158,7 +170,13 @@ export const groupItemsByOperation = (
           );
         }) ||
         items.services.some((s) => {
-          const n = (s.servicios_taller?.nombre || s.nombre || "").toLowerCase();
+          const n = (
+            s.concepto_personalizado ||
+            s.servicios_taller?.nombre ||
+            s.servicio?.nombre ||
+            s.nombre ||
+            ""
+          ).toLowerCase();
           return n.includes("suspens") || n.includes("amortiguador") || n.includes("direcc") || n.includes("alineac");
         })
       ) {
@@ -169,7 +187,13 @@ export const groupItemsByOperation = (
           return n.includes("balata") || n.includes("disco") || n.includes("freno") || n.includes("caliper") || n.includes("tambor");
         }) ||
         items.services.some((s) => {
-          const n = (s.servicios_taller?.nombre || s.nombre || "").toLowerCase();
+          const n = (
+            s.concepto_personalizado ||
+            s.servicios_taller?.nombre ||
+            s.servicio?.nombre ||
+            s.nombre ||
+            ""
+          ).toLowerCase();
           return n.includes("freno") || n.includes("balata") || n.includes("rectific");
         })
       ) {

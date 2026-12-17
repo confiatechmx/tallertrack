@@ -241,11 +241,13 @@ export default function CajaPage() {
           orden_servicio_servicios (
             id,
             concepto_personalizado,
+            cantidad,
             precio_cobrado,
             horas_labor,
             mecanico_id,
             comision_porcentaje,
             estatus_aprobacion,
+            paquete_operacion,
             servicios_taller ( nombre, categoria )
           ),
           orden_servicio_refacciones (
@@ -254,10 +256,11 @@ export default function CajaPage() {
             cantidad,
             precio_unitario,
             subtotal,
-            estatus_aprobacion
+            estatus_aprobacion,
+            paquete_operacion
           ),
           cotizaciones (
-            detalles_cotizacion ( subtotal, estatus_aprobacion, llanta:inventario_llantas(marca, modelo_llanta, ancho, perfil, rin) )
+            detalles_cotizacion ( id, cantidad, precio_unitario, subtotal, estatus_aprobacion, paquete_operacion, llanta:inventario_llantas(marca, modelo_llanta, ancho, perfil, rin) )
           ),
           pagos_orden (
             id,
