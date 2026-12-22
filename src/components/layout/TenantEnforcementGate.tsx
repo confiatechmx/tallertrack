@@ -1,12 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
-import { LifeBuoy, X, Send, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { LifeBuoy, X, Send, CheckCircle2, AlertTriangle } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { useTenant } from "@/context/TenantContext";
 import { createClient } from "@/lib/supabase/client";
 import SuspendedTenantView from "@/components/hq/SuspendedTenantView";
+import { ClickwrapModal } from "@/components/legal/ClickwrapModal";
 
 export function TenantEnforcementGate({ children }: { children: React.ReactNode }) {
   const { empresa, perfil, isSuperAdmin } = useTenant();
@@ -19,11 +21,22 @@ export function TenantEnforcementGate({ children }: { children: React.ReactNode 
   const [sentOk, setSentOk] = useState(false);
 
   // Enforcement real de Kill-Switch / Suspensión (excepto para SuperAdmin)
-  const metaSub = (empresa?.custom_metadata as { suscripcion?: { estatus?: string } } | null)?.suscripcion;
+  const metaSub = (
+    empresa?.custom_metadata as { suscripcion?: { estatus?: string; gracia_hasta?: string | null } } | null
+  )?.suscripcion;
+  const subStatus = (metaSub?.estatus || "").toUpperCase();
   const isSuspended =
     !isSuperAdmin &&
     empresa &&
-    (empresa.activo === false || metaSub?.estatus === "SUSPENDIDO");
+    (empresa.activo === false || subStatus === "SUSPENDIDO");
+
+  const isAdminOrOwner = (() => {
+    const r = String(perfil?.rol || "").toUpperCase();
+    return r === "ADMIN" || r === "ADMINISTRADOR" || r === "DUENO" || r === "DUEÑO" || r === "OWNER";
+  })();
+
+  const showGraceBanner = !isSuperAdmin && subStatus === "GRACIA" && isAdminOrOwner;
+  const showReadOnlyBanner = !isSuperAdmin && subStatus === "SOLO_LECTURA";
 
   if (isSuspended && empresa) {
     return <SuspendedTenantView empresa={empresa} />;
@@ -73,7 +86,49 @@ export function TenantEnforcementGate({ children }: { children: React.ReactNode 
 
   return (
     <>
+      {showGraceBanner && (
+        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-3 print:hidden">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Pago pendiente:</strong> tu suscripción está en periodo de gracia
+              {metaSub?.gracia_hasta
+                ? ` hasta el ${new Date(metaSub.gracia_hasta).toLocaleDateString("es-MX")}`
+                : ""}
+              . Actualiza tu método de pago para evitar interrupciones.
+            </span>
+          </div>
+          <Link
+            href="/configuracion?tab=Suscripcion"
+            className="shrink-0 font-bold text-amber-900 underline hover:opacity-80"
+          >
+            Ir a Facturación
+          </Link>
+        </div>
+      )}
+
+      {showReadOnlyBanner && (
+        <div className="bg-rose-50 border-b border-rose-200 px-4 py-2 text-xs text-rose-900 flex items-center justify-between gap-3 print:hidden">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+            <span>
+              <strong>Modo Solo Lectura:</strong> la suscripción de este taller venció. Puedes consultar y exportar tu información.
+            </span>
+          </div>
+          {isAdminOrOwner && (
+            <Link
+              href="/configuracion?tab=Suscripcion"
+              className="shrink-0 font-bold text-rose-900 underline hover:opacity-80"
+            >
+              Reactivar Plan
+            </Link>
+          )}
+        </div>
+      )}
+
       {children}
+
+      <ClickwrapModal />
 
       {/* Botón flotante discreto de Soporte In-App */}
       {empresa?.id && pathname !== "/hq" && (

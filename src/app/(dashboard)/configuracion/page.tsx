@@ -34,13 +34,22 @@ import {
 import { toast } from "sonner";
 import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
 import { TenantAutogestionConfig } from "@/components/configuracion/TenantAutogestionConfig";
+import { TenantBillingPanel } from "@/components/configuracion/TenantBillingPanel";
+import { isBillingAdminRole } from "@/lib/stripe";
 import CustomDomainModal from "@/components/hq/CustomDomainModal";
 import { TenantMetodosPagoConfig } from "@/components/configuracion/TenantMetodosPagoConfig";
 import { TenantEstacionesConfig } from "@/components/configuracion/TenantEstacionesConfig";
 import { TenantGarantiasConfig } from "@/components/configuracion/TenantGarantiasConfig";
 import { TenantUsuariosConfigSection } from "@/components/configuracion/TenantUsuariosConfigSection";
 
-type ConfigTab = "Marca" | "Empresa" | "Sucursales" | "Estaciones" | "Personal" | "Pagos";
+type ConfigTab =
+  | "Marca"
+  | "Empresa"
+  | "Sucursales"
+  | "Estaciones"
+  | "Personal"
+  | "Pagos"
+  | "Suscripcion";
 
 const INITIAL_FORM_EMPRESA = {
   nombre_comercial: "",
@@ -68,6 +77,7 @@ function ConfiguracionContent() {
 
   const {
     empresa: tenantEmpresa,
+    perfil,
     sucursales,
     sucursalActiva,
     setSucursalActivaId,
@@ -75,10 +85,13 @@ function ConfiguracionContent() {
     updateBrandTheme,
   } = useTenant();
 
+  const canManageBilling = isBillingAdminRole(perfil?.rol);
+
   // Determine initial tab from query param if provided
   const resolveInitialTab = (): ConfigTab => {
     if (!initialTabParam) return "Marca";
     const p = initialTabParam.toLowerCase();
+    if (p.includes("suscrip") || p.includes("billing") || p.includes("plan")) return "Suscripcion";
     if (p.includes("sucursal")) return "Sucursales";
     if (p.includes("personal") || p.includes("usuario") || p.includes("equipo")) return "Personal";
     if (p.includes("pago") || p.includes("banco")) return "Pagos";
@@ -446,6 +459,20 @@ function ConfiguracionContent() {
           <Landmark size={15} className="text-amber-600" />
           6. Métodos de Pago & Cuentas
         </button>
+
+        {canManageBilling && (
+          <button
+            onClick={() => setActiveTab("Suscripcion")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+              activeTab === "Suscripcion"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Receipt size={15} className="text-[#1C3EFF]" />
+            7. Suscripción
+          </button>
+        )}
       </div>
 
       <main className="w-full">
@@ -1010,6 +1037,12 @@ function ConfiguracionContent() {
               sucursalId={sucursalActiva?.id}
             />
           </div>
+        )}
+        {/* ========================================================= */}
+        {/* TAB 7: SUSCRIPCIÓN & FACTURACIÓN SAAS                     */}
+        {/* ========================================================= */}
+        {activeTab === "Suscripcion" && canManageBilling && (
+          <TenantBillingPanel onNavigateTab={(tab) => setActiveTab(tab)} />
         )}
       </main>
 
