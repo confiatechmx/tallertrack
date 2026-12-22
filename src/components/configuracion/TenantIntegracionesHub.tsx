@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { SAT_REGIMENES_FISCALES, type CsdAlertLevel } from "@/lib/facturapi";
+import { WhatsAppAndPosIntegrations } from "@/components/configuracion/WhatsAppAndPosIntegrations";
 
 interface FiscalConfigResponse {
   facturapiConfigured: boolean;
@@ -244,7 +245,7 @@ export function TenantIntegracionesHub() {
             </span>
           </div>
           <p className="text-[11px] text-slate-500">
-            Envío manual activo. Meta Embedded Signup disponible en Bloque 3A.3.
+            Modelo Dual: wa.me ($0) en Starter y Meta WABA propio en Pro/Enterprise.
           </p>
         </div>
 
@@ -254,12 +255,12 @@ export function TenantIntegracionesHub() {
               <CreditCard className="w-4 h-4 text-sky-600" />
               <span className="text-xs font-bold text-slate-900">Terminales POS</span>
             </div>
-            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-200">
-              Próximamente (3A.3)
+            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-sky-50 text-sky-700 border-sky-200">
+              Mercado Pago Point
             </span>
           </div>
           <p className="text-[11px] text-slate-500">
-            Integración directa con Mercado Pago Point y conciliación automática.
+            Envío de monto directo a terminal física Point y conciliación automática.
           </p>
         </div>
       </div>
@@ -593,6 +594,8 @@ export function TenantIntegracionesHub() {
           </div>
         )}
       </div>
+      {/* 4. WhatsApp Modelo Dual + Terminal POS Mercado Pago Point */}
+      <WhatsAppAndPosIntegrations />
     </div>
   );
 }

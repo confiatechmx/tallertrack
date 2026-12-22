@@ -3042,6 +3042,45 @@ export type Database = {
           },
         ]
       }
+      tenant_integration_secrets: {
+        Row: {
+          access_token: string
+          created_at: string
+          empresa_id: string
+          extra_secrets: NonNullable<Json>
+          id: string
+          provider: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          access_token: string
+          created_at?: string
+          empresa_id: string
+          extra_secrets?: NonNullable<Json>
+          id?: string
+          provider: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          created_at?: string
+          empresa_id?: string
+          extra_secrets?: NonNullable<Json>
+          id?: string
+          provider?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_integration_secrets_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       tenant_integrations: {
         Row: {
           config_publica: NonNullable<Json>

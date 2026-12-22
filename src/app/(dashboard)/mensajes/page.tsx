@@ -98,6 +98,31 @@ export default function MensajesInboxPage() {
     
     // Update last message timestamp
     await supabase.from('conversaciones_omnicanal').update({ ultimo_mensaje_at: new Date().toISOString() }).eq('id', activeSession.id);
+
+    // Despacho real por WhatsApp Modelo Dual (Meta Cloud API si conectado, o wa.me fallback)
+    const clientPhone = activeSession.cliente?.telefono;
+    if (clientPhone && (activeSession.canal === 'WhatsApp_Cloud' || activeSession.canal === 'WhatsApp_Baileys')) {
+      try {
+        const res = await fetch('/api/integrations/whatsapp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'send_message',
+            toPhone: clientPhone,
+            text: tempMessage.contenido,
+          }),
+        });
+        const json = await res.json();
+        if (json.mode === 'WA_ME_MANUAL' && json.waMeUrl) {
+          window.open(json.waMeUrl, '_blank', 'noopener,noreferrer');
+        } else if (!res.ok && json.fallbackWaMeUrl) {
+          toast.info('Meta WABA falló; abriendo WhatsApp manual como respaldo.');
+          window.open(json.fallbackWaMeUrl, '_blank', 'noopener,noreferrer');
+        }
+      } catch {
+        // Ya persistido en historial omnicanal
+      }
+    }
     
     // Refresh to get actual UUID and timestamp
     loadMessages(activeSession.id);
