@@ -1,6 +1,7 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase/client";
 import { saasHqService, ImpersonationSession } from "@/services/saasHqService";
 import { tenantDomainService, TenantDomainInfo } from "@/services/tenantDomainService";
@@ -354,6 +355,12 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           custom_metadata: empData.custom_metadata || {},
         };
         setEmpresa(merged);
+        Sentry.setTag("empresa_id", merged.id);
+        if (merged.subdominio) Sentry.setTag("tenant_subdominio", merged.subdominio);
+        if (userProfile) {
+          Sentry.setUser({ id: userProfile.id, email: userProfile.email || undefined });
+          if (userProfile.rol) Sentry.setTag("user_rol", userProfile.rol);
+        }
         if (typeof window !== "undefined") {
           try {
             localStorage.setItem(CURRENT_EMPRESA_CACHE_KEY, JSON.stringify(merged));

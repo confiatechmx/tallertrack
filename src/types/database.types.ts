@@ -3233,6 +3233,21 @@ export type Database = {
         Returns: Json
       }
       fn_descontar_stock_orden: { Args: { p_items: Json }; Returns: Json }
+      fn_get_public_tenant_branding: {
+        Args: { p_domain?: string; p_subdomain?: string }
+        Returns: {
+          color_primario: string
+          color_sidebar: string
+          eslogan: string
+          id: string
+          isotipo_url: string
+          logo_url: string
+          logo_url_dark: string
+          nombre_comercial: string
+          sitio_web: string
+          subdominio: string
+        }[]
+      }
       fn_hq_limpiar_datos_tenant: {
         Args: { p_empresa_id: string }
         Returns: Json

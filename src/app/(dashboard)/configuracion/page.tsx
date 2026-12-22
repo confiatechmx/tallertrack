@@ -977,7 +977,7 @@ function ConfiguracionContent() {
         {/* ========================================================= */}
         {activeTab === "Personal" && (
           <TenantUsuariosConfigSection
-            empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+            empresaId={tenantEmpresa?.id || ""}
             sucursalId={sucursalActiva?.id}
             sucursales={sucursales}
           />
@@ -989,11 +989,11 @@ function ConfiguracionContent() {
         {activeTab === "Estaciones" && (
           <div className="max-w-4xl mx-auto space-y-6">
             <TenantEstacionesConfig
-              empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+              empresaId={tenantEmpresa?.id || ""}
               sucursalId={sucursalActiva?.id}
             />
             <TenantGarantiasConfig
-              empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+              empresaId={tenantEmpresa?.id || ""}
             />
           </div>
         )}
@@ -1004,7 +1004,7 @@ function ConfiguracionContent() {
         {activeTab === "Pagos" && (
           <div className="max-w-4xl mx-auto space-y-6">
             <TenantMetodosPagoConfig
-              empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+              empresaId={tenantEmpresa?.id || ""}
               sucursalId={sucursalActiva?.id}
             />
           </div>

@@ -11,15 +11,30 @@ CREATE POLICY "Usuarios pueden ver su empresa"
     OR public.is_superadmin()
   );
 
+-- 1b. Restringir INSERT directo en public.empresas exclusivamente a SuperAdmin (onboarding usa SECURITY DEFINER crear_empresa_y_perfil)
+DROP POLICY IF EXISTS "Permitir creacion de empresas a superadmin" ON public.empresas;
+CREATE POLICY "Permitir creacion de empresas a superadmin"
+  ON public.empresas
+  FOR INSERT
+  TO authenticated
+  WITH CHECK (public.is_superadmin());
+
 -- 2. RPC pública controlada para resolver branding por dominio/subdominio en /login (sin exponer RFC, plan ni billing)
-CREATE OR REPLACE FUNCTION public.fn_get_public_tenant_branding(p_domain text)
+CREATE OR REPLACE FUNCTION public.fn_get_public_tenant_branding(
+  p_domain text DEFAULT NULL,
+  p_subdomain text DEFAULT NULL
+)
 RETURNS TABLE (
   id uuid,
   nombre_comercial text,
+  subdominio text,
   logo_url text,
+  logo_url_dark text,
+  isotipo_url text,
   color_primario text,
   color_sidebar text,
-  subdominio text
+  eslogan text,
+  sitio_web text
 )
 LANGUAGE sql
 STABLE
@@ -29,62 +44,27 @@ AS $$
   SELECT
     e.id,
     e.nombre_comercial,
+    e.subdominio,
     e.logo_url,
+    e.logo_url_dark,
+    e.isotipo_url,
     e.color_primario,
     e.color_sidebar,
-    td.dominio AS subdominio
-  FROM public.tenant_domains td
-  INNER JOIN public.empresas e ON e.id = td.empresa_id
-  WHERE lower(td.dominio) = lower(trim(p_domain))
-    AND td.verificado = true
+    e.eslogan,
+    e.sitio_web
+  FROM public.empresas e
+  LEFT JOIN public.tenant_domains td
+    ON td.empresa_id = e.id AND td.verified = true
+  WHERE (p_domain IS NOT NULL AND lower(td.domain) = lower(trim(p_domain)))
+     OR (p_subdomain IS NOT NULL AND lower(e.subdominio) = lower(trim(p_subdomain)))
+  ORDER BY (lower(td.domain) = lower(trim(COALESCE(p_domain, '')))) DESC NULLS LAST
   LIMIT 1;
 $$;
 
-REVOKE ALL ON FUNCTION public.fn_get_public_tenant_branding(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.fn_get_public_tenant_branding(text) TO anon, authenticated;
+REVOKE ALL ON FUNCTION public.fn_get_public_tenant_branding(text, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.fn_get_public_tenant_branding(text, text) TO anon, authenticated;
 
--- 3. Asegurar columna empresa_id en tablas omnicanal y reemplazar políticas USING (true)
-ALTER TABLE public.conversaciones_omnicanal
-  ADD COLUMN IF NOT EXISTS empresa_id uuid REFERENCES public.empresas(id) ON DELETE CASCADE;
-
-ALTER TABLE public.mensajes_omnicanal
-  ADD COLUMN IF NOT EXISTS empresa_id uuid REFERENCES public.empresas(id) ON DELETE CASCADE;
-
-CREATE INDEX IF NOT EXISTS idx_conversaciones_omnicanal_empresa_id
-  ON public.conversaciones_omnicanal (empresa_id);
-
-CREATE INDEX IF NOT EXISTS idx_mensajes_omnicanal_empresa_id
-  ON public.mensajes_omnicanal (empresa_id);
-
-DROP POLICY IF EXISTS "Permitir todo a usuarios autenticados" ON public.conversaciones_omnicanal;
-CREATE POLICY "conversaciones_tenant_isolation"
-  ON public.conversaciones_omnicanal
-  FOR ALL
-  TO authenticated
-  USING (
-    empresa_id = public.user_empresa_id()
-    OR public.is_superadmin()
-  )
-  WITH CHECK (
-    empresa_id = public.user_empresa_id()
-    OR public.is_superadmin()
-  );
-
-DROP POLICY IF EXISTS "Permitir todo a usuarios autenticados" ON public.mensajes_omnicanal;
-CREATE POLICY "mensajes_tenant_isolation"
-  ON public.mensajes_omnicanal
-  FOR ALL
-  TO authenticated
-  USING (
-    empresa_id = public.user_empresa_id()
-    OR public.is_superadmin()
-  )
-  WITH CHECK (
-    empresa_id = public.user_empresa_id()
-    OR public.is_superadmin()
-  );
-
--- 4. Restringir INSERT en hq_telemetry_events para que un tenant no pueda inyectar eventos a nombre de otro
+-- 3. Restringir INSERT en hq_telemetry_events para que un tenant no pueda inyectar eventos a nombre de otro
 DROP POLICY IF EXISTS "hq_telemetry_authenticated_insert" ON public.hq_telemetry_events;
 CREATE POLICY "hq_telemetry_authenticated_insert"
   ON public.hq_telemetry_events

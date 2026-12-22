@@ -110,15 +110,14 @@ export const tenantDomainService = {
         return result
       }
 
-      // 2. Fallback si el tenant tiene subdominio directo en empresas
-      if (hostInfo.subdomain) {
-        const { data: empData, error: empErr } = await supabase
-          .from('empresas')
-          .select('id, nombre_comercial, subdominio, rfc, logo_url, logo_url_dark, isotipo_url, color_primario, color_sidebar, eslogan')
-          .eq('subdominio', hostInfo.subdomain)
-          .maybeSingle()
+      // 2. Fallback público controlado vía RPC SECURITY DEFINER (sin exponer RFC, plan ni billing)
+      const { data: brandingRows, error: empErr } = await supabase.rpc('fn_get_public_tenant_branding', {
+        p_domain: hostInfo.fullDomain || undefined,
+        p_subdomain: hostInfo.subdomain || undefined,
+      })
+      const empData = Array.isArray(brandingRows) ? brandingRows[0] : brandingRows
 
-        if (!empErr && empData) {
+      if (!empErr && empData) {
           const synthResult: TenantDomainInfo = {
             id: empData.id,
             empresa_id: empData.id,
@@ -152,7 +151,6 @@ export const tenantDomainService = {
 
           return synthResult
         }
-      }
 
       return null
     } catch (e) {

@@ -3145,8 +3145,8 @@ export default function CajaPage() {
       <ProveedorEvidenceModal
         isOpen={proveedorEvidenceOpen}
         onClose={() => setProveedorEvidenceOpen(false)}
-        empresaId={empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
-        sucursalId={sucursalActiva?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd295"}
+        empresaId={empresa?.id || ""}
+        sucursalId={sucursalActiva?.id || ""}
         cajaTurnoId={turnoActivo?.id}
         onCompraRegistrada={() => {
           loadData();

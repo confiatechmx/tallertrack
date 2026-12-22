@@ -79,4 +79,19 @@ describe("Auditoría Automatizada de Aislamiento RLS Multi-Tenant (CI)", () => {
     expect(hqMigration?.sql).toMatch(/ENABLE ROW LEVEL SECURITY/i);
     expect(hqMigration?.sql).toMatch(/UPPER\(p\.rol\)\s*=\s*'SUPERADMIN'/i);
   });
+
+  it("bloquea regresiones USING (true) en public.empresas y hq_telemetry_events (migración P0 vigente)", () => {
+    const p0Fix = migrations.find((m) =>
+      m.file.includes("20261221210000_fix_p0_rls_empresas_and_omnichannel")
+    );
+    expect(p0Fix).toBeDefined();
+    expect(p0Fix?.sql).toMatch(/DROP POLICY IF EXISTS "Usuarios pueden ver su empresa" ON public\.empresas/i);
+    expect(p0Fix?.sql).toMatch(/id\s*=\s*public\.user_empresa_id\(\)\s*OR\s*public\.is_superadmin\(\)/i);
+    expect(p0Fix?.sql).toMatch(/WITH CHECK\s*\(\s*public\.is_superadmin\(\)\s*\)/i);
+    expect(p0Fix?.sql).toMatch(/fn_get_public_tenant_branding/i);
+    expect(p0Fix?.sql).toMatch(/hq_telemetry_authenticated_insert/i);
+    const sqlWithoutComments = (p0Fix?.sql || "").replace(/--.*$/gm, "");
+    expect(sqlWithoutComments).not.toMatch(/USING\s*\(\s*true\s*\)/i);
+    expect(sqlWithoutComments).not.toMatch(/WITH\s+CHECK\s*\(\s*true\s*\)/i);
+  });
 });
