@@ -28,6 +28,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Combobox } from "@/components/ui/Combobox";
 import { TireForm, TireRecord } from "@/components/inventario/TireForm";
 import { LlanteroProTools } from "@/components/inventario/LlanteroProTools";
+import { BulkImportModal } from "@/components/onboarding/BulkImportModal";
 import { matchesNormalizedTireQuery } from "@/lib/llanteroPro";
 import { toast } from "sonner";
 
@@ -103,6 +104,7 @@ function InventarioContent() {
   // Tire Form Modal
   const [isTireModalOpen, setIsTireModalOpen] = useState(false);
   const [editingTire, setEditingTire] = useState<TireUI | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   useEffect(() => {
     if (initialQ) {
@@ -352,6 +354,13 @@ function InventarioContent() {
               <span>Stock Bajo ({lowStockCount})</span>
             </button>
           )}
+
+          <button
+            onClick={() => setIsImportOpen(true)}
+            className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+          >
+            Importar Excel/CSV
+          </button>
 
           <button
             onClick={() => {
@@ -1108,6 +1117,12 @@ function InventarioContent() {
           }}
         />
       </Modal>
+      <BulkImportModal
+        isOpen={isImportOpen}
+        entity="llantas"
+        onClose={() => setIsImportOpen(false)}
+        onSuccess={fetchInventory}
+      />
     </div>
   );
 }

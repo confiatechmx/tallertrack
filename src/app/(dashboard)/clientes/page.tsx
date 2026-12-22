@@ -26,6 +26,7 @@ import { Modal } from "@/components/ui/Modal";
 import { ClientForm, ClientFormData } from "@/components/clientes/ClientForm";
 import { VehicleForm } from "@/components/clientes/VehicleForm";
 import { DeleteEntityModal } from "@/components/common/DeleteEntityModal";
+import { BulkImportModal } from "@/components/onboarding/BulkImportModal";
 import { ClienteService } from "@/services/clienteService";
 
 interface Vehicle {
@@ -125,6 +126,7 @@ export default function ClientesPage() {
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
   const [isClientModalOpen, setIsClientModalOpen] = useState(false);
+  const [isImportClientsOpen, setIsImportClientsOpen] = useState(false);
   const [editingClient, setEditingClient] = useState<ClientFormData | null>(null);
   const [isVehicleModalOpen, setIsVehicleModalOpen] = useState(false);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
@@ -310,6 +312,13 @@ export default function ClientesPage() {
               </span>
             </button>
           )}
+
+          <button
+            onClick={() => setIsImportClientsOpen(true)}
+            className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+          >
+            Importar Excel/CSV
+          </button>
 
           <button
             onClick={() => {
@@ -789,6 +798,13 @@ export default function ClientesPage() {
           }}
         />
       </Modal>
+
+      <BulkImportModal
+        isOpen={isImportClientsOpen}
+        entity="clientes"
+        onClose={() => setIsImportClientsOpen(false)}
+        onSuccess={fetchClients}
+      />
 
       {/* Modal for New/Edit Vehicle */}
       <Modal
