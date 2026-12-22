@@ -99,15 +99,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Service role client unavailable." }, { status: 500 });
   }
 
-  // Idempotencia: evitar procesar dos veces el mismo evento
-  const { data: existing } = await admin
-    .from("stripe_events")
-    .select("id")
-    .eq("id", event.id)
-    .maybeSingle();
+  // Idempotencia atomica: reclamar el evento antes de procesarlo para evitar race conditions
+  const { error: claimError } = await admin.from("stripe_events").insert({
+    id: event.id,
+    type: event.type,
+    empresa_id: null,
+  });
 
-  if (existing) {
-    return NextResponse.json({ received: true, duplicate: true });
+  if (claimError) {
+    if (claimError.code === "23505" || claimError.message?.toLowerCase().includes("duplicate")) {
+      return NextResponse.json({ received: true, duplicate: true });
+    }
+    return NextResponse.json({ error: "Failed to record webhook event." }, { status: 500 });
   }
 
   let empresaIdForLog: string | null = null;
@@ -267,17 +270,41 @@ export async function POST(req: NextRequest) {
             if (sub.status === "canceled") mappedStatus = "SOLO_LECTURA";
             if (sub.status === "trialing") mappedStatus = "TRIAL";
 
+            const metaPlan = String(sub.metadata?.plan || "").toUpperCase();
+            const syncedPlan: PlanKey | undefined =
+              metaPlan === "STARTER" || metaPlan === "PRO" || metaPlan === "ENTERPRISE"
+                ? metaPlan
+                : undefined;
+
+            const itemInterval = sub.items?.data?.[0]?.price?.recurring?.interval as string | undefined;
+            const syncedInterval: BillingInterval | undefined =
+              itemInterval === "year" ? "year" : itemInterval === "month" ? "month" : undefined;
+
+            const unitAmount = sub.items?.data?.[0]?.price?.unit_amount;
+            const syncedAmount = typeof unitAmount === "number" ? unitAmount / 100 : undefined;
+
+            const itemPeriodEnd = sub.items?.data?.[0]?.current_period_end;
+            const syncedPeriodEnd =
+              typeof itemPeriodEnd === "number" ? new Date(itemPeriodEnd * 1000).toISOString() : undefined;
+
             await admin
               .from("tenant_subscriptions")
               .update({
                 estatus: mappedStatus,
                 cancel_at_period_end: Boolean(sub.cancel_at_period_end),
+                ...(syncedPlan ? { plan: syncedPlan } : {}),
+                ...(syncedInterval ? { intervalo: syncedInterval } : {}),
+                ...(syncedAmount !== undefined ? { monto_mxn: syncedAmount } : {}),
+                ...(syncedPeriodEnd ? { periodo_actual_fin: syncedPeriodEnd } : {}),
                 updated_at: new Date().toISOString(),
               })
               .eq("empresa_id", subRow.empresa_id);
 
             await syncEmpresaMetadata(admin, subRow.empresa_id, {
+              ...(syncedPlan ? { plan: syncedPlan } : {}),
               estatus: mappedStatus,
+              ...(syncedAmount !== undefined ? { monto: syncedAmount } : {}),
+              ...(syncedPeriodEnd ? { vigencia_hasta: syncedPeriodEnd } : {}),
             });
           }
         }
@@ -288,14 +315,17 @@ export async function POST(req: NextRequest) {
         break;
     }
 
-    await admin.from("stripe_events").insert({
-      id: event.id,
-      type: event.type,
-      empresa_id: empresaIdForLog,
-    });
+    if (empresaIdForLog) {
+      await admin
+        .from("stripe_events")
+        .update({ empresa_id: empresaIdForLog })
+        .eq("id", event.id);
+    }
 
     return NextResponse.json({ received: true });
   } catch (err: unknown) {
+    // Liberar el claim si fallo el procesamiento para permitir reintento de Stripe
+    await admin.from("stripe_events").delete().eq("id", event.id);
     console.error("Stripe webhook processing error:", err);
     const message = err instanceof Error ? err.message : "Webhook processing error";
     return NextResponse.json({ error: message }, { status: 500 });

@@ -12,6 +12,29 @@ import {
 const VALID_PLANS = new Set<PlanKey>(["STARTER", "PRO", "ENTERPRISE"]);
 const VALID_INTERVALS = new Set<BillingInterval>(["month", "year"]);
 
+const TRUSTED_RETURN_ORIGIN = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.tallertrack.com";
+
+function resolveSafeOrigin(req: NextRequest): string {
+  const origin = req.headers.get("origin");
+  if (!origin) return TRUSTED_RETURN_ORIGIN;
+  try {
+    const parsed = new URL(origin);
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === "localhost" ||
+      host.endsWith(".localhost") ||
+      host === "tallertrack.com" ||
+      host.endsWith(".tallertrack.com") ||
+      host.endsWith(".vercel.app")
+    ) {
+      return parsed.origin;
+    }
+  } catch {
+    // fallback below
+  }
+  return TRUSTED_RETURN_ORIGIN;
+}
+
 export async function POST(req: NextRequest) {
   try {
     const supabase = await createClient();
@@ -86,7 +109,7 @@ export async function POST(req: NextRequest) {
       .eq("empresa_id", perfil.empresa_id)
       .maybeSingle();
 
-    const origin = req.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const origin = resolveSafeOrigin(req);
     const configuredPriceId = getStripePriceId(plan, interval);
     const planDef = TALLERTRACK_PLANS[plan];
     const amountCentavos = getPlanAmountMxn(plan, interval) * 100;

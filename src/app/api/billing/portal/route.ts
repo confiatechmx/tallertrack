@@ -24,6 +24,22 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Perfil sin empresa asignada." }, { status: 403 });
     }
 
+    const rolUpper = String(perfil.rol || "").toUpperCase();
+    const isAllowed =
+      rolUpper === "ADMIN" ||
+      rolUpper === "ADMINISTRADOR" ||
+      rolUpper === "DUENO" ||
+      rolUpper === "DUEÑO" ||
+      rolUpper === "OWNER" ||
+      rolUpper === "SUPERADMIN";
+
+    if (!isAllowed) {
+      return NextResponse.json(
+        { error: "Solo el dueño o administrador puede administrar facturas y métodos de pago." },
+        { status: 403 }
+      );
+    }
+
     const stripe = getStripe();
     if (!stripe) {
       return NextResponse.json(
@@ -48,7 +64,26 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const origin = req.headers.get("origin") || process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
+    const rawOrigin = req.headers.get("origin");
+    const fallbackOrigin = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.tallertrack.com";
+    let origin = fallbackOrigin;
+    if (rawOrigin) {
+      try {
+        const parsed = new URL(rawOrigin);
+        const host = parsed.hostname.toLowerCase();
+        if (
+          host === "localhost" ||
+          host.endsWith(".localhost") ||
+          host === "tallertrack.com" ||
+          host.endsWith(".tallertrack.com") ||
+          host.endsWith(".vercel.app")
+        ) {
+          origin = parsed.origin;
+        }
+      } catch {
+        origin = fallbackOrigin;
+      }
+    }
     const portalSession = await stripe.billingPortal.sessions.create({
       customer: sub.stripe_customer_id,
       return_url: `${origin}/configuracion?tab=Empresa`,

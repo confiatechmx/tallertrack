@@ -39,6 +39,17 @@ export function TenantBillingPanel() {
   const [openingPortal, setOpeningPortal] = useState(false);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const billingResult = params.get("billing");
+    if (billingResult === "success") {
+      toast.success("¡Pago recibido! Tu suscripción se está activando en unos segundos.");
+    } else if (billingResult === "cancelled") {
+      toast.info("Proceso de pago cancelado. No se realizó ningún cargo.");
+    }
+  }, []);
+
+  useEffect(() => {
     let active = true;
     async function loadSub() {
       if (!empresa?.id) return;
@@ -170,7 +181,8 @@ export function TenantBillingPanel() {
         {(Object.keys(TALLERTRACK_PLANS) as PlanKey[]).map((key) => {
           const plan = TALLERTRACK_PLANS[key];
           const price = interval === "year" ? plan.anualMxn : plan.mensualMxn;
-          const isCurrent = sub?.plan === key && sub?.estatus === "ACTIVO";
+          const isCurrent =
+            sub?.plan === key && sub?.intervalo === interval && sub?.estatus === "ACTIVO";
 
           return (
             <div
@@ -237,7 +249,7 @@ export function TenantBillingPanel() {
 
       <div className="flex items-center gap-2 text-[11px] text-slate-500">
         <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
-        <span>Pagos procesados de forma segura con Stripe México (tarjeta, SPEI y facturación CFDI).</span>
+        <span>Pagos procesados de forma segura con Stripe México.</span>
       </div>
     </div>
   );
