@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
+import { TenantAutogestionConfig } from "@/components/configuracion/TenantAutogestionConfig";
 import CustomDomainModal from "@/components/hq/CustomDomainModal";
 import { TenantMetodosPagoConfig } from "@/components/configuracion/TenantMetodosPagoConfig";
 import { TenantEstacionesConfig } from "@/components/configuracion/TenantEstacionesConfig";
@@ -988,6 +989,7 @@ function ConfiguracionContent() {
         {/* ========================================================= */}
         {activeTab === "Estaciones" && (
           <div className="max-w-4xl mx-auto space-y-6">
+            <TenantAutogestionConfig empresaId={tenantEmpresa?.id || ""} />
             <TenantEstacionesConfig
               empresaId={tenantEmpresa?.id || ""}
               sucursalId={sucursalActiva?.id}

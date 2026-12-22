@@ -2590,6 +2590,63 @@ export type Database = {
           },
         ]
       }
+      soporte_tickets: {
+        Row: {
+          asunto: string
+          created_at: string
+          descripcion: string
+          empresa_id: string
+          estado: string
+          id: string
+          metadata: NonNullable<Json>
+          respuesta_hq: string | null
+          resuelto_at: string | null
+          ruta_actual: string | null
+          severidad: string
+          updated_at: string
+          user_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          asunto: string
+          created_at?: string
+          descripcion: string
+          empresa_id: string
+          estado?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          respuesta_hq?: string | null
+          resuelto_at?: string | null
+          ruta_actual?: string | null
+          severidad?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Update: {
+          asunto?: string
+          created_at?: string
+          descripcion?: string
+          empresa_id?: string
+          estado?: string
+          id?: string
+          metadata?: NonNullable<Json>
+          respuesta_hq?: string | null
+          resuelto_at?: string | null
+          ruta_actual?: string | null
+          severidad?: string
+          updated_at?: string
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "soporte_tickets_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sucursales: {
         Row: {
           activa: boolean | null
@@ -2957,6 +3014,69 @@ export type Database = {
           },
         ]
       }
+      tenant_settings: {
+        Row: {
+          business_profile: string
+          caja_mode: string
+          empresa_id: string
+          firmas_recibo_enabled: boolean
+          onboarding_completado: boolean
+          portal_dvi_enabled: boolean
+          print_format: string
+          profeco_garantia_dias: number
+          profeco_garantia_km: number
+          profeco_rpca_numero: string | null
+          recibo_pie_pagina: string | null
+          tolerancia_arqueo_mxn: number
+          updated_at: string
+          whatsapp_plantilla_cotizacion: string | null
+          whatsapp_plantilla_orden_lista: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          business_profile?: string
+          caja_mode?: string
+          empresa_id: string
+          firmas_recibo_enabled?: boolean
+          onboarding_completado?: boolean
+          portal_dvi_enabled?: boolean
+          print_format?: string
+          profeco_garantia_dias?: number
+          profeco_garantia_km?: number
+          profeco_rpca_numero?: string | null
+          recibo_pie_pagina?: string | null
+          tolerancia_arqueo_mxn?: number
+          updated_at?: string
+          whatsapp_plantilla_cotizacion?: string | null
+          whatsapp_plantilla_orden_lista?: string | null
+        }
+        Update: {
+          business_profile?: string
+          caja_mode?: string
+          empresa_id?: string
+          firmas_recibo_enabled?: boolean
+          onboarding_completado?: boolean
+          portal_dvi_enabled?: boolean
+          print_format?: string
+          profeco_garantia_dias?: number
+          profeco_garantia_km?: number
+          profeco_rpca_numero?: string | null
+          recibo_pie_pagina?: string | null
+          tolerancia_arqueo_mxn?: number
+          updated_at?: string
+          whatsapp_plantilla_cotizacion?: string | null
+          whatsapp_plantilla_orden_lista?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_settings_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: true
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trabajos_diferidos: {
         Row: {
           categoria: string | null
@@ -3248,8 +3368,36 @@ export type Database = {
           subdominio: string
         }[]
       }
+      fn_hq_get_tenants_overview: {
+        Args: Record<PropertyKey, never>
+        Returns: {
+          empresa_id: string
+          errores_p1_24h: number
+          ordenes_7d: number
+          ordenes_count: number
+          perfiles_count: number
+          sucursales_count: number
+          turnos_abiertos_24h: number
+          ultima_actividad_at: string
+          ultimo_corte_z_at: string
+          vehiculos_count: number
+        }[]
+      }
       fn_hq_limpiar_datos_tenant: {
         Args: { p_empresa_id: string }
+        Returns: Json
+      }
+      fn_hq_provision_tenant: {
+        Args: {
+          p_ambiente?: string
+          p_business_profile?: string
+          p_caja_mode?: string
+          p_email_contacto?: string
+          p_nombre_comercial: string
+          p_plan?: string
+          p_subdominio: string
+          p_telefono?: string
+        }
         Returns: Json
       }
       fn_obtener_usuarios_tenant: {

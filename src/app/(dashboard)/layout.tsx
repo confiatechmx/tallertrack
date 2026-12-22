@@ -4,6 +4,7 @@ import { TenantProvider } from "@/context/TenantContext";
 import { OfflineSyncProvider } from "@/context/OfflineSyncContext";
 import { DashboardContentWrapper } from "@/components/layout/DashboardContentWrapper";
 import { BillingStatusBanner } from "@/components/layout/BillingStatusBanner";
+import { TenantEnforcementGate } from "@/components/layout/TenantEnforcementGate";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
@@ -53,13 +54,15 @@ export default async function DashboardLayout({
   return (
     <TenantProvider>
       <OfflineSyncProvider>
-        <div className="flex h-screen w-full overflow-hidden bg-background">
-          <Sidebar />
-          <DashboardContentWrapper topbar={<Topbar />}>
-            <BillingStatusBanner />
-            {children}
-          </DashboardContentWrapper>
-        </div>
+        <TenantEnforcementGate>
+          <div className="flex h-screen w-full overflow-hidden bg-background">
+            <Sidebar />
+            <DashboardContentWrapper topbar={<Topbar />}>
+              <BillingStatusBanner />
+              {children}
+            </DashboardContentWrapper>
+          </div>
+        </TenantEnforcementGate>
       </OfflineSyncProvider>
     </TenantProvider>
   );

@@ -107,77 +107,30 @@ export const saasHqService = {
 
       const rawEmpresas = empresasData || []
 
-      // 2. Conteo de sucursales por empresa
+      // 2. Agregación server-side vía RPC fn_hq_get_tenants_overview (evita truncado PostgREST a 1,000 filas)
       let sucursalesPorEmpresa: Record<string, number> = {}
-      try {
-        const { data: sucursales } = await supabase
-          .from('sucursales')
-          .select('empresa_id, activa')
-
-        if (sucursales) {
-          sucursales.forEach((s) => {
-            if (s.activa !== false) {
-              sucursalesPorEmpresa[s.empresa_id] = (sucursalesPorEmpresa[s.empresa_id] || 0) + 1
-            }
-          })
-        }
-      } catch (e) {
-        console.warn('Error al consultar conteo de sucursales:', e)
-      }
-
-      // 3. Conteo de órdenes de servicio y última actividad por empresa
       let ordenesPorEmpresa: Record<string, number> = {}
       let ultimaActividadPorEmpresa: Record<string, string> = {}
-      try {
-        const { data: ordenes } = await supabase
-          .from('ordenes_servicio')
-          .select('empresa_id, updated_at')
+      let vehiculosPorEmpresa: Record<string, number> = {}
+      let perfilesPorEmpresa: Record<string, number> = {}
 
-        if (ordenes) {
-          ordenes.forEach((o: any) => {
-            ordenesPorEmpresa[o.empresa_id] = (ordenesPorEmpresa[o.empresa_id] || 0) + 1
-            if (o.updated_at) {
-              const prev = ultimaActividadPorEmpresa[o.empresa_id]
-              if (!prev || o.updated_at > prev) {
-                ultimaActividadPorEmpresa[o.empresa_id] = o.updated_at
-              }
+      try {
+        const { data: overviewRows, error: overviewErr } = await supabase.rpc('fn_hq_get_tenants_overview')
+        if (!overviewErr && Array.isArray(overviewRows)) {
+          overviewRows.forEach((row) => {
+            sucursalesPorEmpresa[row.empresa_id] = Number(row.sucursales_count || 0)
+            ordenesPorEmpresa[row.empresa_id] = Number(row.ordenes_count || 0)
+            vehiculosPorEmpresa[row.empresa_id] = Number(row.vehiculos_count || 0)
+            perfilesPorEmpresa[row.empresa_id] = Number(row.perfiles_count || 0)
+            if (row.ultima_actividad_at) {
+              ultimaActividadPorEmpresa[row.empresa_id] = row.ultima_actividad_at
             }
           })
+        } else if (overviewErr) {
+          console.warn('Error llamando fn_hq_get_tenants_overview:', overviewErr.message)
         }
       } catch (e) {
-        console.warn('Error al consultar conteo de órdenes:', e)
-      }
-
-      // 4. Conteo de vehículos registrados por empresa
-      let vehiculosPorEmpresa: Record<string, number> = {}
-      try {
-        const { data: vehiculos } = await supabase
-          .from('vehiculos')
-          .select('empresa_id')
-
-        if (vehiculos) {
-          vehiculos.forEach((v) => {
-            vehiculosPorEmpresa[v.empresa_id] = (vehiculosPorEmpresa[v.empresa_id] || 0) + 1
-          })
-        }
-      } catch (e) {
-        console.warn('Error al consultar conteo de vehículos:', e)
-      }
-
-      // 5. Conteo de usuarios/perfiles por empresa
-      let perfilesPorEmpresa: Record<string, number> = {}
-      try {
-        const { data: perfiles } = await supabase
-          .from('perfiles')
-          .select('empresa_id')
-
-        if (perfiles) {
-          perfiles.forEach((p) => {
-            perfilesPorEmpresa[p.empresa_id] = (perfilesPorEmpresa[p.empresa_id] || 0) + 1
-          })
-        }
-      } catch (e) {
-        console.warn('Error al consultar conteo de perfiles:', e)
+        console.warn('Error al consultar overview HQ:', e)
       }
 
       // Mapear cada empresa calculando límites y cuotas
