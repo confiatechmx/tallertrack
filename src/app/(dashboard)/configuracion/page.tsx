@@ -34,6 +34,7 @@ import {
 import { toast } from "sonner";
 import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
 import { TenantAutogestionConfig } from "@/components/configuracion/TenantAutogestionConfig";
+import { TenantBillingPanel } from "@/components/configuracion/TenantBillingPanel";
 import CustomDomainModal from "@/components/hq/CustomDomainModal";
 import { TenantMetodosPagoConfig } from "@/components/configuracion/TenantMetodosPagoConfig";
 import { TenantEstacionesConfig } from "@/components/configuracion/TenantEstacionesConfig";
@@ -687,7 +688,9 @@ function ConfiguracionContent() {
         {/* TAB 2: DATOS COMERCIALES & REGLAS                         */}
         {/* ========================================================= */}
         {activeTab === "Empresa" && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+          <div className="space-y-5">
+            <TenantBillingPanel />
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             {/* General Profile (7 cols) */}
             <div className="lg:col-span-7 bg-white border border-slate-200/80 rounded-2xl p-5 shadow-xs space-y-4">
               <div>
@@ -882,6 +885,7 @@ function ConfiguracionContent() {
                   </p>
                 </div>
               </div>
+            </div>
             </div>
           </div>
         )}

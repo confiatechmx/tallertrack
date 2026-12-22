@@ -2647,6 +2647,36 @@ export type Database = {
           },
         ]
       }
+      stripe_events: {
+        Row: {
+          empresa_id: string | null
+          id: string
+          processed_at: string
+          type: string
+        }
+        ComputedFields: never
+        Insert: {
+          empresa_id?: string | null
+          id: string
+          processed_at?: string
+          type: string
+        }
+        Update: {
+          empresa_id?: string | null
+          id?: string
+          processed_at?: string
+          type?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "stripe_events_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       sucursales: {
         Row: {
           activa: boolean | null
@@ -3072,6 +3102,108 @@ export type Database = {
             foreignKeyName: "tenant_settings_empresa_id_fkey"
             columns: ["empresa_id"]
             isOneToOne: true
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_subscriptions: {
+        Row: {
+          cancel_at_period_end: boolean
+          created_at: string
+          empresa_id: string
+          estatus: string
+          gracia_hasta: string | null
+          id: string
+          intervalo: string
+          moneda: string
+          monto_mxn: number
+          periodo_actual_fin: string | null
+          periodo_actual_inicio: string | null
+          plan: string
+          stripe_customer_id: string | null
+          stripe_subscription_id: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cancel_at_period_end?: boolean
+          created_at?: string
+          empresa_id: string
+          estatus?: string
+          gracia_hasta?: string | null
+          id?: string
+          intervalo?: string
+          moneda?: string
+          monto_mxn?: number
+          periodo_actual_fin?: string | null
+          periodo_actual_inicio?: string | null
+          plan?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string
+        }
+        Update: {
+          cancel_at_period_end?: boolean
+          created_at?: string
+          empresa_id?: string
+          estatus?: string
+          gracia_hasta?: string | null
+          id?: string
+          intervalo?: string
+          moneda?: string
+          monto_mxn?: number
+          periodo_actual_fin?: string | null
+          periodo_actual_inicio?: string | null
+          plan?: string
+          stripe_customer_id?: string | null
+          stripe_subscription_id?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_subscriptions_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: true
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      terminos_aceptaciones: {
+        Row: {
+          aceptado_en: string
+          empresa_id: string
+          id: string
+          user_agent: string | null
+          user_id: string
+          version_privacidad: string
+          version_terminos: string
+        }
+        ComputedFields: never
+        Insert: {
+          aceptado_en?: string
+          empresa_id: string
+          id?: string
+          user_agent?: string | null
+          user_id: string
+          version_privacidad: string
+          version_terminos: string
+        }
+        Update: {
+          aceptado_en?: string
+          empresa_id?: string
+          id?: string
+          user_agent?: string | null
+          user_id?: string
+          version_privacidad?: string
+          version_terminos?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "terminos_aceptaciones_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
             referencedRelation: "empresas"
             referencedColumns: ["id"]
           },
