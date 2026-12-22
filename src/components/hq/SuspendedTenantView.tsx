@@ -12,10 +12,13 @@ interface SuspendedTenantViewProps {
 
 export default function SuspendedTenantView({ empresa, onLogout }: SuspendedTenantViewProps) {
   const companyName = empresa.nombre_comercial || "Taller Automotriz";
-  const supportWhatsapp = "528123456789"; // Soporte oficial TallerTrack
-  const whatsappUrl = `https://wa.me/${supportWhatsapp}?text=${encodeURIComponent(
-    `Hola equipo de TallerTrack, me comunico sobre la reactivación de cuenta para mi taller "${companyName}" (ID: ${empresa.id}).`
-  )}`;
+  const supportWhatsapp = process.env.NEXT_PUBLIC_TALLERTRACK_SUPPORT_WHATSAPP || "";
+  const supportEmail = process.env.NEXT_PUBLIC_TALLERTRACK_SUPPORT_EMAIL || "soporte@tallertrack.com";
+  const whatsappUrl = supportWhatsapp
+    ? `https://wa.me/${supportWhatsapp}?text=${encodeURIComponent(
+        `Hola equipo de TallerTrack, me comunico sobre la reactivación de cuenta para mi taller "${companyName}" (ID: ${empresa.id}).`
+      )}`
+    : `mailto:${supportEmail}?subject=${encodeURIComponent(`Reactivación TallerTrack: ${companyName}`)}`;
 
   const handleLogout = async () => {
     if (onLogout) {

@@ -33,6 +33,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
+import { TenantAutogestionConfig } from "@/components/configuracion/TenantAutogestionConfig";
 import CustomDomainModal from "@/components/hq/CustomDomainModal";
 import { TenantMetodosPagoConfig } from "@/components/configuracion/TenantMetodosPagoConfig";
 import { TenantEstacionesConfig } from "@/components/configuracion/TenantEstacionesConfig";
@@ -55,7 +56,7 @@ const INITIAL_FORM_EMPRESA = {
   logo_url: "",
   logo_url_dark: "",
   isotipo_url: "",
-  color_primario: "#2563EB",
+  color_primario: "#1C3EFF",
   color_sidebar: "#0F172A",
   formato_impresion: "CARTA" as "CARTA" | "TICKET_80MM" | "TICKET_58MM",
 };
@@ -977,7 +978,7 @@ function ConfiguracionContent() {
         {/* ========================================================= */}
         {activeTab === "Personal" && (
           <TenantUsuariosConfigSection
-            empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+            empresaId={tenantEmpresa?.id || ""}
             sucursalId={sucursalActiva?.id}
             sucursales={sucursales}
           />
@@ -988,12 +989,13 @@ function ConfiguracionContent() {
         {/* ========================================================= */}
         {activeTab === "Estaciones" && (
           <div className="max-w-4xl mx-auto space-y-6">
+            <TenantAutogestionConfig empresaId={tenantEmpresa?.id || ""} />
             <TenantEstacionesConfig
-              empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+              empresaId={tenantEmpresa?.id || ""}
               sucursalId={sucursalActiva?.id}
             />
             <TenantGarantiasConfig
-              empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+              empresaId={tenantEmpresa?.id || ""}
             />
           </div>
         )}
@@ -1004,7 +1006,7 @@ function ConfiguracionContent() {
         {activeTab === "Pagos" && (
           <div className="max-w-4xl mx-auto space-y-6">
             <TenantMetodosPagoConfig
-              empresaId={tenantEmpresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
+              empresaId={tenantEmpresa?.id || ""}
               sucursalId={sucursalActiva?.id}
             />
           </div>

@@ -95,42 +95,28 @@ export async function resolveTenantServer(
     };
   }
 
-  // 2. Si no está en tenant_domains pero tiene subdominio, buscar directamente en empresas
-  if (hostInfo.subdomain) {
-    const { data: empData } = await supabase
-      .from("empresas")
-      .select(`
-        id,
-        nombre_comercial,
-        subdominio,
-        rfc,
-        logo_url,
-        logo_url_dark,
-        isotipo_url,
-        color_primario,
-        color_sidebar,
-        eslogan,
-        sitio_web
-      `)
-      .eq("subdominio", hostInfo.subdomain)
-      .maybeSingle();
+  // 2. Fallback público controlado vía RPC SECURITY DEFINER (sin exponer RFC, plan ni billing)
+  const { data: brandingRows } = await supabase.rpc("fn_get_public_tenant_branding", {
+    p_domain: hostInfo.fullDomain || undefined,
+    p_subdomain: hostInfo.subdomain || undefined,
+  });
+  const empData = Array.isArray(brandingRows) ? brandingRows[0] : brandingRows;
 
-    if (empData) {
-      return {
-        id: empData.id,
-        empresa_id: empData.id,
-        domain: hostInfo.fullDomain,
-        is_primary: true,
-        verified: true,
-        custom_theme: {
-          app_title: empData.nombre_comercial,
-          primary_color: empData.color_primario,
-          sidebar_color: empData.color_sidebar,
-          logo_url: empData.logo_url,
-        },
-        empresa: empData as any,
-      };
-    }
+  if (empData) {
+    return {
+      id: empData.id,
+      empresa_id: empData.id,
+      domain: hostInfo.fullDomain,
+      is_primary: true,
+      verified: true,
+      custom_theme: {
+        app_title: empData.nombre_comercial,
+        primary_color: empData.color_primario,
+        sidebar_color: empData.color_sidebar,
+        logo_url: empData.logo_url,
+      },
+      empresa: empData as any,
+    };
   }
 
   return null;

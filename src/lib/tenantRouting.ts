@@ -10,63 +10,68 @@ const HQ_SUBDOMAINS = new Set(["admin"]);
 
 /**
  * Analiza el hostname de la petición para determinar si corresponde a:
- * - Control Plane HQ (admin.tallertrack.com, admin.localhost, ?mode=admin)
- * - Un subdominio/dominio de tenant (cova.tallertrack.com, cova.localhost, ?test_domain=...)
+ * - Control Plane HQ (admin.tallertrack.com, admin.localhost)
+ * - Un subdominio/dominio de tenant (cova.tallertrack.com, cova.localhost)
  * - O el dominio raíz de la plataforma (tallertrack.com, app.tallertrack.com, localhost).
+ *
+ * Los query params (?test_domain=, ?subdomain=, ?mode=admin) SOLO se respetan fuera de producción.
  */
 export function parseTenantFromHost(
   host: string,
   searchParams?: URLSearchParams | Record<string, string | string[] | undefined>
 ): TenantHostInfo {
   const cleanHost = (host || "").toLowerCase().split(":")[0].trim();
+  const isProd = process.env.NODE_ENV === "production";
 
-  // 1. Parámetros de prueba en entorno local o staging
-  let testDomain: string | undefined;
-  let testSub: string | undefined;
-  let modeParam: string | undefined;
+  // 1. Parámetros de prueba únicamente en desarrollo / test
+  if (!isProd && searchParams) {
+    let testDomain: string | undefined;
+    let testSub: string | undefined;
+    let modeParam: string | undefined;
 
-  if (searchParams instanceof URLSearchParams) {
-    testDomain = searchParams.get("test_domain") || undefined;
-    testSub = searchParams.get("subdomain") || undefined;
-    modeParam = searchParams.get("mode") || searchParams.get("app") || undefined;
-  } else if (searchParams && typeof searchParams === "object") {
-    testDomain = typeof searchParams.test_domain === "string" ? searchParams.test_domain : undefined;
-    testSub = typeof searchParams.subdomain === "string" ? searchParams.subdomain : undefined;
-    const rawMode = searchParams.mode ?? searchParams.app;
-    modeParam = typeof rawMode === "string" ? rawMode : undefined;
-  }
-
-  if (modeParam && HQ_SUBDOMAINS.has(modeParam.toLowerCase().trim())) {
-    return { isTenantHost: false, isHqHost: true, subdomain: null, fullDomain: cleanHost };
-  }
-
-  if (testDomain) {
-    const cleanTest = testDomain.toLowerCase().trim();
-    const sub = cleanTest.includes(".tallertrack.com")
-      ? cleanTest.replace(".tallertrack.com", "")
-      : cleanTest.split(".")[0];
-    if (HQ_SUBDOMAINS.has(sub)) {
-      return { isTenantHost: false, isHqHost: true, subdomain: null, fullDomain: cleanTest };
+    if (searchParams instanceof URLSearchParams) {
+      testDomain = searchParams.get("test_domain") || undefined;
+      testSub = searchParams.get("subdomain") || undefined;
+      modeParam = searchParams.get("mode") || searchParams.get("app") || undefined;
+    } else if (typeof searchParams === "object") {
+      testDomain = typeof searchParams.test_domain === "string" ? searchParams.test_domain : undefined;
+      testSub = typeof searchParams.subdomain === "string" ? searchParams.subdomain : undefined;
+      const rawMode = searchParams.mode ?? searchParams.app;
+      modeParam = typeof rawMode === "string" ? rawMode : undefined;
     }
-    return { isTenantHost: true, isHqHost: false, subdomain: sub, fullDomain: cleanTest };
-  }
 
-  if (testSub) {
-    const cleanSub = testSub.toLowerCase().trim();
-    if (HQ_SUBDOMAINS.has(cleanSub)) {
+    if (modeParam && HQ_SUBDOMAINS.has(modeParam.toLowerCase().trim())) {
+      return { isTenantHost: false, isHqHost: true, subdomain: null, fullDomain: cleanHost };
+    }
+
+    if (testDomain) {
+      const cleanTest = testDomain.toLowerCase().trim();
+      const sub = cleanTest.includes(".tallertrack.com")
+        ? cleanTest.replace(".tallertrack.com", "")
+        : cleanTest.split(".")[0];
+      if (HQ_SUBDOMAINS.has(sub)) {
+        return { isTenantHost: false, isHqHost: true, subdomain: null, fullDomain: cleanTest };
+      }
+      return { isTenantHost: true, isHqHost: false, subdomain: sub, fullDomain: cleanTest };
+    }
+
+    if (testSub) {
+      const cleanSub = testSub.toLowerCase().trim();
+      if (HQ_SUBDOMAINS.has(cleanSub)) {
+        return {
+          isTenantHost: false,
+          isHqHost: true,
+          subdomain: null,
+          fullDomain: `${cleanSub}.tallertrack.com`,
+        };
+      }
       return {
-        isTenantHost: false,
-        isHqHost: true,
-        subdomain: null,
+        isTenantHost: true,
+        isHqHost: false,
+        subdomain: cleanSub,
         fullDomain: `${cleanSub}.tallertrack.com`,
       };
     }
-    return {
-      isTenantHost: true,
-      isHqHost: false,
-      subdomain: cleanSub,
-      fullDomain: `${cleanSub}.tallertrack.com`,
-    };
   }
 
   // 2. Dominios principales de la plataforma central
@@ -74,9 +79,6 @@ export function parseTenantFromHost(
     "tallertrack.com",
     "www.tallertrack.com",
     "app.tallertrack.com",
-    "autolisto.mx",
-    "www.autolisto.mx",
-    "app.autolisto.mx",
     "localhost",
     "127.0.0.1",
   ];

@@ -26,6 +26,52 @@ vi.mock("../lib/supabase/client", () => ({
       }),
       signOut: vi.fn().mockResolvedValue({}),
     },
+    rpc: vi.fn((fnName: string) => {
+      if (fnName === "fn_hq_get_tenants_overview") {
+        return Promise.resolve({
+          data: [
+            {
+              empresa_id: "empresa-01",
+              sucursales_count: 1,
+              ordenes_count: 12,
+              ordenes_7d: 4,
+              vehiculos_count: 8,
+              perfiles_count: 2,
+              ultima_actividad_at: new Date().toISOString(),
+              ultimo_corte_z_at: null,
+              turnos_abiertos_24h: 0,
+              errores_p1_24h: 0,
+            },
+            {
+              empresa_id: "empresa-02",
+              sucursales_count: 2,
+              ordenes_count: 45,
+              ordenes_7d: 15,
+              vehiculos_count: 30,
+              perfiles_count: 5,
+              ultima_actividad_at: new Date().toISOString(),
+              ultimo_corte_z_at: null,
+              turnos_abiertos_24h: 0,
+              errores_p1_24h: 0,
+            },
+            {
+              empresa_id: "empresa-03",
+              sucursales_count: 5,
+              ordenes_count: 120,
+              ordenes_7d: 35,
+              vehiculos_count: 90,
+              perfiles_count: 12,
+              ultima_actividad_at: new Date().toISOString(),
+              ultimo_corte_z_at: null,
+              turnos_abiertos_24h: 0,
+              errores_p1_24h: 0,
+            },
+          ],
+          error: null,
+        });
+      }
+      return Promise.resolve({ data: null, error: null });
+    }),
     from: vi.fn((table: string) => {
       if (table === "empresas") {
         return {

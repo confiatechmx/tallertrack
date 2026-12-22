@@ -29,9 +29,13 @@ export interface EmpresaHqRecord {
   sucursales_activas: number
   sucursales_limite: number
   total_ordenes: number
+  ordenes_7d?: number
   total_vehiculos: number
   total_perfiles: number
   ultima_actividad_at?: string | null
+  ultimo_corte_z_at?: string | null
+  turnos_abiertos_24h?: number
+  errores_p1_24h?: number
   health?: TenantHealthAssessment
 }
 
@@ -107,77 +111,40 @@ export const saasHqService = {
 
       const rawEmpresas = empresasData || []
 
-      // 2. Conteo de sucursales por empresa
+      // 2. Agregación server-side vía RPC fn_hq_get_tenants_overview (evita truncado PostgREST a 1,000 filas)
       let sucursalesPorEmpresa: Record<string, number> = {}
-      try {
-        const { data: sucursales } = await supabase
-          .from('sucursales')
-          .select('empresa_id, activa')
-
-        if (sucursales) {
-          sucursales.forEach((s) => {
-            if (s.activa !== false) {
-              sucursalesPorEmpresa[s.empresa_id] = (sucursalesPorEmpresa[s.empresa_id] || 0) + 1
-            }
-          })
-        }
-      } catch (e) {
-        console.warn('Error al consultar conteo de sucursales:', e)
-      }
-
-      // 3. Conteo de órdenes de servicio y última actividad por empresa
       let ordenesPorEmpresa: Record<string, number> = {}
+      let ordenes7dPorEmpresa: Record<string, number> = {}
       let ultimaActividadPorEmpresa: Record<string, string> = {}
-      try {
-        const { data: ordenes } = await supabase
-          .from('ordenes_servicio')
-          .select('empresa_id, updated_at')
+      let ultimoCorteZPorEmpresa: Record<string, string> = {}
+      let turnosAbiertos24hPorEmpresa: Record<string, number> = {}
+      let erroresP124hPorEmpresa: Record<string, number> = {}
+      let vehiculosPorEmpresa: Record<string, number> = {}
+      let perfilesPorEmpresa: Record<string, number> = {}
 
-        if (ordenes) {
-          ordenes.forEach((o: any) => {
-            ordenesPorEmpresa[o.empresa_id] = (ordenesPorEmpresa[o.empresa_id] || 0) + 1
-            if (o.updated_at) {
-              const prev = ultimaActividadPorEmpresa[o.empresa_id]
-              if (!prev || o.updated_at > prev) {
-                ultimaActividadPorEmpresa[o.empresa_id] = o.updated_at
-              }
+      try {
+        const { data: overviewRows, error: overviewErr } = await supabase.rpc('fn_hq_get_tenants_overview')
+        if (!overviewErr && Array.isArray(overviewRows)) {
+          overviewRows.forEach((row) => {
+            sucursalesPorEmpresa[row.empresa_id] = Number(row.sucursales_count || 0)
+            ordenesPorEmpresa[row.empresa_id] = Number(row.ordenes_count || 0)
+            ordenes7dPorEmpresa[row.empresa_id] = Number(row.ordenes_7d || 0)
+            vehiculosPorEmpresa[row.empresa_id] = Number(row.vehiculos_count || 0)
+            perfilesPorEmpresa[row.empresa_id] = Number(row.perfiles_count || 0)
+            turnosAbiertos24hPorEmpresa[row.empresa_id] = Number(row.turnos_abiertos_24h || 0)
+            erroresP124hPorEmpresa[row.empresa_id] = Number(row.errores_p1_24h || 0)
+            if (row.ultima_actividad_at) {
+              ultimaActividadPorEmpresa[row.empresa_id] = row.ultima_actividad_at
+            }
+            if (row.ultimo_corte_z_at) {
+              ultimoCorteZPorEmpresa[row.empresa_id] = row.ultimo_corte_z_at
             }
           })
+        } else if (overviewErr) {
+          console.warn('Error llamando fn_hq_get_tenants_overview:', overviewErr.message)
         }
       } catch (e) {
-        console.warn('Error al consultar conteo de órdenes:', e)
-      }
-
-      // 4. Conteo de vehículos registrados por empresa
-      let vehiculosPorEmpresa: Record<string, number> = {}
-      try {
-        const { data: vehiculos } = await supabase
-          .from('vehiculos')
-          .select('empresa_id')
-
-        if (vehiculos) {
-          vehiculos.forEach((v) => {
-            vehiculosPorEmpresa[v.empresa_id] = (vehiculosPorEmpresa[v.empresa_id] || 0) + 1
-          })
-        }
-      } catch (e) {
-        console.warn('Error al consultar conteo de vehículos:', e)
-      }
-
-      // 5. Conteo de usuarios/perfiles por empresa
-      let perfilesPorEmpresa: Record<string, number> = {}
-      try {
-        const { data: perfiles } = await supabase
-          .from('perfiles')
-          .select('empresa_id')
-
-        if (perfiles) {
-          perfiles.forEach((p) => {
-            perfilesPorEmpresa[p.empresa_id] = (perfilesPorEmpresa[p.empresa_id] || 0) + 1
-          })
-        }
-      } catch (e) {
-        console.warn('Error al consultar conteo de perfiles:', e)
+        console.warn('Error al consultar overview HQ:', e)
       }
 
       // Mapear cada empresa calculando límites y cuotas
@@ -206,9 +173,13 @@ export const saasHqService = {
           sucursales_activas: sucursalesPorEmpresa[emp.id] || 0,
           sucursales_limite: limiteSucursales,
           total_ordenes: ordenesPorEmpresa[emp.id] || 0,
+          ordenes_7d: ordenes7dPorEmpresa[emp.id] || 0,
           total_vehiculos: vehiculosPorEmpresa[emp.id] || 0,
           total_perfiles: perfilesPorEmpresa[emp.id] || 0,
           ultima_actividad_at: ultimaActividadPorEmpresa[emp.id] || emp.updated_at || null,
+          ultimo_corte_z_at: ultimoCorteZPorEmpresa[emp.id] || null,
+          turnos_abiertos_24h: turnosAbiertos24hPorEmpresa[emp.id] || 0,
+          errores_p1_24h: erroresP124hPorEmpresa[emp.id] || 0,
         }
         record.health = assessTenantHealth(record)
         return record
@@ -411,7 +382,6 @@ export const saasHqService = {
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('tallertrack:empresa_changed', { detail: impersonationData }))
-      window.dispatchEvent(new CustomEvent('autolisto:empresa_changed', { detail: impersonationData }))
     }
 
     return impersonationData
@@ -442,7 +412,6 @@ export const saasHqService = {
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('tallertrack:empresa_changed', { detail: null }))
-      window.dispatchEvent(new CustomEvent('autolisto:empresa_changed', { detail: null }))
     }
   },
 
@@ -577,48 +546,64 @@ export const saasHqService = {
     return merged
   },
 
-  // 8. Crear nueva empresa directamente desde el Control Plane
+  // 8. Crear nueva empresa atómicamente vía RPC fn_hq_provision_tenant
   async crearEmpresa(datos: {
     nombre_comercial: string
+    subdominio?: string
     rfc?: string
     ambiente?: 'PRODUCTION' | 'SANDBOX' | 'DEMO'
     plan_suscripcion?: 'STARTER' | 'PRO' | 'ENTERPRISE'
+    business_profile?: 'llantera_servicio_rapido' | 'mecanica_general' | 'hibrido'
+    caja_mode?: 'SIMPLE' | 'DUAL'
+    telefono?: string
+    email_contacto?: string
   }): Promise<EmpresaHqRecord> {
     const supabase = createClient()
     const {
       data: { user },
     } = await supabase.auth.getUser()
 
+    const slug = (datos.subdominio || datos.nombre_comercial)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 32)
+
+    const { data: provData, error: provError } = await supabase.rpc('fn_hq_provision_tenant', {
+      p_nombre_comercial: datos.nombre_comercial.trim(),
+      p_subdominio: slug,
+      p_plan: datos.plan_suscripcion || 'STARTER',
+      p_business_profile: datos.business_profile || 'llantera_servicio_rapido',
+      p_caja_mode: datos.caja_mode || 'SIMPLE',
+      p_ambiente: datos.ambiente || 'SANDBOX',
+      p_telefono: datos.telefono || undefined,
+      p_email_contacto: datos.email_contacto || undefined,
+    })
+
+    if (provError || !provData) {
+      throw new Error(provError?.message || 'Error aprovisionando la empresa')
+    }
+
+    const empresaId = (provData as { empresa_id?: string }).empresa_id
+    if (!empresaId) {
+      throw new Error('La RPC no devolvió empresa_id')
+    }
+
+    if (datos.rfc?.trim()) {
+      await supabase.from('empresas').update({ rfc: datos.rfc.trim() }).eq('id', empresaId)
+    }
+
     const { data, error } = await supabase
       .from('empresas')
-      .insert([
-        {
-          nombre_comercial: datos.nombre_comercial.trim(),
-          rfc: datos.rfc?.trim() || null,
-          ambiente: datos.ambiente || 'SANDBOX',
-          plan_suscripcion: datos.plan_suscripcion || 'STARTER',
-          activo: true,
-          color_primario: '#2563EB',
-          color_sidebar: '#0F172A',
-        },
-      ])
-      .select()
+      .select('*')
+      .eq('id', empresaId)
       .single()
 
     if (error || !data) {
-      throw new Error(error?.message || 'Error al crear la empresa')
+      throw new Error(error?.message || 'Error leyendo la empresa recién creada')
     }
-
-    // Registrar sucursal matriz inicial
-    await supabase.from('sucursales').insert([
-      {
-        empresa_id: data.id,
-        nombre: 'Matriz ' + datos.nombre_comercial,
-        codigo: 'SUC-01',
-        es_matriz: true,
-        activa: true,
-      },
-    ])
 
     await this.logAudit({
       superadmin_id: user?.id,

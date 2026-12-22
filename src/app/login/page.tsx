@@ -119,7 +119,7 @@ export default async function LoginPage({
           <div className="space-y-2.5 pt-2">
             {[
               "Tablero Kanban dinámico con tiempos de rampa y estatus por bahía",
-              "Checklist de recepción digital (DVI) y Portal del Cliente (/orden/[id])",
+              "Checklist de recepción digital (DVI) y Portal del Cliente",
               "Corte de Caja Chica blindado y comisiones transparentes por técnico",
             ].map((item, idx) => (
               <div key={idx} className="flex items-center gap-2.5 text-xs text-slate-300">
@@ -291,12 +291,18 @@ export default async function LoginPage({
               <span>
                 ¿Necesitas ayuda para implementar TallerTrack en tu taller?{" "}
                 <a
-                  href="https://wa.me/528123456789?text=Hola%20TallerTrack,%20me%20gustar%C3%ADa%20informaci%C3%B3n"
-                  target="_blank"
-                  rel="noopener noreferrer"
+                  href={
+                    process.env.NEXT_PUBLIC_TALLERTRACK_SUPPORT_WHATSAPP
+                      ? `https://wa.me/${process.env.NEXT_PUBLIC_TALLERTRACK_SUPPORT_WHATSAPP.replace(/[^\d]/g, "")}?text=Hola%20TallerTrack,%20me%20gustar%C3%ADa%20informaci%C3%B3n`
+                      : "mailto:soporte@tallertrack.com?subject=Soporte%20TallerTrack"
+                  }
+                  target={process.env.NEXT_PUBLIC_TALLERTRACK_SUPPORT_WHATSAPP ? "_blank" : undefined}
+                  rel={process.env.NEXT_PUBLIC_TALLERTRACK_SUPPORT_WHATSAPP ? "noopener noreferrer" : undefined}
                   className="text-blue-600 hover:underline font-semibold"
                 >
-                  Contactar a soporte por WhatsApp
+                  {process.env.NEXT_PUBLIC_TALLERTRACK_SUPPORT_WHATSAPP
+                    ? "Contactar a soporte por WhatsApp"
+                    : "Contactar a soporte"}
                 </a>
               </span>
             )}

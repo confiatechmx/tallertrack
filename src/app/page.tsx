@@ -1063,7 +1063,7 @@ export default function HomePage() {
                 <FileText size={18} />
               </div>
               <h3 className="text-base font-bold text-[#1D2030]">
-                Portal del Cliente sin Contraseñas (/orden/[id])
+                Portal del Cliente sin Contraseñas
               </h3>
               <p className="text-xs text-[#64748B] leading-relaxed">
                 Cada vehículo recibe un enlace seguro único donde el cliente visualiza el estatus de su auto en rampa, fotos de inspección y desglose presupuestal.
@@ -1128,10 +1128,10 @@ export default function HomePage() {
                 <Receipt size={18} />
               </div>
               <h3 className="text-base font-bold text-[#1D2030]">
-                Facturación Fiscal SAT CFDI 4.0 Integrada
+                Facturación SAT CFDI 4.0 (Próximamente)
               </h3>
               <p className="text-xs text-[#64748B] leading-relaxed">
-                Emisión de comprobantes fiscales digitales directamente desde la orden de trabajo con timbrado oficial y validación del catálogo de productos y servicios.
+                Arquitectura preparada para emitir comprobantes fiscales digitales directamente desde la orden de trabajo con validación de catálogos SAT.
               </p>
             </div>
           </div>
@@ -1202,6 +1202,106 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* 10.5. Pricing Plans (MXN) */}
+      <section id="planes" className="py-20 lg:py-28 bg-white border-b border-[#E2E8F0]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-3xl mx-auto text-center space-y-3 mb-14">
+            <div className="text-[12px] font-bold uppercase tracking-[0.16em] text-[#1C3EFF]">
+              PLANES TRANSPARENTES EN MXN
+            </div>
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-[#1D2030] tracking-tight">
+              Escala tu taller sin contratos forzosos.
+            </h2>
+            <p className="text-sm text-[#64748B]">
+              Precios mensuales en pesos mexicanos (+ IVA). Setup Fee bonificado en contratación anual.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
+            {/* Starter */}
+            <div className="flex flex-col justify-between p-7 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-[#1D2030]">Taller Starter</h3>
+                  <p className="text-xs text-[#64748B] mt-1">1 sucursal • Hasta 5 usuarios</p>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-extrabold text-[#1D2030] font-mono">$1,290</span>
+                  <span className="text-xs text-[#64748B]">MXN / mes</span>
+                </div>
+                <ul className="space-y-2.5 text-xs text-[#475569] pt-2">
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Kanban de bahías e Inspección DVI</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Portal del cliente y envío por WhatsApp</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Caja POS, ticket 80mm y Corte Z</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Marca propia (logo y color)</li>
+                </ul>
+              </div>
+              <Link
+                href="/login"
+                className="mt-8 w-full inline-flex items-center justify-center min-h-[44px] rounded-md border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-bold text-[#1D2030] transition-colors"
+              >
+                Solicitar Demo
+              </Link>
+            </div>
+
+            {/* Centro Pro (Destacado) */}
+            <div className="flex flex-col justify-between p-7 rounded-xl border-2 border-[#1C3EFF] bg-white shadow-sm relative">
+              <div className="absolute -top-3 left-1/2 -translate-x-1/2 px-3 py-0.5 rounded-full bg-[#1C3EFF] text-white text-[10px] font-bold uppercase tracking-wider">
+                Más elegido
+              </div>
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-[#1D2030]">Centro Pro</h3>
+                  <p className="text-xs text-[#64748B] mt-1">1 sucursal • Hasta 15 usuarios</p>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-extrabold text-[#1C3EFF] font-mono">$2,290</span>
+                  <span className="text-xs text-[#64748B]">MXN / mes</span>
+                </div>
+                <ul className="space-y-2.5 text-xs text-[#475569] pt-2">
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Todo lo de Starter</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Inventario de llantas (DOT) y refacciones</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Buyouts, Matrix Pricing y comisiones</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Flujo de Caja Dual o Simple a elección</li>
+                </ul>
+              </div>
+              <Link
+                href="/login"
+                className="mt-8 w-full inline-flex items-center justify-center min-h-[44px] rounded-md bg-[#1C3EFF] hover:bg-[#1532D4] text-xs font-bold text-white transition-colors"
+              >
+                Elegir Centro Pro
+              </Link>
+            </div>
+
+            {/* Cadena Enterprise */}
+            <div className="flex flex-col justify-between p-7 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC]">
+              <div className="space-y-4">
+                <div>
+                  <h3 className="text-base font-bold text-[#1D2030]">Cadena Enterprise</h3>
+                  <p className="text-xs text-[#64748B] mt-1">Multi-sucursal • Usuarios ilimitados</p>
+                </div>
+                <div className="flex items-baseline gap-1">
+                  <span className="text-3xl font-extrabold text-[#1D2030] font-mono">$4,490</span>
+                  <span className="text-xs text-[#64748B]">MXN / mes</span>
+                </div>
+                <ul className="space-y-2.5 text-xs text-[#475569] pt-2">
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Todo lo de Centro Pro</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Dominio propio y marca blanca total</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Control multi-sucursal y flotillas B2B</li>
+                  <li className="flex items-start gap-2"><Check size={14} className="text-[#1C3EFF] mt-0.5 shrink-0" /> Onboarding y soporte prioritario</li>
+                </ul>
+              </div>
+              <Link
+                href="/login"
+                className="mt-8 w-full inline-flex items-center justify-center min-h-[44px] rounded-md border border-[#CBD5E1] bg-white hover:bg-slate-50 text-xs font-bold text-[#1D2030] transition-colors"
+              >
+                Hablar con Ventas
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* 11. Final Closing CTA Banner (Deep Industrial Navy Contrast) */}
       <section className="py-20 bg-[#0B132B] text-white">
         <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center space-y-7">
@@ -1226,13 +1326,19 @@ export default function HomePage() {
               <ArrowRight size={15} />
             </Link>
             <a
-              href="https://wa.me/528123456789?text=Hola%20TallerTrack,%20quisiera%20agendar%20una%20demostraci%C3%B3n%20para%20mi%20taller"
-              target="_blank"
-              rel="noopener noreferrer"
+              href={
+                process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP
+                  ? `https://wa.me/${process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP.replace(/[^\d]/g, "")}?text=Hola%20TallerTrack,%20quisiera%20agendar%20una%20demostraci%C3%B3n%20para%20mi%20taller`
+                  : "mailto:hola@tallertrack.com?subject=Demo%20TallerTrack"
+              }
+              target={process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP ? "_blank" : undefined}
+              rel={process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP ? "noopener noreferrer" : undefined}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-slate-800 hover:bg-slate-700 text-white text-sm font-semibold px-6 py-3.5 rounded-md border border-slate-700 transition-colors"
             >
               <MessageSquare size={15} className="text-[#10B981]" />
-              Hablar con un Especialista por WhatsApp
+              {process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP
+                ? "Hablar con un Especialista por WhatsApp"
+                : "Escribir a Ventas"}
             </a>
           </div>
 
@@ -1341,18 +1447,24 @@ export default function HomePage() {
                 </li>
                 <li>
                   <a
-                    href="https://wa.me/528123456789"
-                    target="_blank"
-                    rel="noopener noreferrer"
+                    href={
+                      process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP
+                        ? `https://wa.me/${process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP.replace(/[^\d]/g, "")}`
+                        : "mailto:hola@tallertrack.com"
+                    }
+                    target={process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP ? "_blank" : undefined}
+                    rel={process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP ? "noopener noreferrer" : undefined}
                     className="hover:text-white transition-colors"
                   >
-                    Atención a Clientes por WhatsApp
+                    {process.env.NEXT_PUBLIC_TALLERTRACK_SALES_WHATSAPP
+                      ? "Atención a Clientes por WhatsApp"
+                      : "Atención a Clientes"}
                   </a>
                 </li>
                 <li>
-                  <Link href="/hq" className="hover:text-white transition-colors text-slate-500">
-                    Control Plane HQ
-                  </Link>
+                  <a href="#planes" className="hover:text-white transition-colors">
+                    Planes y Precios (MXN)
+                  </a>
                 </li>
               </ul>
             </div>
@@ -1360,12 +1472,16 @@ export default function HomePage() {
 
           <div className="pt-8 flex flex-col sm:flex-row items-center justify-between text-slate-500 gap-4 text-[11px]">
             <div>
-              © 2026 TallerTrack Inc. Todos los derechos reservados.
+              © 2026 TallerTrack (ConfiaTech). Todos los derechos reservados.
             </div>
             <div className="flex items-center gap-6">
-              <span>Aviso de Privacidad</span>
-              <span>Términos de Servicio</span>
-              <span>Seguridad RLS y SAT CFDI 4.0</span>
+              <Link href="/privacidad" className="hover:text-white transition-colors">
+                Aviso de Privacidad
+              </Link>
+              <Link href="/terminos" className="hover:text-white transition-colors">
+                Términos de Servicio
+              </Link>
+              <span>Seguridad Multi-Tenant RLS</span>
             </div>
           </div>
         </div>

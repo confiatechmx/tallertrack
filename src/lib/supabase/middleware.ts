@@ -222,6 +222,8 @@ export async function updateSession(request: NextRequest) {
   // 2. En dominio raíz de la plataforma (tallertrack.com / localhost sin subdominio)
   const isPublicRoute =
     pathname === '/' ||
+    pathname.startsWith('/privacidad') ||
+    pathname.startsWith('/terminos') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/orden') ||
@@ -231,6 +233,24 @@ export async function updateSession(request: NextRequest) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
     return redirectWithCookies(url)
+  }
+
+  // Bloquear acceso a /hq en dominio raíz para usuarios que no sean SuperAdmin
+  if (user && pathname.startsWith('/hq')) {
+    const { data: userPerfil } = await supabase
+      .from('perfiles')
+      .select('rol')
+      .eq('id', user.id)
+      .maybeSingle()
+
+    const isSuperAdmin =
+      userPerfil?.rol === 'SuperAdmin' || userPerfil?.rol === 'SUPERADMIN'
+
+    if (!isSuperAdmin) {
+      const url = request.nextUrl.clone()
+      url.pathname = '/tablero'
+      return redirectWithCookies(url)
+    }
   }
 
   // Si ya tiene sesión activa en el sitio principal y visita /login, mandarlo al dashboard

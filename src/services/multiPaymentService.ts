@@ -49,6 +49,7 @@ export interface RegistrarVentaMultiParams {
 
 export interface RegistrarPagosOrdenParams {
   ordenId: string;
+  empresaId?: string | null;
   sucursalId?: string | null;
   pagos: PaymentSplitItem[];
 }
@@ -157,8 +158,15 @@ export const MultiPaymentService = {
       const isNetworkOffline = typeof navigator !== "undefined" && !navigator.onLine;
 
       if (isNetworkOffline) {
+        if (!params.empresaId) {
+          return {
+            success: false,
+            error: "MISSING_TENANT_ID",
+            message: "No se pudo identificar tu taller para guardar el pago sin conexión.",
+          };
+        }
         await offlineSyncService.enqueueMutation({
-          empresa_id: "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+          empresa_id: params.empresaId,
           sucursal_id: params.sucursalId || null,
           mutation_type: "REGISTRAR_PAGO_ORDEN",
           entity_id: params.ordenId,
@@ -207,10 +215,10 @@ export const MultiPaymentService = {
     } catch (err: any) {
       // Si el error fue por falla de red durante la petición en vuelo
       const isFetchErr = err?.message?.includes("fetch") || err?.name === "TypeError";
-      if (isFetchErr) {
+      if (isFetchErr && params.empresaId) {
         try {
           await offlineSyncService.enqueueMutation({
-            empresa_id: "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+            empresa_id: params.empresaId,
             sucursal_id: params.sucursalId || null,
             mutation_type: "REGISTRAR_PAGO_ORDEN",
             entity_id: params.ordenId,
