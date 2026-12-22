@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { getStripe } from "@/lib/stripe";
+import {
+  getStripe,
+  isBillingAdminRole,
+  resolveSafeBillingOrigin,
+} from "@/lib/stripe";
 
 export async function POST(req: NextRequest) {
   try {
@@ -24,16 +28,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Perfil sin empresa asignada." }, { status: 403 });
     }
 
-    const rolUpper = String(perfil.rol || "").toUpperCase();
-    const isAllowed =
-      rolUpper === "ADMIN" ||
-      rolUpper === "ADMINISTRADOR" ||
-      rolUpper === "DUENO" ||
-      rolUpper === "DUEÑO" ||
-      rolUpper === "OWNER" ||
-      rolUpper === "SUPERADMIN";
-
-    if (!isAllowed) {
+    if (!isBillingAdminRole(perfil.rol)) {
       return NextResponse.json(
         { error: "Solo el dueño o administrador puede administrar facturas y métodos de pago." },
         { status: 403 }
@@ -64,29 +59,13 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const rawOrigin = req.headers.get("origin");
-    const fallbackOrigin = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.tallertrack.com";
-    let origin = fallbackOrigin;
-    if (rawOrigin) {
-      try {
-        const parsed = new URL(rawOrigin);
-        const host = parsed.hostname.toLowerCase();
-        if (
-          host === "localhost" ||
-          host.endsWith(".localhost") ||
-          host === "tallertrack.com" ||
-          host.endsWith(".tallertrack.com") ||
-          host.endsWith(".vercel.app")
-        ) {
-          origin = parsed.origin;
-        }
-      } catch {
-        origin = fallbackOrigin;
-      }
-    }
+    const origin = resolveSafeBillingOrigin(req.headers.get("origin"));
+    const configId = process.env.STRIPE_BILLING_PORTAL_CONFIG_ID?.trim();
+
     const portalSession = await stripe.billingPortal.sessions.create({
       customer: sub.stripe_customer_id,
-      return_url: `${origin}/configuracion?tab=Empresa`,
+      ...(configId ? { configuration: configId } : {}),
+      return_url: `${origin}/configuracion?tab=Suscripcion`,
     });
 
     return NextResponse.json({ url: portalSession.url });

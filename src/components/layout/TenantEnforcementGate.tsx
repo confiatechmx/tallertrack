@@ -99,7 +99,7 @@ export function TenantEnforcementGate({ children }: { children: React.ReactNode 
             </span>
           </div>
           <Link
-            href="/configuracion?tab=Empresa"
+            href="/configuracion?tab=Suscripcion"
             className="shrink-0 font-bold text-amber-900 underline hover:opacity-80"
           >
             Ir a Facturación
@@ -117,7 +117,7 @@ export function TenantEnforcementGate({ children }: { children: React.ReactNode 
           </div>
           {isAdminOrOwner && (
             <Link
-              href="/configuracion?tab=Empresa"
+              href="/configuracion?tab=Suscripcion"
               className="shrink-0 font-bold text-rose-900 underline hover:opacity-80"
             >
               Reactivar Plan

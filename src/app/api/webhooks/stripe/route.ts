@@ -5,10 +5,12 @@ import {
   getStripe,
   computeGraceDeadline,
   getPlanAmountMxn,
+  resolvePlanFromPrice,
   type PlanKey,
   type BillingInterval,
   type SubscriptionStatus,
 } from "@/lib/stripe";
+import { emitTallerTrackPulse, type TallerPulseSeverity } from "@/lib/pulse";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -17,6 +19,31 @@ function getAdminSupabase() {
   return createClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+async function logBillingAlert(
+  admin: NonNullable<ReturnType<typeof getAdminSupabase>>,
+  empresaId: string | null,
+  tipoEvento: string,
+  severidad: TallerPulseSeverity,
+  payload: Record<string, unknown>
+) {
+  try {
+    const n1dRes = await emitTallerTrackPulse(tipoEvento, severidad, {
+      empresa_id: empresaId,
+      ...payload,
+    });
+    await admin.from("hq_telemetry_events").insert({
+      empresa_id: empresaId,
+      tipo_evento: tipoEvento,
+      nivel_severidad: severidad,
+      origen: "STRIPE_WEBHOOK",
+      payload,
+      n1d_dispatched: Boolean(n1dRes.ok),
+    });
+  } catch {
+    // Nunca romper la respuesta 200 al webhook por fallo de telemetria
+  }
 }
 
 async function syncEmpresaMetadata(
@@ -50,8 +77,10 @@ async function syncEmpresaMetadata(
     ...prevSub,
     estatus: patch.estatus,
     monto: patch.monto ?? prevSub.monto ?? null,
-    vigencia_hasta: patch.vigencia_hasta !== undefined ? patch.vigencia_hasta : prevSub.vigencia_hasta ?? null,
-    gracia_hasta: patch.gracia_hasta !== undefined ? patch.gracia_hasta : prevSub.gracia_hasta ?? null,
+    vigencia_hasta:
+      patch.vigencia_hasta !== undefined ? patch.vigencia_hasta : prevSub.vigencia_hasta ?? null,
+    gracia_hasta:
+      patch.gracia_hasta !== undefined ? patch.gracia_hasta : prevSub.gracia_hasta ?? null,
     stripe_customer_id: patch.stripe_customer_id ?? prevSub.stripe_customer_id ?? null,
     actualizado_por: "stripe_webhook",
     actualizado_en: new Date().toISOString(),
@@ -91,7 +120,10 @@ export async function POST(req: NextRequest) {
     event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Invalid signature";
-    return NextResponse.json({ error: `Webhook signature verification failed: ${message}` }, { status: 400 });
+    return NextResponse.json(
+      { error: `Webhook signature verification failed: ${message}` },
+      { status: 400 }
+    );
   }
 
   const admin = getAdminSupabase();
@@ -99,7 +131,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Service role client unavailable." }, { status: 500 });
   }
 
-  // Idempotencia atomica: reclamar el evento antes de procesarlo para evitar race conditions
+  // Idempotencia atómica: reclamar el evento antes de procesarlo
   const { error: claimError } = await admin.from("stripe_events").insert({
     id: event.id,
     type: event.type,
@@ -139,6 +171,11 @@ export async function POST(req: NextRequest) {
               estatus: "ACTIVO",
               monto_mxn: monto,
               moneda: "mxn",
+              cancel_at_period_end: false,
+              stripe_schedule_id: null,
+              pending_plan: null,
+              pending_intervalo: null,
+              pending_effective_at: null,
               gracia_hasta: null,
               updated_at: new Date().toISOString(),
             },
@@ -172,17 +209,30 @@ export async function POST(req: NextRequest) {
               ? new Date(invoice.period_end * 1000).toISOString()
               : null;
 
+            const linePricing = invoice.lines?.data?.[0]?.pricing?.price_details?.price;
+            const priceId = typeof linePricing === "string" ? linePricing : null;
+            const resolved = resolvePlanFromPrice({
+              priceId,
+              unitAmount: invoice.amount_paid,
+            });
+
             await admin
               .from("tenant_subscriptions")
               .update({
                 estatus: "ACTIVO",
                 periodo_actual_fin: periodEnd,
+                ...(resolved.plan ? { plan: resolved.plan } : {}),
+                ...(resolved.interval ? { intervalo: resolved.interval } : {}),
+                ...(resolved.plan && resolved.interval
+                  ? { monto_mxn: getPlanAmountMxn(resolved.plan, resolved.interval) }
+                  : {}),
                 gracia_hasta: null,
                 updated_at: new Date().toISOString(),
               })
               .eq("empresa_id", subRow.empresa_id);
 
             await syncEmpresaMetadata(admin, subRow.empresa_id, {
+              ...(resolved.plan ? { plan: resolved.plan } : {}),
               estatus: "ACTIVO",
               vigencia_hasta: periodEnd,
               gracia_hasta: null,
@@ -219,6 +269,12 @@ export async function POST(req: NextRequest) {
               estatus: "GRACIA",
               gracia_hasta: graceUntil,
             });
+
+            await logBillingAlert(admin, subRow.empresa_id, "BILLING_PAYMENT_FAILED", "WARNING", {
+              invoice_id: invoice.id,
+              amount_due_mxn: (invoice.amount_due ?? 0) / 100,
+              grace_until: graceUntil,
+            });
           }
         }
         break;
@@ -241,6 +297,10 @@ export async function POST(req: NextRequest) {
               .update({
                 estatus: "SOLO_LECTURA",
                 cancel_at_period_end: false,
+                stripe_schedule_id: null,
+                pending_plan: null,
+                pending_intervalo: null,
+                pending_effective_at: null,
                 updated_at: new Date().toISOString(),
               })
               .eq("empresa_id", subRow.empresa_id);
@@ -270,20 +330,22 @@ export async function POST(req: NextRequest) {
             if (sub.status === "canceled") mappedStatus = "SOLO_LECTURA";
             if (sub.status === "trialing") mappedStatus = "TRIAL";
 
-            const metaPlan = String(sub.metadata?.plan || "").toUpperCase();
-            const syncedPlan: PlanKey | undefined =
-              metaPlan === "STARTER" || metaPlan === "PRO" || metaPlan === "ENTERPRISE"
-                ? metaPlan
+            const item = sub.items?.data?.[0];
+            const resolved = resolvePlanFromPrice({
+              priceId: item?.price?.id,
+              unitAmount: item?.price?.unit_amount,
+              interval: item?.price?.recurring?.interval as string | undefined,
+              metadataPlan: sub.metadata?.plan,
+            });
+
+            const syncedAmount =
+              typeof item?.price?.unit_amount === "number"
+                ? item.price.unit_amount / 100
+                : resolved.plan && resolved.interval
+                ? getPlanAmountMxn(resolved.plan, resolved.interval)
                 : undefined;
 
-            const itemInterval = sub.items?.data?.[0]?.price?.recurring?.interval as string | undefined;
-            const syncedInterval: BillingInterval | undefined =
-              itemInterval === "year" ? "year" : itemInterval === "month" ? "month" : undefined;
-
-            const unitAmount = sub.items?.data?.[0]?.price?.unit_amount;
-            const syncedAmount = typeof unitAmount === "number" ? unitAmount / 100 : undefined;
-
-            const itemPeriodEnd = sub.items?.data?.[0]?.current_period_end;
+            const itemPeriodEnd = item?.current_period_end;
             const syncedPeriodEnd =
               typeof itemPeriodEnd === "number" ? new Date(itemPeriodEnd * 1000).toISOString() : undefined;
 
@@ -292,8 +354,8 @@ export async function POST(req: NextRequest) {
               .update({
                 estatus: mappedStatus,
                 cancel_at_period_end: Boolean(sub.cancel_at_period_end),
-                ...(syncedPlan ? { plan: syncedPlan } : {}),
-                ...(syncedInterval ? { intervalo: syncedInterval } : {}),
+                ...(resolved.plan ? { plan: resolved.plan } : {}),
+                ...(resolved.interval ? { intervalo: resolved.interval } : {}),
                 ...(syncedAmount !== undefined ? { monto_mxn: syncedAmount } : {}),
                 ...(syncedPeriodEnd ? { periodo_actual_fin: syncedPeriodEnd } : {}),
                 updated_at: new Date().toISOString(),
@@ -301,13 +363,114 @@ export async function POST(req: NextRequest) {
               .eq("empresa_id", subRow.empresa_id);
 
             await syncEmpresaMetadata(admin, subRow.empresa_id, {
-              ...(syncedPlan ? { plan: syncedPlan } : {}),
+              ...(resolved.plan ? { plan: resolved.plan } : {}),
               estatus: mappedStatus,
               ...(syncedAmount !== undefined ? { monto: syncedAmount } : {}),
               ...(syncedPeriodEnd ? { vigencia_hasta: syncedPeriodEnd } : {}),
             });
           }
         }
+        break;
+      }
+
+      case "subscription_schedule.updated": {
+        const schedule = event.data.object as Stripe.SubscriptionSchedule;
+        const customerId = typeof schedule.customer === "string" ? schedule.customer : null;
+        if (customerId) {
+          const { data: subRow } = await admin
+            .from("tenant_subscriptions")
+            .select("empresa_id")
+            .eq("stripe_customer_id", customerId)
+            .maybeSingle();
+
+          if (subRow?.empresa_id) {
+            empresaIdForLog = subRow.empresa_id;
+            const futurePhase = schedule.phases?.[1];
+            const futurePriceId =
+              typeof futurePhase?.items?.[0]?.price === "string"
+                ? futurePhase.items[0].price
+                : null;
+            const resolved = resolvePlanFromPrice({
+              priceId: futurePriceId,
+              metadataPlan: futurePhase?.metadata?.plan || schedule.metadata?.pending_plan,
+            });
+            const effectiveAt = futurePhase?.start_date
+              ? new Date(futurePhase.start_date * 1000).toISOString()
+              : null;
+
+            await admin
+              .from("tenant_subscriptions")
+              .update({
+                stripe_schedule_id: schedule.id,
+                pending_plan: resolved.plan || null,
+                pending_intervalo: resolved.interval || null,
+                pending_effective_at: effectiveAt,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("empresa_id", subRow.empresa_id);
+          }
+        }
+        break;
+      }
+
+      case "subscription_schedule.released":
+      case "subscription_schedule.canceled": {
+        const schedule = event.data.object as Stripe.SubscriptionSchedule;
+        const customerId = typeof schedule.customer === "string" ? schedule.customer : null;
+        if (customerId) {
+          const { data: subRow } = await admin
+            .from("tenant_subscriptions")
+            .select("empresa_id")
+            .eq("stripe_customer_id", customerId)
+            .maybeSingle();
+
+          if (subRow?.empresa_id) {
+            empresaIdForLog = subRow.empresa_id;
+            await admin
+              .from("tenant_subscriptions")
+              .update({
+                stripe_schedule_id: null,
+                pending_plan: null,
+                pending_intervalo: null,
+                pending_effective_at: null,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("empresa_id", subRow.empresa_id);
+          }
+        }
+        break;
+      }
+
+      case "charge.dispute.created": {
+        const dispute = event.data.object as Stripe.Dispute;
+        await logBillingAlert(admin, null, "BILLING_DISPUTE_CREATED", "CRITICAL", {
+          dispute_id: dispute.id,
+          charge_id: typeof dispute.charge === "string" ? dispute.charge : null,
+          amount_mxn: (dispute.amount ?? 0) / 100,
+          reason: dispute.reason,
+          status: dispute.status,
+        });
+        break;
+      }
+
+      case "charge.refunded": {
+        const charge = event.data.object as Stripe.Charge;
+        const customerId = typeof charge.customer === "string" ? charge.customer : null;
+        let empId: string | null = null;
+        if (customerId) {
+          const { data: subRow } = await admin
+            .from("tenant_subscriptions")
+            .select("empresa_id")
+            .eq("stripe_customer_id", customerId)
+            .maybeSingle();
+          empId = subRow?.empresa_id || null;
+          empresaIdForLog = empId;
+        }
+        await logBillingAlert(admin, empId, "BILLING_CHARGE_REFUNDED", "WARNING", {
+          charge_id: charge.id,
+          amount_refunded_mxn: (charge.amount_refunded ?? 0) / 100,
+          currency: charge.currency,
+        });
         break;
       }
 
@@ -324,7 +487,6 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ received: true });
   } catch (err: unknown) {
-    // Liberar el claim si fallo el procesamiento para permitir reintento de Stripe
     await admin.from("stripe_events").delete().eq("id", event.id);
     console.error("Stripe webhook processing error:", err);
     const message = err instanceof Error ? err.message : "Webhook processing error";

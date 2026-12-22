@@ -3118,10 +3118,14 @@ export type Database = {
           intervalo: string
           moneda: string
           monto_mxn: number
+          pending_effective_at: string | null
+          pending_intervalo: string | null
+          pending_plan: string | null
           periodo_actual_fin: string | null
           periodo_actual_inicio: string | null
           plan: string
           stripe_customer_id: string | null
+          stripe_schedule_id: string | null
           stripe_subscription_id: string | null
           updated_at: string
         }
@@ -3136,10 +3140,14 @@ export type Database = {
           intervalo?: string
           moneda?: string
           monto_mxn?: number
+          pending_effective_at?: string | null
+          pending_intervalo?: string | null
+          pending_plan?: string | null
           periodo_actual_fin?: string | null
           periodo_actual_inicio?: string | null
           plan?: string
           stripe_customer_id?: string | null
+          stripe_schedule_id?: string | null
           stripe_subscription_id?: string | null
           updated_at?: string
         }
@@ -3153,10 +3161,14 @@ export type Database = {
           intervalo?: string
           moneda?: string
           monto_mxn?: number
+          pending_effective_at?: string | null
+          pending_intervalo?: string | null
+          pending_plan?: string | null
           periodo_actual_fin?: string | null
           periodo_actual_inicio?: string | null
           plan?: string
           stripe_customer_id?: string | null
+          stripe_schedule_id?: string | null
           stripe_subscription_id?: string | null
           updated_at?: string
         }

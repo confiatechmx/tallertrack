@@ -5,35 +5,16 @@ import {
   getStripePriceId,
   getPlanAmountMxn,
   TALLERTRACK_PLANS,
+  isBillingAdminRole,
+  checkPlanUsageLimits,
+  resolveSafeBillingOrigin,
   type PlanKey,
   type BillingInterval,
 } from "@/lib/stripe";
 
 const VALID_PLANS = new Set<PlanKey>(["STARTER", "PRO", "ENTERPRISE"]);
 const VALID_INTERVALS = new Set<BillingInterval>(["month", "year"]);
-
-const TRUSTED_RETURN_ORIGIN = process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://www.tallertrack.com";
-
-function resolveSafeOrigin(req: NextRequest): string {
-  const origin = req.headers.get("origin");
-  if (!origin) return TRUSTED_RETURN_ORIGIN;
-  try {
-    const parsed = new URL(origin);
-    const host = parsed.hostname.toLowerCase();
-    if (
-      host === "localhost" ||
-      host.endsWith(".localhost") ||
-      host === "tallertrack.com" ||
-      host.endsWith(".tallertrack.com") ||
-      host.endsWith(".vercel.app")
-    ) {
-      return parsed.origin;
-    }
-  } catch {
-    // fallback below
-  }
-  return TRUSTED_RETURN_ORIGIN;
-}
+const ACTIVE_SUB_STATUSES = new Set(["active", "trialing", "past_due", "unpaid"]);
 
 export async function POST(req: NextRequest) {
   try {
@@ -69,16 +50,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Perfil sin empresa asignada." }, { status: 403 });
     }
 
-    const rolUpper = String(perfil.rol || "").toUpperCase();
-    const isAllowed =
-      rolUpper === "ADMIN" ||
-      rolUpper === "ADMINISTRADOR" ||
-      rolUpper === "DUENO" ||
-      rolUpper === "DUEÑO" ||
-      rolUpper === "OWNER" ||
-      rolUpper === "SUPERADMIN";
-
-    if (!isAllowed) {
+    if (!isBillingAdminRole(perfil.rol)) {
       return NextResponse.json(
         { error: "Solo el dueño o administrador puede gestionar la suscripción." },
         { status: 403 }
@@ -97,19 +69,84 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const { data: empresa } = await supabase
-      .from("empresas")
-      .select("id, nombre_comercial, email_contacto")
-      .eq("id", perfil.empresa_id)
-      .maybeSingle();
+    const [{ data: empresa }, { data: existingSub }, { data: perfilesRows }, { data: sucursalesRows }] =
+      await Promise.all([
+        supabase
+          .from("empresas")
+          .select("id, nombre_comercial, email_contacto")
+          .eq("id", perfil.empresa_id)
+          .maybeSingle(),
+        supabase
+          .from("tenant_subscriptions")
+          .select("stripe_customer_id, stripe_subscription_id, estatus")
+          .eq("empresa_id", perfil.empresa_id)
+          .maybeSingle(),
+        supabase
+          .from("perfiles")
+          .select("id, rol")
+          .eq("empresa_id", perfil.empresa_id),
+        supabase
+          .from("sucursales")
+          .select("id, activa")
+          .eq("empresa_id", perfil.empresa_id),
+      ]);
 
-    const { data: existingSub } = await supabase
-      .from("tenant_subscriptions")
-      .select("stripe_customer_id")
-      .eq("empresa_id", perfil.empresa_id)
-      .maybeSingle();
+    // Guard anti-doble suscripción en BD
+    if (
+      existingSub?.stripe_subscription_id &&
+      ["ACTIVO", "GRACIA"].includes(String(existingSub.estatus || "").toUpperCase())
+    ) {
+      return NextResponse.json(
+        {
+          code: "ALREADY_SUBSCRIBED",
+          error:
+            "Ya cuentas con una suscripción activa. Usa el cambio de plan para evitar un doble cobro.",
+        },
+        { status: 409 }
+      );
+    }
 
-    const origin = resolveSafeOrigin(req);
+    // Guard anti-doble suscripción directamente en Stripe (si ya tiene customer_id)
+    if (existingSub?.stripe_customer_id) {
+      const liveSubs = await stripe.subscriptions.list({
+        customer: existingSub.stripe_customer_id,
+        status: "all",
+        limit: 10,
+      });
+      const hasLiveSub = liveSubs.data.some((s) => ACTIVE_SUB_STATUSES.has(s.status));
+      if (hasLiveSub) {
+        return NextResponse.json(
+          {
+            code: "ALREADY_SUBSCRIBED",
+            error:
+              "Detectamos una suscripción vigente en Stripe. Usa el cambio de plan o administra tu suscripción actual.",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    // Validar límites de usuarios y sucursales antes de reactivar/contratar
+    const activeUsers = (perfilesRows || []).filter(
+      (p) => String(p.rol || "").toUpperCase() !== "SUPERADMIN"
+    ).length;
+    const activeBranches = (sucursalesRows || []).filter((s) => s.activa !== false).length;
+    const limitCheck = checkPlanUsageLimits(plan, activeUsers, activeBranches);
+
+    if (!limitCheck.ok) {
+      return NextResponse.json(
+        {
+          code: "LIMIT_EXCEEDED",
+          error: limitCheck.reasons.join(" "),
+          reasons: limitCheck.reasons,
+          activeUsers,
+          activeBranches,
+        },
+        { status: 409 }
+      );
+    }
+
+    const origin = resolveSafeBillingOrigin(req.headers.get("origin"));
     const configuredPriceId = getStripePriceId(plan, interval);
     const planDef = TALLERTRACK_PLANS[plan];
     const amountCentavos = getPlanAmountMxn(plan, interval) * 100;
@@ -122,10 +159,7 @@ export async function POST(req: NextRequest) {
               currency: "mxn",
               product_data: {
                 name: `TallerTrack ${planDef.nombre} (${interval === "year" ? "Anual" : "Mensual"})`,
-                description:
-                  interval === "year"
-                    ? `${planDef.subtitulo} · Setup Fee bonificado 100%`
-                    : planDef.subtitulo,
+                description: planDef.subtitulo,
               },
               unit_amount: amountCentavos,
               recurring: { interval },
@@ -157,8 +191,8 @@ export async function POST(req: NextRequest) {
           interval,
         },
       },
-      success_url: `${origin}/configuracion?tab=Empresa&billing=success`,
-      cancel_url: `${origin}/configuracion?tab=Empresa&billing=cancelled`,
+      success_url: `${origin}/configuracion?tab=Suscripcion&billing=success`,
+      cancel_url: `${origin}/configuracion?tab=Suscripcion&billing=cancelled`,
     });
 
     return NextResponse.json({ url: session.url, sessionId: session.id });
