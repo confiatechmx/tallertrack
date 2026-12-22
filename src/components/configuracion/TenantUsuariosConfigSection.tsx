@@ -29,17 +29,24 @@ import {
   CrearUsuarioParams,
 } from "@/services/tenantUsuariosService";
 import { supabase } from "@/lib/supabase";
+import { TALLERTRACK_PLANS, type PlanKey } from "@/lib/stripe";
 
 interface TenantUsuariosConfigSectionProps {
   empresaId: string;
   sucursalId?: string;
   sucursales: Array<{ id: string; nombre: string; codigo: string }>;
+  planKey?: PlanKey;
+  isSuperAdmin?: boolean;
+  onUpgradePlan?: () => void;
 }
 
 export function TenantUsuariosConfigSection({
   empresaId,
   sucursalId,
   sucursales,
+  planKey = "STARTER",
+  isSuperAdmin = false,
+  onUpgradePlan,
 }: TenantUsuariosConfigSectionProps) {
   const [subTab, setSubTab] = useState<"accesos" | "empleados">("accesos");
   const [usuarios, setUsuarios] = useState<TenantUsuario[]>([]);
@@ -104,7 +111,17 @@ export function TenantUsuariosConfigSection({
     }
   };
 
+  const planDef = TALLERTRACK_PLANS[planKey] || TALLERTRACK_PLANS.STARTER;
+  const maxUsers = planDef.maxUsers;
+  const atUserLimit = !isSuperAdmin && maxUsers !== null && usuarios.length >= maxUsers;
+
   const handleOpenCrearUsuario = () => {
+    if (atUserLimit) {
+      toast.info(
+        `Alcanzaste el límite de ${maxUsers} usuarios de ${planDef.nombre}. Actualiza tu plan en Suscripción para agregar más asientos.`
+      );
+      return;
+    }
     setCreateNombre("");
     setCreateEmail("");
     setCreatePassword(generarPasswordSugerida());
@@ -275,6 +292,29 @@ export function TenantUsuariosConfigSection({
 
   return (
     <div className="space-y-6">
+      {atUserLimit && (
+        <div className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 text-xs text-slate-600">
+            <span className="w-2 h-2 rounded-full bg-[#1C3EFF] shrink-0" />
+            <span>
+              <strong className="text-slate-900">
+                {usuarios.length} / {maxUsers} usuarios activos
+              </strong>{" "}
+              en tu plan {planDef.nombre}. Amplía tu plan para agregar más miembros del equipo.
+            </span>
+          </div>
+          {onUpgradePlan && (
+            <button
+              type="button"
+              onClick={onUpgradePlan}
+              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors cursor-pointer"
+            >
+              Ver planes
+            </button>
+          )}
+        </div>
+      )}
+
       {/* ─── NAVEGACIÓN ENTRE SUB-PESTAÑAS ─── */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200 pb-3">
         <div className="flex items-center gap-2">
@@ -308,7 +348,8 @@ export function TenantUsuariosConfigSection({
           <button
             type="button"
             onClick={handleOpenCrearUsuario}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-xs cursor-pointer transition-colors shrink-0"
+            disabled={atUserLimit}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs cursor-pointer transition-colors shrink-0"
           >
             <Plus size={15} />
             Crear Usuario con Login
