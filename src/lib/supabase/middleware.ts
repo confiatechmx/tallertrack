@@ -222,6 +222,8 @@ export async function updateSession(request: NextRequest) {
   // 2. En dominio raíz de la plataforma (tallertrack.com / localhost sin subdominio)
   const isPublicRoute =
     pathname === '/' ||
+    pathname.startsWith('/privacidad') ||
+    pathname.startsWith('/terminos') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/orden') ||

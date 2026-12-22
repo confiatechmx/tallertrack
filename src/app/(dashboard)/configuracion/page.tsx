@@ -56,7 +56,7 @@ const INITIAL_FORM_EMPRESA = {
   logo_url: "",
   logo_url_dark: "",
   isotipo_url: "",
-  color_primario: "#2563EB",
+  color_primario: "#1C3EFF",
   color_sidebar: "#0F172A",
   formato_impresion: "CARTA" as "CARTA" | "TICKET_80MM" | "TICKET_58MM",
 };

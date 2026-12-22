@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useTenant } from '@/context/TenantContext';
 import { X, UserPlus, Check, Loader2 } from 'lucide-react';
+import { toast } from 'sonner';
 
 interface ModalAltaExpressProps {
   isOpen: boolean;
@@ -51,7 +52,7 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
     try {
       const cleanPhone = sanitizePhone(telefono);
       if (!cleanPhone) {
-        alert('Por favor introduce un teléfono válido.');
+        toast.error('Por favor introduce un teléfono válido.');
         setLoading(false);
         return;
       }
@@ -106,39 +107,41 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
       onClose();
     } catch (err: any) {
       console.error('Error in ModalAltaExpress:', err);
-      alert(`Error al registrar cliente y vehículo: ${err.message || 'Error desconocido'}`);
+      toast.error(`Error al registrar cliente y vehículo: ${err.message || 'Error desconocido'}`);
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-charcoal/30 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white border border-hairline rounded-lg w-full max-w-lg p-5 shadow-lg relative animate-in fade-in zoom-in-95 duration-200 flex flex-col gap-4 font-sans text-xs text-charcoal">
+    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+      <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg p-6 shadow-xl relative animate-in fade-in zoom-in-95 duration-200 flex flex-col gap-5 font-sans text-sm text-slate-900 max-h-[92vh] overflow-y-auto">
         {/* Header */}
-        <button 
+        <button
+          type="button"
           onClick={onClose}
-          className="absolute right-4 top-4 text-neutral-400 hover:text-charcoal cursor-pointer"
+          aria-label="Cerrar modal"
+          className="absolute right-3 top-3 min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-900 hover:bg-slate-100 cursor-pointer transition-colors"
         >
-          <X className="w-4 h-4" />
+          <X className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-2 border-b-hairline pb-3">
-          <UserPlus className="w-4 h-4 text-cova-blue" />
-          <h3 className="text-xs font-bold text-charcoal uppercase tracking-wider font-mono">
+        <div className="flex items-center gap-2.5 border-b border-slate-200 pb-3 pr-10">
+          <UserPlus className="w-5 h-5 text-primary shrink-0" />
+          <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider font-mono">
             Alta Express: Cliente y Vehículo
           </h3>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           {/* Seccion Cliente */}
           <div className="flex flex-col gap-3">
-            <span className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest font-mono">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest font-mono">
               Datos del Cliente
             </span>
-            
-            <div className="relative">
-              <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
+
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                 Nombre Completo *
               </label>
               <input
@@ -147,49 +150,49 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
                 value={nombre}
                 onChange={(e) => setNombre(e.target.value)}
                 placeholder="Ej. Juan Francisco Pérez"
-                className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400"
+                className="w-full min-h-[48px] bg-white border border-slate-200 rounded-lg px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="relative">
-                <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                   Teléfono (WhatsApp) *
                 </label>
                 <input
-                  type="text"
+                  type="tel"
                   required
                   value={telefono}
                   onChange={(e) => setTelefono(e.target.value)}
                   placeholder="Ej. 6671234567"
-                  className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400 font-mono"
+                  className="w-full min-h-[48px] bg-white border border-slate-200 rounded-lg px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
                 />
               </div>
 
-              <div className="relative">
-                <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
-                  Correo Electrónico (Opcional)
+              <div className="flex flex-col gap-1">
+                <label className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
+                  Correo (Opcional)
                 </label>
                 <input
                   type="email"
                   value={correo}
                   onChange={(e) => setCorreo(e.target.value)}
                   placeholder="juan@email.com"
-                  className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400"
+                  className="w-full min-h-[48px] bg-white border border-slate-200 rounded-lg px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
               </div>
             </div>
           </div>
 
           {/* Seccion Vehiculo */}
-          <div className="flex flex-col gap-3 pt-2 border-t border-dashed border-neutral-100">
-            <span className="text-[9px] font-bold text-neutral-400 uppercase tracking-widest font-mono">
+          <div className="flex flex-col gap-3 pt-3 border-t border-dashed border-slate-200">
+            <span className="text-[11px] font-bold text-slate-500 uppercase tracking-widest font-mono">
               Datos del Vehículo
             </span>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="relative">
-                <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                   Placas (MX) *
                 </label>
                 <input
@@ -198,12 +201,12 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
                   value={placas}
                   onChange={(e) => setPlacas(e.target.value)}
                   placeholder="Ej. VJS-456-A"
-                  className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400 font-mono uppercase"
+                  className="w-full min-h-[48px] bg-white border border-slate-200 rounded-lg px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono uppercase"
                 />
               </div>
 
-              <div className="relative col-span-2">
-                <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
+              <div className="flex flex-col gap-1 sm:col-span-2">
+                <label className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                   Marca *
                 </label>
                 <input
@@ -212,14 +215,14 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
                   value={marca}
                   onChange={(e) => setMarca(e.target.value)}
                   placeholder="Ej. Toyota"
-                  className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400"
+                  className="w-full min-h-[48px] bg-white border border-slate-200 rounded-lg px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="relative col-span-2">
-                <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="flex flex-col gap-1 sm:col-span-2">
+                <label className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                   Modelo *
                 </label>
                 <input
@@ -228,12 +231,12 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
                   value={modelo}
                   onChange={(e) => setModelo(e.target.value)}
                   placeholder="Ej. Hilux"
-                  className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400"
+                  className="w-full min-h-[48px] bg-white border border-slate-200 rounded-lg px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary"
                 />
               </div>
 
-              <div className="relative">
-                <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
+              <div className="flex flex-col gap-1">
+                <label className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                   Año
                 </label>
                 <input
@@ -241,13 +244,13 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
                   value={anio}
                   onChange={(e) => setAnio(e.target.value === "" ? "" : parseInt(e.target.value) || "")}
                   placeholder="Ej. 2020"
-                  className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400 font-mono"
+                  className="w-full min-h-[48px] bg-white border border-slate-200 rounded-lg px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
                 />
               </div>
             </div>
 
-            <div className="relative">
-              <label className="absolute left-2.5 top-1.5 text-[8px] font-semibold text-charcoal-light/60 uppercase tracking-wider">
+            <div className="flex flex-col gap-1">
+              <label className="text-[11px] font-semibold text-slate-600 uppercase tracking-wider">
                 Kilometraje de Ingreso *
               </label>
               <input
@@ -256,29 +259,29 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
                 min={0}
                 value={kilometraje}
                 onChange={(e) => setKilometraje(e.target.value === "" ? "" : parseInt(e.target.value) || 0)}
-                className="w-full bg-white border border-hairline rounded pt-4 pb-1.5 px-2.5 text-xs text-charcoal focus:outline-none focus:border-neutral-400 font-mono"
+                className="w-full min-h-[48px] bg-white border border-slate-200 rounded-lg px-3 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/20 focus:border-primary font-mono"
               />
             </div>
           </div>
 
           {/* Acciones */}
-          <div className="flex items-center gap-2 pt-3 border-t border-hairline mt-1">
+          <div className="flex items-center gap-3 pt-4 border-t border-slate-200 mt-1">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-2 text-xs font-semibold text-charcoal hover:bg-neutral-50 border border-hairline rounded cursor-pointer"
+              className="flex-1 min-h-[48px] px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 border border-slate-200 rounded-lg cursor-pointer transition-colors"
             >
               Cancelar
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="flex-1 py-2 text-xs font-semibold text-ceramic bg-cova-blue border border-cova-blue hover:shadow-md rounded cursor-pointer flex items-center justify-center gap-1.5 shadow-sm"
+              className="flex-1 min-h-[48px] px-4 text-sm font-semibold text-white bg-primary border border-primary hover:opacity-95 disabled:opacity-60 rounded-lg cursor-pointer flex items-center justify-center gap-2 shadow-sm transition-all"
             >
               {loading ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Check className="w-3.5 h-3.5 text-white" />
+                <Check className="w-4 h-4 text-white" />
               )}
               <span>Guardar y Asignar</span>
             </button>
