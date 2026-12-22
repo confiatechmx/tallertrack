@@ -35,7 +35,7 @@ import { toast } from "sonner";
 import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
 import { TenantAutogestionConfig } from "@/components/configuracion/TenantAutogestionConfig";
 import { TenantBillingPanel } from "@/components/configuracion/TenantBillingPanel";
-import { isBillingAdminRole } from "@/lib/stripe";
+import { isBillingAdminRole, TALLERTRACK_PLANS, type PlanKey } from "@/lib/stripe";
 import CustomDomainModal from "@/components/hq/CustomDomainModal";
 import { TenantMetodosPagoConfig } from "@/components/configuracion/TenantMetodosPagoConfig";
 import { TenantEstacionesConfig } from "@/components/configuracion/TenantEstacionesConfig";
@@ -78,6 +78,7 @@ function ConfiguracionContent() {
   const {
     empresa: tenantEmpresa,
     perfil,
+    isSuperAdmin,
     sucursales,
     sucursalActiva,
     setSucursalActivaId,
@@ -86,6 +87,12 @@ function ConfiguracionContent() {
   } = useTenant();
 
   const canManageBilling = isBillingAdminRole(perfil?.rol);
+  const rawPlan = String(tenantEmpresa?.plan_suscripcion || "STARTER").toUpperCase();
+  const activePlanKey: PlanKey =
+    rawPlan === "ENTERPRISE" ? "ENTERPRISE" : rawPlan === "PRO" ? "PRO" : "STARTER";
+  const maxBranches = TALLERTRACK_PLANS[activePlanKey].maxBranches;
+  const activeBranchesCount = sucursales.filter((s) => s.activa !== false).length;
+  const atBranchLimit = !isSuperAdmin && maxBranches !== null && activeBranchesCount >= maxBranches;
 
   // Determine initial tab from query param if provided
   const resolveInitialTab = (): ConfigTab => {
@@ -295,10 +302,20 @@ function ConfiguracionContent() {
 
   const handleSaveSucursal = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!tenantEmpresa?.id) {
+      toast.error("No se pudo identificar tu empresa activa.");
+      return;
+    }
+    if (!editingSucursalId && atBranchLimit) {
+      toast.info(
+        `Tu plan ${TALLERTRACK_PLANS[activePlanKey].nombre} incluye hasta ${maxBranches} sucursal activa. Cambia a Cadena Enterprise para agregar más.`
+      );
+      return;
+    }
     setSavingSucursal(true);
     try {
       const payload = {
-        empresa_id: tenantEmpresa?.id || "a0000000-0000-0000-0000-000000000001",
+        empresa_id: tenantEmpresa.id,
         nombre: sucursalForm.nombre.trim(),
         codigo: sucursalForm.codigo.trim().toUpperCase(),
         direccion: sucursalForm.direccion.trim() || null,
@@ -309,20 +326,23 @@ function ConfiguracionContent() {
       };
 
       if (editingSucursalId) {
-        await supabase
+        const { error } = await supabase
           .from("sucursales")
           .update(payload)
           .eq("id", editingSucursalId);
+        if (error) throw error;
       } else {
-        await supabase.from("sucursales").insert(payload);
+        const { error } = await supabase.from("sucursales").insert(payload);
+        if (error) throw error;
       }
 
       await refreshTenant();
       setIsSucursalModalOpen(false);
       toast.success("Sucursal guardada correctamente.");
-    } catch (err) {
+    } catch (err: unknown) {
       console.error("Error guardando sucursal:", err);
-      toast.error("Error al guardar la sucursal.");
+      const msg = err instanceof Error ? err.message : "Error al guardar la sucursal.";
+      toast.error(msg.replace(/^PLAN_LIMIT_BRANCHES:\s*/i, ""));
     } finally {
       setSavingSucursal(false);
     }
@@ -918,6 +938,28 @@ function ConfiguracionContent() {
         {/* ========================================================= */}
         {activeTab === "Sucursales" && (
           <div className="space-y-4">
+            {atBranchLimit && (
+              <div className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-xs flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 text-xs text-slate-600">
+                  <span className="w-2 h-2 rounded-full bg-[#1C3EFF] shrink-0" />
+                  <span>
+                    <strong className="text-slate-900">
+                      {activeBranchesCount} / {maxBranches} sucursal activa
+                    </strong>{" "}
+                    en tu plan {TALLERTRACK_PLANS[activePlanKey].nombre}. Para operar múltiples sedes, actualiza a Cadena Enterprise.
+                  </span>
+                </div>
+                {canManageBilling && (
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("Suscripcion")}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                  >
+                    Ver planes
+                  </button>
+                )}
+              </div>
+            )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {sucursales.map((s) => {
                 const isCurrentActive = sucursalActiva?.id === s.id;
@@ -1008,6 +1050,9 @@ function ConfiguracionContent() {
             empresaId={tenantEmpresa?.id || ""}
             sucursalId={sucursalActiva?.id}
             sucursales={sucursales}
+            planKey={activePlanKey}
+            isSuperAdmin={isSuperAdmin}
+            onUpgradePlan={canManageBilling ? () => setActiveTab("Suscripcion") : undefined}
           />
         )}
 

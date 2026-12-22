@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { LifeBuoy, X, Send, CheckCircle2, AlertTriangle } from "lucide-react";
+import { LifeBuoy, X, Send, CheckCircle2 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { useTenant } from "@/context/TenantContext";
@@ -87,40 +87,40 @@ export function TenantEnforcementGate({ children }: { children: React.ReactNode 
   return (
     <>
       {showGraceBanner && (
-        <div className="bg-amber-50 border-b border-amber-200 px-4 py-2 text-xs text-amber-900 flex items-center justify-between gap-3 print:hidden">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+        <div className="bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 py-2.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
             <span>
-              <strong>Pago pendiente:</strong> tu suscripción está en periodo de gracia
+              <strong className="text-slate-900">Pago pendiente</strong> · Tu taller sigue operando con normalidad
               {metaSub?.gracia_hasta
                 ? ` hasta el ${new Date(metaSub.gracia_hasta).toLocaleDateString("es-MX")}`
                 : ""}
-              . Actualiza tu método de pago para evitar interrupciones.
+              . Actualiza tu tarjeta para evitar interrupciones.
             </span>
           </div>
           <Link
             href="/configuracion?tab=Suscripcion"
-            className="shrink-0 font-bold text-amber-900 underline hover:opacity-80"
+            className="shrink-0 inline-flex items-center px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors"
           >
-            Ir a Facturación
+            Regularizar pago
           </Link>
         </div>
       )}
 
       {showReadOnlyBanner && (
-        <div className="bg-rose-50 border-b border-rose-200 px-4 py-2 text-xs text-rose-900 flex items-center justify-between gap-3 print:hidden">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+        <div className="bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 py-2.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden">
+          <div className="flex items-center gap-2.5">
+            <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
             <span>
-              <strong>Modo Solo Lectura:</strong> la suscripción de este taller venció. Puedes consultar y exportar tu información.
+              <strong className="text-slate-900">Modo solo lectura</strong> · Puedes consultar y exportar tu historial; los nuevos registros están pausados temporalmente.
             </span>
           </div>
           {isAdminOrOwner && (
             <Link
               href="/configuracion?tab=Suscripcion"
-              className="shrink-0 font-bold text-rose-900 underline hover:opacity-80"
+              className="shrink-0 inline-flex items-center px-3 py-1 rounded-lg bg-[#1C3EFF] hover:bg-[#1532D4] text-white text-[11px] font-bold transition-colors"
             >
-              Reactivar Plan
+              Reactivar plan
             </Link>
           )}
         </div>
