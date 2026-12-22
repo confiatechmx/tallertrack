@@ -25,14 +25,14 @@ describe("Stripe Billing MX & Clickwrap SaaS", () => {
   });
 
   it("define los 3 planes oficiales MXN con precios mensuales y anuales (2 meses gratis)", () => {
-    expect(TALLERTRACK_PLANS.STARTER.mensualMxn).toBe(1290);
-    expect(TALLERTRACK_PLANS.STARTER.anualMxn).toBe(12900);
-    expect(TALLERTRACK_PLANS.PRO.mensualMxn).toBe(2290);
-    expect(TALLERTRACK_PLANS.PRO.anualMxn).toBe(22900);
-    expect(TALLERTRACK_PLANS.ENTERPRISE.mensualMxn).toBe(4490);
-    expect(TALLERTRACK_PLANS.ENTERPRISE.anualMxn).toBe(44900);
-    expect(getPlanAmountMxn("PRO", "month")).toBe(2290);
-    expect(getPlanAmountMxn("PRO", "year")).toBe(22900);
+    expect(TALLERTRACK_PLANS.STARTER.mensualMxn).toBe(1300);
+    expect(TALLERTRACK_PLANS.STARTER.anualMxn).toBe(13000);
+    expect(TALLERTRACK_PLANS.PRO.mensualMxn).toBe(2300);
+    expect(TALLERTRACK_PLANS.PRO.anualMxn).toBe(23000);
+    expect(TALLERTRACK_PLANS.ENTERPRISE.mensualMxn).toBe(4500);
+    expect(TALLERTRACK_PLANS.ENTERPRISE.anualMxn).toBe(45000);
+    expect(getPlanAmountMxn("PRO", "month")).toBe(2300);
+    expect(getPlanAmountMxn("PRO", "year")).toBe(23000);
   });
 
   it("degrada elegantemente cuando STRIPE_SECRET_KEY no esta configurada", () => {

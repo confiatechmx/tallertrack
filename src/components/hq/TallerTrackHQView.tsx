@@ -37,10 +37,10 @@ import { HqSoportePanel } from "./HqSoportePanel";
 import { useRouter } from "next/navigation";
 
 const PLAN_MONTHLY_VALUES: Record<string, number> = {
-  STARTER: 1290,
-  BASICO: 1290,
-  PRO: 2290,
-  ENTERPRISE: 4490,
+  STARTER: 1300,
+  BASICO: 1300,
+  PRO: 2300,
+  ENTERPRISE: 4500,
 };
 
 export default function TallerTrackHQView() {

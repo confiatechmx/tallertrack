@@ -28,8 +28,8 @@ export const TALLERTRACK_PLANS: Record<PlanKey, PlanDefinition> = {
     key: "STARTER",
     nombre: "Taller Starter",
     subtitulo: "1 sucursal · Hasta 4 usuarios",
-    mensualMxn: 1290,
-    anualMxn: 12900,
+    mensualMxn: 1300,
+    anualMxn: 13000,
     setupFeeMxn: 2500,
     features: [
       "Recepción <90s, Kanban y Expediente",
@@ -44,8 +44,8 @@ export const TALLERTRACK_PLANS: Record<PlanKey, PlanDefinition> = {
     key: "PRO",
     nombre: "Centro Pro",
     subtitulo: "1 sucursal · Hasta 12 usuarios",
-    mensualMxn: 2290,
-    anualMxn: 22900,
+    mensualMxn: 2300,
+    anualMxn: 23000,
     setupFeeMxn: 3500,
     destacado: true,
     features: [
@@ -61,8 +61,8 @@ export const TALLERTRACK_PLANS: Record<PlanKey, PlanDefinition> = {
     key: "ENTERPRISE",
     nombre: "Cadena Enterprise",
     subtitulo: "2 sucursales · Usuarios ilimitados",
-    mensualMxn: 4490,
-    anualMxn: 44900,
+    mensualMxn: 4500,
+    anualMxn: 45000,
     setupFeeMxn: 7500,
     features: [
       "Todo Centro Pro + Multi-sucursal y traspasos",

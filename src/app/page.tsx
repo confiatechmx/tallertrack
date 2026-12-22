@@ -1213,7 +1213,7 @@ export default function HomePage() {
               Escala tu taller sin contratos forzosos.
             </h2>
             <p className="text-sm text-[#64748B]">
-              Precios mensuales en pesos mexicanos (+ IVA). Setup Fee bonificado en contratación anual.
+              Precios mensuales en pesos mexicanos. Setup Fee bonificado en contratación anual.
             </p>
           </div>
 
@@ -1226,7 +1226,7 @@ export default function HomePage() {
                   <p className="text-xs text-[#64748B] mt-1">1 sucursal • Hasta 5 usuarios</p>
                 </div>
                 <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-extrabold text-[#1D2030] font-mono">$1,290</span>
+                  <span className="text-3xl font-extrabold text-[#1D2030] font-mono">$1,300</span>
                   <span className="text-xs text-[#64748B]">MXN / mes</span>
                 </div>
                 <ul className="space-y-2.5 text-xs text-[#475569] pt-2">
@@ -1255,7 +1255,7 @@ export default function HomePage() {
                   <p className="text-xs text-[#64748B] mt-1">1 sucursal • Hasta 15 usuarios</p>
                 </div>
                 <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-extrabold text-[#1C3EFF] font-mono">$2,290</span>
+                  <span className="text-3xl font-extrabold text-[#1C3EFF] font-mono">$2,300</span>
                   <span className="text-xs text-[#64748B]">MXN / mes</span>
                 </div>
                 <ul className="space-y-2.5 text-xs text-[#475569] pt-2">
@@ -1281,7 +1281,7 @@ export default function HomePage() {
                   <p className="text-xs text-[#64748B] mt-1">Multi-sucursal • Usuarios ilimitados</p>
                 </div>
                 <div className="flex items-baseline gap-1">
-                  <span className="text-3xl font-extrabold text-[#1D2030] font-mono">$4,490</span>
+                  <span className="text-3xl font-extrabold text-[#1D2030] font-mono">$4,500</span>
                   <span className="text-xs text-[#64748B]">MXN / mes</span>
                 </div>
                 <ul className="space-y-2.5 text-xs text-[#475569] pt-2">
