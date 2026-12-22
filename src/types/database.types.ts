@@ -1317,6 +1317,109 @@ export type Database = {
         }
         Relationships: []
       }
+      facturas_cfdi: {
+        Row: {
+          cp_receptor: string
+          created_at: string
+          empresa_id: string
+          error_mensaje: string | null
+          estatus: string
+          facturapi_invoice_id: string | null
+          folio: string | null
+          forma_pago: string
+          id: string
+          iva: number
+          metadata: NonNullable<Json>
+          modo: string
+          orden_id: string | null
+          pdf_url: string | null
+          razon_social_receptor: string
+          regimen_receptor: string
+          rfc_receptor: string
+          serie: string | null
+          subtotal: number
+          tasa_iva: number
+          tipo: string
+          total: number
+          uso_cfdi: string
+          uuid_sat: string | null
+          verification_url: string | null
+          xml_url: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cp_receptor: string
+          created_at?: string
+          empresa_id: string
+          error_mensaje?: string | null
+          estatus?: string
+          facturapi_invoice_id?: string | null
+          folio?: string | null
+          forma_pago?: string
+          id?: string
+          iva?: number
+          metadata?: NonNullable<Json>
+          modo?: string
+          orden_id?: string | null
+          pdf_url?: string | null
+          razon_social_receptor: string
+          regimen_receptor?: string
+          rfc_receptor: string
+          serie?: string | null
+          subtotal?: number
+          tasa_iva?: number
+          tipo?: string
+          total?: number
+          uso_cfdi?: string
+          uuid_sat?: string | null
+          verification_url?: string | null
+          xml_url?: string | null
+        }
+        Update: {
+          cp_receptor?: string
+          created_at?: string
+          empresa_id?: string
+          error_mensaje?: string | null
+          estatus?: string
+          facturapi_invoice_id?: string | null
+          folio?: string | null
+          forma_pago?: string
+          id?: string
+          iva?: number
+          metadata?: NonNullable<Json>
+          modo?: string
+          orden_id?: string | null
+          pdf_url?: string | null
+          razon_social_receptor?: string
+          regimen_receptor?: string
+          rfc_receptor?: string
+          serie?: string | null
+          subtotal?: number
+          tasa_iva?: number
+          tipo?: string
+          total?: number
+          uso_cfdi?: string
+          uuid_sat?: string | null
+          verification_url?: string | null
+          xml_url?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "facturas_cfdi_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "facturas_cfdi_orden_id_fkey"
+            columns: ["orden_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       historial_servicios: {
         Row: {
           costo: number
@@ -2860,6 +2963,123 @@ export type Database = {
             columns: ["sucursal_id"]
             isOneToOne: false
             referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_fiscal_config: {
+        Row: {
+          autofactura_activa: boolean
+          autofactura_dias_limite: number
+          codigo_postal: string | null
+          created_at: string
+          csd_cargado: boolean
+          csd_no_certificado: string | null
+          csd_vigencia_hasta: string | null
+          empresa_id: string
+          facturapi_api_key_live: string | null
+          facturapi_api_key_test: string | null
+          facturapi_org_id: string | null
+          id: string
+          iva_frontera: boolean
+          modo: string
+          razon_social: string | null
+          regimen_fiscal: string | null
+          rfc: string | null
+          serie_cfdi: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          autofactura_activa?: boolean
+          autofactura_dias_limite?: number
+          codigo_postal?: string | null
+          created_at?: string
+          csd_cargado?: boolean
+          csd_no_certificado?: string | null
+          csd_vigencia_hasta?: string | null
+          empresa_id: string
+          facturapi_api_key_live?: string | null
+          facturapi_api_key_test?: string | null
+          facturapi_org_id?: string | null
+          id?: string
+          iva_frontera?: boolean
+          modo?: string
+          razon_social?: string | null
+          regimen_fiscal?: string | null
+          rfc?: string | null
+          serie_cfdi?: string
+          updated_at?: string
+        }
+        Update: {
+          autofactura_activa?: boolean
+          autofactura_dias_limite?: number
+          codigo_postal?: string | null
+          created_at?: string
+          csd_cargado?: boolean
+          csd_no_certificado?: string | null
+          csd_vigencia_hasta?: string | null
+          empresa_id?: string
+          facturapi_api_key_live?: string | null
+          facturapi_api_key_test?: string | null
+          facturapi_org_id?: string | null
+          id?: string
+          iva_frontera?: boolean
+          modo?: string
+          razon_social?: string | null
+          regimen_fiscal?: string | null
+          rfc?: string | null
+          serie_cfdi?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_fiscal_config_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: true
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      tenant_integrations: {
+        Row: {
+          config_publica: NonNullable<Json>
+          created_at: string
+          empresa_id: string
+          estatus: string
+          id: string
+          provider: string
+          ultima_verificacion_at: string | null
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          config_publica?: NonNullable<Json>
+          created_at?: string
+          empresa_id: string
+          estatus?: string
+          id?: string
+          provider: string
+          ultima_verificacion_at?: string | null
+          updated_at?: string
+        }
+        Update: {
+          config_publica?: NonNullable<Json>
+          created_at?: string
+          empresa_id?: string
+          estatus?: string
+          id?: string
+          provider?: string
+          ultima_verificacion_at?: string | null
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "tenant_integrations_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
             referencedColumns: ["id"]
           },
         ]

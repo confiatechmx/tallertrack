@@ -67,8 +67,13 @@ export function ReceiptModal({
   const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>("");
 
   const orderId = order?.id;
-  const originUrl = typeof window !== "undefined" ? window.location.origin : "https://cova.tallertrack.com";
+  const [autofacturaQrDataUrl, setAutofacturaQrDataUrl] = useState<string>("");
+  const originUrl = typeof window !== "undefined" ? window.location.origin : "https://www.tallertrack.com";
   const comprobanteDigitalUrl = orderId ? `${originUrl}/orden/${orderId}/imprimir` : "";
+  const autofacturaUrl =
+    orderId && order?.folio
+      ? `${originUrl}/autofactura?ordenId=${encodeURIComponent(orderId)}&folio=${encodeURIComponent(String(order.folio))}`
+      : "";
 
   useEffect(() => {
     setMounted(true);
@@ -115,7 +120,12 @@ export function ReceiptModal({
         .then(setQrCodeDataUrl)
         .catch(() => {});
     }
-  }, [orderId, comprobanteDigitalUrl]);
+    if (autofacturaUrl) {
+      QRCode.toDataURL(autofacturaUrl, { width: 140, margin: 1 })
+        .then(setAutofacturaQrDataUrl)
+        .catch(() => {});
+    }
+  }, [orderId, comprobanteDigitalUrl, autofacturaUrl]);
 
   if (!isOpen || !order) return null;
 
@@ -673,26 +683,37 @@ export function ReceiptModal({
         <div className="space-y-1 flex-1 text-slate-600">
           <div className="flex items-center gap-1.5 text-slate-800 font-bold uppercase text-[9px]">
             <ShieldCheck size={13} className="text-blue-600" />
-            Certificación Oficial de Servicio y Caja • {empresa?.nombre_comercial || "Cova"}
+            Certificación Oficial de Servicio y Caja • {empresa?.nombre_comercial || "TallerTrack"}
           </div>
           <p className="text-[8.5px] text-slate-500 leading-tight">
             Comprobante oficial expedido por la terminal de caja. Válido para trámite de garantías mecánicas y aclaraciones administrativas.
           </p>
           <div className="font-mono text-[8.5px] text-slate-400">
-            Sello Digital Caja: SHA256:{order?.id?.slice(0, 10).toUpperCase()}-{Date.now().toString(36).toUpperCase()} • Sucursal {sucursal?.nombre || "Cova Matriz"}
+            Sello Digital Caja: SHA256:{order?.id?.slice(0, 10).toUpperCase()}-{Date.now().toString(36).toUpperCase()} • Sucursal {sucursal?.nombre || "Matriz"}
           </div>
         </div>
 
-        {qrCodeDataUrl && (
-          <div className="flex items-center gap-2.5 border-t sm:border-t-0 sm:border-l border-slate-200 pt-2 sm:pt-0 sm:pl-3.5 shrink-0">
-            <img src={qrCodeDataUrl} alt="QR Verificación" className="w-14 h-14 rounded border border-slate-200" />
-            <div className="flex flex-col text-[8.5px] text-slate-500">
-              <span className="font-bold text-slate-700 uppercase">Expediente Digital</span>
-              <span className="text-[8px] text-slate-400">Escanee para consultar</span>
-              <span className="text-[8px] text-slate-400">orden y póliza en línea</span>
+        <div className="flex items-center gap-3 border-t sm:border-t-0 sm:border-l border-slate-200 pt-2 sm:pt-0 sm:pl-3.5 shrink-0">
+          {qrCodeDataUrl && (
+            <div className="flex items-center gap-2">
+              <img src={qrCodeDataUrl} alt="QR Verificación" className="w-14 h-14 rounded border border-slate-200" />
+              <div className="flex flex-col text-[8.5px] text-slate-500">
+                <span className="font-bold text-slate-700 uppercase">Expediente</span>
+                <span className="text-[8px] text-slate-400">Orden y póliza</span>
+              </div>
             </div>
-          </div>
-        )}
+          )}
+          {autofacturaQrDataUrl && (
+            <div className="flex items-center gap-2 border-l border-slate-200 pl-3">
+              <img src={autofacturaQrDataUrl} alt="QR Autofactura CFDI 4.0" className="w-14 h-14 rounded border border-slate-200" />
+              <div className="flex flex-col text-[8.5px] text-slate-500">
+                <span className="font-bold text-slate-700 uppercase">Autofactura</span>
+                <span className="text-[8px] text-slate-400">Escanea para</span>
+                <span className="text-[8px] text-slate-400">CFDI 4.0</span>
+              </div>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="border-t border-slate-200 pt-2 mt-2.5 flex justify-between items-center text-[8.5px] text-slate-400 font-mono">
@@ -710,10 +731,10 @@ export function ReceiptModal({
     >
       <div className="text-center border-b border-slate-200 pb-3">
         <h2 className="font-bold text-sm tracking-tight text-slate-900 uppercase">
-          {empresa?.nombre_comercial || "Cova"}
+          {empresa?.nombre_comercial || "TallerTrack"}
         </h2>
         {empresa?.eslogan && <p className="text-[10px] text-slate-500">{empresa.eslogan}</p>}
-        <p className="text-[10px] text-slate-600 mt-0.5">RFC: {empresa?.rfc || "COV2201019A1"}</p>
+        {empresa?.rfc && <p className="text-[10px] text-slate-600 mt-0.5">RFC: {empresa.rfc}</p>}
         <p className="text-[10px] text-slate-500">
           {sucursal?.nombre ? `Sucursal: ${sucursal.nombre}` : ""} • {sucursal?.telefono || empresa?.telefono || ""}
         </p>
