@@ -5,6 +5,8 @@ import { createClient } from "@/lib/supabase/client";
 import { useTenant } from "@/context/TenantContext";
 import { CustomSelect } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
+import { computeRealPnl } from "@/lib/pnlEngine";
+import { PnlRealSection } from "@/components/reportes/PnlRealSection";
 import {
   BarChart,
   Bar,
@@ -83,6 +85,8 @@ export default function ReportesPage() {
   const [pagos, setPagos] = useState<any[]>([]);
   const [diferidos, setDiferidos] = useState<any[]>([]);
   const [mecanicos, setMecanicos] = useState<any[]>([]);
+  const [egresosCaja, setEgresosCaja] = useState<any[]>([]);
+  const [llantasCostMap, setLlantasCostMap] = useState<Record<string, number>>({});
 
   useEffect(() => {
     setIsMounted(true);
@@ -113,11 +117,11 @@ export default function ReportesPage() {
             servicios_taller ( nombre, categoria )
           ),
           orden_servicio_refacciones (
-            id, cantidad, precio_unitario, subtotal, descripcion, estatus_aprobacion
+            id, cantidad, precio_unitario, costo_unitario, subtotal, descripcion, estatus_aprobacion
           ),
           cotizaciones (
             id,
-            detalles_cotizacion ( descripcion, subtotal, estatus_aprobacion )
+            detalles_cotizacion ( llanta_id, cantidad, notas, subtotal, estatus_aprobacion )
           )
         `);
 
@@ -159,17 +163,38 @@ export default function ReportesPage() {
         .eq("rol", "Mecánico")
         .eq("activo", true);
 
-      const [ordRes, payRes, difRes, mecRes] = await Promise.all([
+      // 5. Fetch Gastos Operativos reales (coincidiendo con cajaTurnoService.ts, sin duplicar Pago Proveedor/COGS)
+      const egresosQuery = supabase
+        .from("caja_movimientos")
+        .select("id, monto, tipo, categoria, created_at")
+        .in("tipo", ["Gasto / Insumos", "EGRESO"]);
+
+      // 6. Fetch costos de adquisición de llantas para COGS real
+      const llantasCostQuery = supabase
+        .from("inventario_llantas")
+        .select("id, costo_adquisicion");
+
+      const [ordRes, payRes, difRes, mecRes, egrRes, llanRes] = await Promise.all([
         ordQuery,
         payQuery,
         difQuery,
         mecQuery,
+        egresosQuery,
+        llantasCostQuery,
       ]);
 
       if (ordRes.data) setOrdenes(ordRes.data);
       if (payRes.data) setPagos(payRes.data);
       if (difRes.data) setDiferidos(difRes.data);
       if (mecRes.data) setMecanicos(mecRes.data);
+      if (egrRes.data) setEgresosCaja(egrRes.data);
+      if (llanRes.data) {
+        const map: Record<string, number> = {};
+        llanRes.data.forEach((l: any) => {
+          if (l.id) map[l.id] = Number(l.costo_adquisicion || 0);
+        });
+        setLlantasCostMap(map);
+      }
     } catch (err) {
       console.error("Error cargando analítica:", err);
     } finally {
@@ -227,14 +252,20 @@ export default function ReportesPage() {
       return dt >= startDate && dt <= endOfDay;
     });
 
+    const filteredEgresos = egresosCaja.filter((e) => {
+      const dt = new Date(e.created_at);
+      return dt >= startDate && dt <= endOfDay;
+    });
+
     return {
       orders: filteredOrders,
       payments: filteredPayments,
       deferred: filteredDeferred,
+      egresos: filteredEgresos,
       startDate,
       endDate: endOfDay,
     };
-  }, [ordenes, pagos, diferidos, dateRange, customStartDate, customEndDate]);
+  }, [ordenes, pagos, diferidos, egresosCaja, dateRange, customStartDate, customEndDate]);
 
   // Aggregate Core Financial Metrics
   const metrics = useMemo(() => {
@@ -250,6 +281,15 @@ export default function ReportesPage() {
 
     const topItemsMap: Record<string, { tipo: string; count: number; total: number }> = {};
 
+    let cogsRefacciones = 0;
+    let cogsLlantas = 0;
+    let comisionesMecanicos = 0;
+
+    const mecCommissionMap = new Map<string, number>();
+    mecanicos.forEach((m: any) => {
+      mecCommissionMap.set(m.id, Number(m.comision_porcentaje || 0));
+    });
+
     orders.forEach((o) => {
       // Labor Services
       (o.orden_servicio_servicios || []).forEach((s: any) => {
@@ -260,6 +300,12 @@ export default function ReportesPage() {
           const price = Number(s.precio_cobrado || 0);
           totalManoObra += price;
           totalHoras += Number(s.horas_labor || 1);
+
+          const mecId = s.mecanico_id || o.mecanico_id;
+          const pct = mecId ? mecCommissionMap.get(mecId) || 0 : 0;
+          if (pct > 0) {
+            comisionesMecanicos += price * (pct / 100);
+          }
 
           const srvName = s.servicios_taller?.nombre || "Mano de Obra General";
           if (!topItemsMap[srvName]) {
@@ -275,7 +321,9 @@ export default function ReportesPage() {
         if (r.estatus_aprobacion !== "Diferido") {
           const qty = Number(r.cantidad || 1);
           const sub = Number(r.subtotal ?? qty * Number(r.precio_unitario || 0));
+          const costUnit = Number(r.costo_unitario || 0);
           totalRefacciones += sub;
+          cogsRefacciones += qty * costUnit;
 
           const desc = r.descripcion || "Refacción / Repuesto";
           if (!topItemsMap[desc]) {
@@ -295,14 +343,17 @@ export default function ReportesPage() {
       cotList.forEach((c: any) => {
         (c.detalles_cotizacion || []).forEach((det: any) => {
           if (det.estatus_aprobacion !== "Diferido") {
+            const qty = Math.max(1, Number(det.cantidad || 1));
             const sub = Number(det.subtotal || 0);
             totalLlantas += sub;
+            const unitCost = det.llanta_id ? llantasCostMap[det.llanta_id] || 0 : 0;
+            cogsLlantas += qty * unitCost;
 
-            const desc = det.descripcion || "Neumático";
+            const desc = det.notas || "Neumático";
             if (!topItemsMap[desc]) {
               topItemsMap[desc] = { tipo: "Llanta", count: 0, total: 0 };
             }
-            topItemsMap[desc].count++;
+            topItemsMap[desc].count += qty;
             topItemsMap[desc].total += sub;
           }
         });
@@ -316,14 +367,26 @@ export default function ReportesPage() {
       0
     );
     const cobranzaNeta = totalCobrado - totalComisionesPasarela;
+    const gastosOperativos = (filteredData.egresos || []).reduce(
+      (acc: number, e: any) => acc + Math.abs(Number(e.monto || 0)),
+      0
+    );
 
     const aro = orders.length > 0 ? totalVendido / orders.length : 0;
 
-    // Gross Margin approximation: Labor 85%, Parts 35%, Tires 25%
-    const estimatedMargin =
-      totalVendido > 0
-        ? (totalManoObra * 0.85 + totalRefacciones * 0.35 + totalLlantas * 0.25) / totalVendido
-        : 0;
+    // P&L Real sin porcentajes hardcoded
+    const realPnl = computeRealPnl({
+      ventasManoObra: totalManoObra,
+      ventasRefacciones: totalRefacciones,
+      ventasLlantas: totalLlantas,
+      cogsRefacciones,
+      cogsLlantas,
+      comisionesTpv: totalComisionesPasarela,
+      comisionesMecanicos,
+      gastosOperativos,
+    });
+
+    const estimatedMargin = realPnl.margenBrutoPct / 100;
 
     const carteraDiferidaMonto = deferred.reduce(
       (acc, d) => acc + Number(d.costo_estimado || 0),
@@ -352,12 +415,13 @@ export default function ReportesPage() {
       aro,
       ordersCount: orders.length,
       estimatedMargin,
+      realPnl,
       carteraDiferidaMonto,
       deferredCount: deferred.length,
       conversionDvi,
       sortedTopItems,
     };
-  }, [filteredData]);
+  }, [filteredData, mecanicos, llantasCostMap]);
 
   // Continuous Temporal Trend Chart (Pre-fills days so charts never look empty or single-point)
   const temporalTrendData = useMemo(() => {
@@ -664,6 +728,9 @@ export default function ReportesPage() {
           </button>
         </div>
       </div>
+
+      {/* ─── Row 1.5: Tablero P&L Real del Taller (Utilidad Neta) ────────────── */}
+      <PnlRealSection pnl={metrics.realPnl} />
 
       {/* ─── Row 1: Executive KPI Scorecard Cards ────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">

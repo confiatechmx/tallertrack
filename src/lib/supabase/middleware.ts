@@ -201,6 +201,7 @@ export async function updateSession(request: NextRequest) {
       pathname.startsWith('/login') ||
       pathname.startsWith('/auth') ||
       pathname.startsWith('/orden') ||
+      pathname.startsWith('/autofactura') ||
       pathname.startsWith('/api')
 
     if (!activeUser && !isPublicTenantRoute) {
@@ -224,6 +225,7 @@ export async function updateSession(request: NextRequest) {
     pathname === '/' ||
     pathname.startsWith('/privacidad') ||
     pathname.startsWith('/terminos') ||
+    pathname.startsWith('/autofactura') ||
     pathname.startsWith('/login') ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/orden') ||

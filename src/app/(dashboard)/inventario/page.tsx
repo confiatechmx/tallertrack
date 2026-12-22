@@ -27,6 +27,9 @@ import { ConcurrencyService } from "@/services/concurrencyService";
 import { Modal } from "@/components/ui/Modal";
 import { Combobox } from "@/components/ui/Combobox";
 import { TireForm, TireRecord } from "@/components/inventario/TireForm";
+import { LlanteroProTools } from "@/components/inventario/LlanteroProTools";
+import { BulkImportModal } from "@/components/onboarding/BulkImportModal";
+import { matchesNormalizedTireQuery } from "@/lib/llanteroPro";
 import { toast } from "sonner";
 
 interface TireUI extends TireRecord {
@@ -80,8 +83,8 @@ function InventarioContent() {
   const [inventory, setInventory] = useState<TireUI[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Active top view: 'SELECTOR_3TIER' | 'CATALOG'
-  const [activeView, setActiveView] = useState<'SELECTOR_3TIER' | 'CATALOG'>('SELECTOR_3TIER');
+  // Active top view: 'SELECTOR_3TIER' | 'CATALOG' | 'PRO_TOOLS'
+  const [activeView, setActiveView] = useState<'SELECTOR_3TIER' | 'CATALOG' | 'PRO_TOOLS'>('SELECTOR_3TIER');
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState(initialQ);
@@ -101,6 +104,7 @@ function InventarioContent() {
   // Tire Form Modal
   const [isTireModalOpen, setIsTireModalOpen] = useState(false);
   const [editingTire, setEditingTire] = useState<TireUI | null>(null);
+  const [isImportOpen, setIsImportOpen] = useState(false);
 
   useEffect(() => {
     if (initialQ) {
@@ -229,17 +233,10 @@ function InventarioContent() {
     if (selectedRim && item.rin !== selectedRim) return false;
 
     if (!searchQuery.trim()) return true;
-    const qNorm = searchQuery.toLowerCase().replace(/\s+/g, "");
-    const dimNorm = item.dimensions.toLowerCase().replace(/\s+/g, "");
-    const matchSearch =
-      item.sku.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.modelo_llanta.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.marca.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      item.dimensions.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      dimNorm.includes(qNorm) ||
-      (item.ubicacion_rack || "").toLowerCase().includes(searchQuery.toLowerCase());
-
-    return matchSearch;
+    return (
+      matchesNormalizedTireQuery(item, searchQuery) ||
+      item.sku.toLowerCase().includes(searchQuery.toLowerCase())
+    );
   });
 
   const totalUnits = inventory.reduce((acc, i) => acc + i.stock_actual, 0);
@@ -251,7 +248,7 @@ function InventarioContent() {
 
   // Send Single Tire or 3-Tier Quote via WhatsApp
   const handleSendWhatsAppQuote = (singleTire?: TireUI) => {
-    const shopName = empresa?.nombre_comercial || "Cova Centro Automotriz";
+    const shopName = empresa?.nombre_comercial || "TallerTrack";
     const phone = cleanWhatsAppPhone(customerPhone);
     const clientGreeting = customerName ? `Hola *${customerName}*` : 'Hola estimado cliente';
 
@@ -359,6 +356,13 @@ function InventarioContent() {
           )}
 
           <button
+            onClick={() => setIsImportOpen(true)}
+            className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold transition-all shadow-xs cursor-pointer"
+          >
+            Importar Excel/CSV
+          </button>
+
+          <button
             onClick={() => {
               setEditingTire(null);
               setIsTireModalOpen(true);
@@ -396,7 +400,24 @@ function InventarioContent() {
           <Layers className="w-4 h-4 text-blue-600" />
           Catálogo & Control de Stock ({inventory.length})
         </button>
+
+        <button
+          onClick={() => setActiveView('PRO_TOOLS')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeView === 'PRO_TOOLS'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Wrench className="w-4 h-4 text-[#1C3EFF]" />
+          Llantero Pro (Equivalencias · Walk-in · Conteo)
+        </button>
       </div>
+
+      {/* VIEW 0: HERRAMIENTAS LLANTERO PRO */}
+      {activeView === 'PRO_TOOLS' && (
+        <LlanteroProTools inventory={inventory} onRefresh={fetchInventory} />
+      )}
 
       {/* VIEW 1: SELECTOR VISUAL 3-TIER */}
       {activeView === 'SELECTOR_3TIER' && (
@@ -1096,6 +1117,12 @@ function InventarioContent() {
           }}
         />
       </Modal>
+      <BulkImportModal
+        isOpen={isImportOpen}
+        entity="llantas"
+        onClose={() => setIsImportOpen(false)}
+        onSuccess={fetchInventory}
+      />
     </div>
   );
 }

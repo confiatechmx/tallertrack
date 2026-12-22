@@ -204,6 +204,27 @@ export default function TallerTrackHQView() {
     }
   };
 
+  const handleSeedDemoSandbox = async (empresa: EmpresaHqRecord) => {
+    try {
+      const res = await fetch("/api/hq/seed-demo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ empresaId: empresa.id }),
+      });
+      const json = (await res.json()) as { ok?: boolean; seededTires?: number; seededClients?: number; error?: string };
+      if (!res.ok || !json.ok) {
+        toast.error(json.error || "No se pudo precargar el Demo Sandbox.");
+        return;
+      }
+      toast.success(
+        `Demo Sandbox precargado: ${json.seededTires} llantas y ${json.seededClients} clientes en ${empresa.nombre_comercial}.`
+      );
+      await loadData();
+    } catch {
+      toast.error("Error de red al precargar Demo Sandbox.");
+    }
+  };
+
   const handleExportSnapshot = async (empresa: EmpresaHqRecord) => {
     try {
       setExportingId(empresa.id);
@@ -744,6 +765,19 @@ export default function TallerTrackHQView() {
                                   <Download className="w-3.5 h-3.5 shrink-0" />
                                   <span>Exportar Respaldo JSON</span>
                                 </button>
+                                {emp.ambiente === "DEMO" && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setOpenMenuId(null);
+                                      void handleSeedDemoSandbox(emp);
+                                    }}
+                                    className="w-full px-3 py-2 text-left text-[11px] font-semibold text-sky-300 hover:bg-sky-500/10 flex items-center gap-2 cursor-pointer"
+                                  >
+                                    <Plus className="w-3.5 h-3.5" />
+                                    <span>Precargar Demo Sandbox</span>
+                                  </button>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => {

@@ -35,6 +35,7 @@ import { toast } from "sonner";
 import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
 import { TenantAutogestionConfig } from "@/components/configuracion/TenantAutogestionConfig";
 import { TenantBillingPanel } from "@/components/configuracion/TenantBillingPanel";
+import { TenantIntegracionesHub } from "@/components/configuracion/TenantIntegracionesHub";
 import { isBillingAdminRole, TALLERTRACK_PLANS, type PlanKey } from "@/lib/stripe";
 import CustomDomainModal from "@/components/hq/CustomDomainModal";
 import { TenantMetodosPagoConfig } from "@/components/configuracion/TenantMetodosPagoConfig";
@@ -49,7 +50,8 @@ type ConfigTab =
   | "Estaciones"
   | "Personal"
   | "Pagos"
-  | "Suscripcion";
+  | "Suscripcion"
+  | "Integraciones";
 
 const INITIAL_FORM_EMPRESA = {
   nombre_comercial: "",
@@ -98,6 +100,7 @@ function ConfiguracionContent() {
   const resolveInitialTab = (): ConfigTab => {
     if (!initialTabParam) return "Marca";
     const p = initialTabParam.toLowerCase();
+    if (p.includes("integrac") || p.includes("cfdi") || p.includes("csd") || p.includes("sat")) return "Integraciones";
     if (p.includes("suscrip") || p.includes("billing") || p.includes("plan")) return "Suscripcion";
     if (p.includes("sucursal")) return "Sucursales";
     if (p.includes("personal") || p.includes("usuario") || p.includes("equipo")) return "Personal";
@@ -491,6 +494,20 @@ function ConfiguracionContent() {
           >
             <Receipt size={15} className="text-[#1C3EFF]" />
             7. Suscripción
+          </button>
+        )}
+
+        {canManageBilling && (
+          <button
+            onClick={() => setActiveTab("Integraciones")}
+            className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+              activeTab === "Integraciones"
+                ? "bg-white text-slate-900 shadow-xs"
+                : "text-slate-600 hover:text-slate-900"
+            }`}
+          >
+            <Globe size={15} className="text-emerald-600" />
+            8. Integraciones
           </button>
         )}
       </div>
@@ -1088,6 +1105,13 @@ function ConfiguracionContent() {
         {/* ========================================================= */}
         {activeTab === "Suscripcion" && canManageBilling && (
           <TenantBillingPanel onNavigateTab={(tab) => setActiveTab(tab)} />
+        )}
+
+        {/* ========================================================= */}
+        {/* TAB 8: HUB DE INTEGRACIONES SELF-SERVE (CFDI, WA, POS)    */}
+        {/* ========================================================= */}
+        {activeTab === "Integraciones" && canManageBilling && (
+          <TenantIntegracionesHub />
         )}
       </main>
 
