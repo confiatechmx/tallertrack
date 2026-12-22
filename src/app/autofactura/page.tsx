@@ -177,13 +177,29 @@ function AutofacturaContent() {
                 UUID SAT: {data.facturaExistente.uuid_sat}
               </div>
             )}
+            <div className="grid grid-cols-2 gap-2.5">
+              <a
+                href={`/api/cfdi/download?id=${encodeURIComponent(data.facturaExistente.id)}&format=pdf&ordenId=${encodeURIComponent(ordenId)}&folio=${encodeURIComponent(folio)}`}
+                className="min-h-[48px] rounded-xl text-white text-xs font-bold flex items-center justify-center gap-2 transition-opacity hover:opacity-95"
+                style={{ backgroundColor: brandColor }}
+              >
+                <FileText className="w-4 h-4" />
+                Descargar PDF
+              </a>
+              <a
+                href={`/api/cfdi/download?id=${encodeURIComponent(data.facturaExistente.id)}&format=xml&ordenId=${encodeURIComponent(ordenId)}&folio=${encodeURIComponent(folio)}`}
+                className="min-h-[48px] rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-900 text-xs font-bold flex items-center justify-center gap-2"
+              >
+                <FileText className="w-4 h-4 text-slate-500" />
+                Descargar XML
+              </a>
+            </div>
             {data.facturaExistente.verification_url && (
               <a
                 href={data.facturaExistente.verification_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full min-h-[48px] rounded-xl text-white text-xs font-bold flex items-center justify-center gap-2 transition-opacity hover:opacity-95"
-                style={{ backgroundColor: brandColor }}
+                className="w-full min-h-[44px] rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center justify-center gap-2 transition-colors"
               >
                 <ExternalLink className="w-4 h-4" />
                 Verificar comprobante en SAT

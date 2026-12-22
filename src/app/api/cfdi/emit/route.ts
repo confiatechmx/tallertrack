@@ -6,7 +6,9 @@ import {
   buildCfdiInvoicePayload,
   computeTaxRate,
   facturapiRequest,
+  inferSatProductKey,
   mapPaymentMethodToSatForm,
+  SAT_PRODUCT_KEYS,
 } from "@/lib/facturapi";
 import { emitTallerTrackPulse } from "@/lib/pulse";
 
@@ -17,6 +19,71 @@ function getAdminSupabase() {
   return createAdminClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+interface OrderCfdiLine {
+  description: string;
+  quantity: number;
+  unitPriceWithTax: number;
+  productKey?: string;
+}
+
+function extractOrderCfdiLines(orden: any): { items: OrderCfdiLine[]; total: number } {
+  const items: OrderCfdiLine[] = [];
+
+  for (const s of orden.orden_servicio_servicios || []) {
+    if (s.estatus_aprobacion === "Diferido") continue;
+    const price = Number(s.precio_cobrado || 0);
+    if (price <= 0) continue;
+    const name = s.servicios_taller?.nombre || "Mano de obra / Servicio automotriz";
+    items.push({
+      description: name,
+      quantity: 1,
+      unitPriceWithTax: price,
+      productKey: SAT_PRODUCT_KEYS.SERVICIO_TALLER,
+    });
+  }
+
+  for (const r of orden.orden_servicio_refacciones || []) {
+    if (r.estatus_aprobacion === "Diferido" || r.es_cortesia) continue;
+    const qty = Math.max(1, Number(r.cantidad || 1));
+    const unit = Number(r.precio_unitario || 0);
+    const sub = Number(r.subtotal ?? qty * unit);
+    if (sub <= 0) continue;
+    const desc = r.nombre || "Refacción automotriz";
+    items.push({
+      description: desc,
+      quantity: qty,
+      unitPriceWithTax: Number((sub / qty).toFixed(2)),
+      productKey: inferSatProductKey(desc, "refaccion"),
+    });
+  }
+
+  const cotList = Array.isArray(orden.cotizaciones)
+    ? orden.cotizaciones
+    : orden.cotizaciones
+    ? [orden.cotizaciones]
+    : [];
+  for (const c of cotList) {
+    for (const det of c.detalles_cotizacion || []) {
+      if (det.estatus_aprobacion === "Diferido" || det.es_cortesia) continue;
+      const qty = Math.max(1, Number(det.cantidad || 1));
+      const sub = Number(det.subtotal || 0);
+      if (sub <= 0) continue;
+      const desc = det.notas || "Neumático / Llanta";
+      items.push({
+        description: desc,
+        quantity: qty,
+        unitPriceWithTax: Number((sub / qty).toFixed(2)),
+        productKey: SAT_PRODUCT_KEYS.LLANTAS,
+      });
+    }
+  }
+
+  const total = Number(
+    items.reduce((sum, i) => sum + i.quantity * i.unitPriceWithTax, 0).toFixed(2)
+  );
+  return { items, total };
 }
 
 export async function POST(req: NextRequest) {
@@ -99,7 +166,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    let items: Array<{ description: string; quantity: number; unitPriceWithTax: number }> = [];
+    let items: OrderCfdiLine[] = [];
     let formaPago = body.formaPago || "01";
     let ordenIdToLink: string | null = null;
 
@@ -107,18 +174,22 @@ export async function POST(req: NextRequest) {
       if (!body.ordenId) {
         return NextResponse.json({ error: "Falta ordenId para emitir CFDI individual." }, { status: 400 });
       }
-      const { data: orden } = await admin
+      const { data: orden, error: ordErr } = await admin
         .from("ordenes_servicio")
-        .select("id, folio, total, empresa_id, estatus")
+        .select(
+          `id, folio, empresa_id, estado, estatus_pago,
+           orden_servicio_servicios ( precio_cobrado, estatus_aprobacion, servicios_taller ( nombre ) ),
+           orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
+           cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
+        )
         .eq("id", body.ordenId)
         .eq("empresa_id", perfil.empresa_id)
         .maybeSingle();
 
-      if (!orden) {
+      if (ordErr || !orden) {
         return NextResponse.json({ error: "Orden no encontrada." }, { status: 404 });
       }
 
-      // Evitar doble timbrado en la misma orden
       const { data: existingInvoice } = await admin
         .from("facturas_cfdi")
         .select("id, uuid_sat")
@@ -135,22 +206,34 @@ export async function POST(req: NextRequest) {
 
       const { data: pagos } = await admin
         .from("pagos_orden")
-        .select("proveedor_pago, metodo_detalle")
-        .eq("orden_id", orden.id)
-        .limit(1);
+        .select("proveedor_pago, metodo_detalle, monto_total")
+        .eq("orden_id", orden.id);
 
       if (!body.formaPago && pagos?.[0]) {
         formaPago = mapPaymentMethodToSatForm(pagos[0].metodo_detalle || pagos[0].proveedor_pago);
       }
 
       ordenIdToLink = orden.id;
-      items = [
-        {
-          description: `Servicios y refacciones automotrices — Orden #${orden.folio || orden.id.slice(0, 6)}`,
-          quantity: 1,
-          unitPriceWithTax: Math.max(1, Number(orden.total || 0)),
-        },
-      ];
+      const extracted = extractOrderCfdiLines(orden);
+      if (extracted.items.length > 0) {
+        items = extracted.items;
+      } else {
+        const paidSum = (pagos || []).reduce((s, p) => s + Number(p.monto_total || 0), 0);
+        if (paidSum <= 0) {
+          return NextResponse.json(
+            { error: "La orden no tiene partidas aprobadas ni pagos registrados para facturar." },
+            { status: 409 }
+          );
+        }
+        items = [
+          {
+            description: `Servicios automotrices — Orden #${orden.folio}`,
+            quantity: 1,
+            unitPriceWithTax: paidSum,
+            productKey: SAT_PRODUCT_KEYS.SERVICIO_TALLER,
+          },
+        ];
+      }
     } else {
       // Factura Global: agrupa órdenes pagadas del mes en curso sin factura individual
       const monthStart = new Date();
@@ -160,10 +243,14 @@ export async function POST(req: NextRequest) {
       const [{ data: ordenesMes }, { data: facturadas }] = await Promise.all([
         admin
           .from("ordenes_servicio")
-          .select("id, folio, total")
+          .select(
+            `id, folio, estatus_pago,
+             orden_servicio_servicios ( precio_cobrado, estatus_aprobacion, servicios_taller ( nombre ) ),
+             orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
+             cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
+          )
           .eq("empresa_id", perfil.empresa_id)
           .gte("fecha_ingreso", monthStart.toISOString())
-          .gt("total", 0)
           .limit(200),
         admin
           .from("facturas_cfdi")
@@ -174,19 +261,23 @@ export async function POST(req: NextRequest) {
       ]);
 
       const invoicedIds = new Set((facturadas || []).map((f) => f.orden_id));
-      const pendingOrders = (ordenesMes || []).filter((o) => !invoicedIds.has(o.id));
+      const pendingOrders = (ordenesMes || [])
+        .filter((o) => !invoicedIds.has(o.id))
+        .map((o) => ({ folio: o.folio, id: o.id, total: extractOrderCfdiLines(o).total }))
+        .filter((o) => o.total > 0);
 
       if (pendingOrders.length === 0) {
         return NextResponse.json(
-          { error: "No hay órdenes pendientes sin facturar en el mes actual." },
+          { error: "No hay órdenes con importe pendiente sin facturar en el mes actual." },
           { status: 409 }
         );
       }
 
       items = pendingOrders.map((o) => ({
-        description: `Venta Público General — Nota #${o.folio || o.id.slice(0, 6)}`,
+        description: `Venta Público General — Nota #${o.folio}`,
         quantity: 1,
-        unitPriceWithTax: Number(o.total || 0),
+        unitPriceWithTax: o.total,
+        productKey: SAT_PRODUCT_KEYS.SERVICIO_TALLER,
       }));
       formaPago = "01";
     }

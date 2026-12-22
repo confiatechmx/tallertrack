@@ -4,7 +4,9 @@ import {
   buildCfdiInvoicePayload,
   computeTaxRate,
   facturapiRequest,
+  inferSatProductKey,
   mapPaymentMethodToSatForm,
+  SAT_PRODUCT_KEYS,
 } from "@/lib/facturapi";
 import { emitTallerTrackPulse } from "@/lib/pulse";
 
@@ -15,6 +17,67 @@ function getAdminSupabase() {
   return createAdminClient(url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+function computeOrderLines(orden: any) {
+  const items: Array<{
+    description: string;
+    quantity: number;
+    unitPriceWithTax: number;
+    productKey: string;
+  }> = [];
+
+  for (const s of orden.orden_servicio_servicios || []) {
+    if (s.estatus_aprobacion === "Diferido") continue;
+    const price = Number(s.precio_cobrado || 0);
+    if (price > 0) {
+      items.push({
+        description: s.servicios_taller?.nombre || "Mano de obra automotriz",
+        quantity: 1,
+        unitPriceWithTax: price,
+        productKey: SAT_PRODUCT_KEYS.SERVICIO_TALLER,
+      });
+    }
+  }
+  for (const r of orden.orden_servicio_refacciones || []) {
+    if (r.estatus_aprobacion === "Diferido" || r.es_cortesia) continue;
+    const qty = Math.max(1, Number(r.cantidad || 1));
+    const sub = Number(r.subtotal ?? qty * Number(r.precio_unitario || 0));
+    if (sub > 0) {
+      const desc = r.nombre || "Refacción automotriz";
+      items.push({
+        description: desc,
+        quantity: qty,
+        unitPriceWithTax: Number((sub / qty).toFixed(2)),
+        productKey: inferSatProductKey(desc, "refaccion"),
+      });
+    }
+  }
+  const cotList = Array.isArray(orden.cotizaciones)
+    ? orden.cotizaciones
+    : orden.cotizaciones
+    ? [orden.cotizaciones]
+    : [];
+  for (const c of cotList) {
+    for (const det of c.detalles_cotizacion || []) {
+      if (det.estatus_aprobacion === "Diferido" || det.es_cortesia) continue;
+      const qty = Math.max(1, Number(det.cantidad || 1));
+      const sub = Number(det.subtotal || 0);
+      if (sub > 0) {
+        items.push({
+          description: det.notas || "Neumático / Llanta",
+          quantity: qty,
+          unitPriceWithTax: Number((sub / qty).toFixed(2)),
+          productKey: SAT_PRODUCT_KEYS.LLANTAS,
+        });
+      }
+    }
+  }
+
+  const total = Number(
+    items.reduce((sum, i) => sum + i.quantity * i.unitPriceWithTax, 0).toFixed(2)
+  );
+  return { items, total };
 }
 
 export async function GET(req: NextRequest) {
@@ -36,7 +99,12 @@ export async function GET(req: NextRequest) {
 
     const { data: orden } = await admin
       .from("ordenes_servicio")
-      .select("id, folio, total, fecha_ingreso, empresa_id")
+      .select(
+        `id, folio, fecha_ingreso, empresa_id,
+         orden_servicio_servicios ( precio_cobrado, estatus_aprobacion, servicios_taller ( nombre ) ),
+         orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
+         cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
+      )
       .eq("id", ordenId)
       .maybeSingle();
 
@@ -47,24 +115,30 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const [{ data: empresa }, { data: fiscal }, { data: existing }] = await Promise.all([
-      admin
-        .from("empresas")
-        .select("nombre_comercial, logo_url, color_primario")
-        .eq("id", orden.empresa_id)
-        .maybeSingle(),
-      admin
-        .from("tenant_fiscal_config")
-        .select("autofactura_activa, autofactura_dias_limite, iva_frontera, modo, csd_cargado")
-        .eq("empresa_id", orden.empresa_id)
-        .maybeSingle(),
-      admin
-        .from("facturas_cfdi")
-        .select("id, uuid_sat, serie, folio, rfc_receptor, total, verification_url, created_at")
-        .eq("orden_id", orden.id)
-        .eq("estatus", "TIMBRADA")
-        .maybeSingle(),
-    ]);
+    const [{ data: empresa }, { data: fiscal }, { data: existing }, { data: pagos }] =
+      await Promise.all([
+        admin
+          .from("empresas")
+          .select("nombre_comercial, logo_url, color_primario")
+          .eq("id", orden.empresa_id)
+          .maybeSingle(),
+        admin
+          .from("tenant_fiscal_config")
+          .select("autofactura_activa, autofactura_dias_limite, iva_frontera, modo, csd_cargado")
+          .eq("empresa_id", orden.empresa_id)
+          .maybeSingle(),
+        admin
+          .from("facturas_cfdi")
+          .select("id, uuid_sat, serie, folio, rfc_receptor, total, verification_url, created_at")
+          .eq("orden_id", orden.id)
+          .eq("estatus", "TIMBRADA")
+          .maybeSingle(),
+        admin.from("pagos_orden").select("monto_total").eq("orden_id", orden.id),
+      ]);
+
+    const { total: linesTotal } = computeOrderLines(orden);
+    const paidSum = (pagos || []).reduce((s, p) => s + Number(p.monto_total || 0), 0);
+    const orderTotal = linesTotal > 0 ? linesTotal : paidSum;
 
     const diasLimite = fiscal?.autofactura_dias_limite || 30;
     const diasTranscurridos = Math.floor(
@@ -81,10 +155,10 @@ export async function GET(req: NextRequest) {
       orden: {
         id: orden.id,
         folio: orden.folio,
-        total: Number(orden.total || 0),
+        total: orderTotal,
         fecha: orden.fecha_ingreso,
       },
-      autofacturaDisponible: Boolean(fiscal?.autofactura_activa && dentroDePlazo),
+      autofacturaDisponible: Boolean(fiscal?.autofactura_activa && dentroDePlazo && orderTotal > 0),
       dentroDePlazo,
       diasLimite,
       ivaFrontera: Boolean(fiscal?.iva_frontera),
@@ -132,7 +206,12 @@ export async function POST(req: NextRequest) {
 
     const { data: orden } = await admin
       .from("ordenes_servicio")
-      .select("id, folio, total, fecha_ingreso, empresa_id")
+      .select(
+        `id, folio, fecha_ingreso, empresa_id,
+         orden_servicio_servicios ( precio_cobrado, estatus_aprobacion, servicios_taller ( nombre ) ),
+         orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
+         cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
+      )
       .eq("id", ordenId)
       .maybeSingle();
 
@@ -150,16 +229,12 @@ export async function POST(req: NextRequest) {
         .maybeSingle(),
       admin
         .from("pagos_orden")
-        .select("proveedor_pago, metodo_detalle")
-        .eq("orden_id", orden.id)
-        .limit(1),
+        .select("proveedor_pago, metodo_detalle, monto_total")
+        .eq("orden_id", orden.id),
     ]);
 
     if (existing) {
-      return NextResponse.json(
-        { error: "Esta nota ya fue facturada previamente." },
-        { status: 409 }
-      );
+      return NextResponse.json({ error: "Esta nota ya fue facturada previamente." }, { status: 409 });
     }
 
     if (!fiscal?.autofactura_activa) {
@@ -187,7 +262,25 @@ export async function POST(req: NextRequest) {
       ? mapPaymentMethodToSatForm(pagos[0].metodo_detalle || pagos[0].proveedor_pago)
       : "01";
     const taxRate = computeTaxRate(Boolean(fiscal.iva_frontera));
-    const totalNum = Math.max(1, Number(orden.total || 0));
+    const extracted = computeOrderLines(orden);
+    const paidSum = (pagos || []).reduce((s, p) => s + Number(p.monto_total || 0), 0);
+    const totalNum = extracted.total > 0 ? extracted.total : paidSum;
+
+    if (totalNum <= 0) {
+      return NextResponse.json({ error: "La nota no tiene importe facturable." }, { status: 409 });
+    }
+
+    const items =
+      extracted.items.length > 0
+        ? extracted.items
+        : [
+            {
+              description: `Servicios automotrices — Orden #${orden.folio}`,
+              quantity: 1,
+              unitPriceWithTax: totalNum,
+              productKey: SAT_PRODUCT_KEYS.SERVICIO_TALLER,
+            },
+          ];
 
     const payload = buildCfdiInvoicePayload({
       tipo: "INDIVIDUAL",
@@ -196,13 +289,7 @@ export async function POST(req: NextRequest) {
       formaPago,
       serie: fiscal.serie_cfdi,
       ivaFrontera: Boolean(fiscal.iva_frontera),
-      items: [
-        {
-          description: `Servicios y refacciones automotrices — Orden #${orden.folio || orden.id.slice(0, 6)}`,
-          quantity: 1,
-          unitPriceWithTax: totalNum,
-        },
-      ],
+      items,
     });
 
     const invoice = await facturapiRequest<{
@@ -243,7 +330,7 @@ export async function POST(req: NextRequest) {
         estatus: "TIMBRADA",
         modo: fiscal.modo,
         verification_url: invoice.verification_url || null,
-        metadata: { source: "autofactura_qr" },
+        metadata: { source: "autofactura_qr", items_count: items.length },
       })
       .select()
       .single();

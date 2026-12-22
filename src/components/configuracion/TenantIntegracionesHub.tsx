@@ -561,18 +561,30 @@ export function TenantIntegracionesHub() {
                       ${Number(f.total || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                     </td>
                     <td className="py-2.5 text-right">
-                      {f.verification_url ? (
+                      <div className="inline-flex items-center gap-2.5">
                         <a
-                          href={f.verification_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 text-[#1C3EFF] font-bold hover:underline"
+                          href={`/api/cfdi/download?id=${encodeURIComponent(f.id)}&format=pdf`}
+                          className="text-slate-700 font-bold hover:text-[#1C3EFF] hover:underline"
                         >
-                          SAT <ExternalLink className="w-3 h-3" />
+                          PDF
                         </a>
-                      ) : (
-                        <span className="text-slate-400">—</span>
-                      )}
+                        <a
+                          href={`/api/cfdi/download?id=${encodeURIComponent(f.id)}&format=xml`}
+                          className="text-slate-700 font-bold hover:text-[#1C3EFF] hover:underline"
+                        >
+                          XML
+                        </a>
+                        {f.verification_url && (
+                          <a
+                            href={f.verification_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-0.5 text-[#1C3EFF] font-bold hover:underline"
+                          >
+                            SAT <ExternalLink className="w-3 h-3" />
+                          </a>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}

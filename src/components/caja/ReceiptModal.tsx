@@ -852,8 +852,22 @@ export function ReceiptModal({
         </div>
       </div>
 
+      {autofacturaQrDataUrl && (
+        <div className="flex flex-col items-center gap-1 border-t border-dashed border-slate-200 pt-2.5 text-center">
+          <img
+            src={autofacturaQrDataUrl}
+            alt="QR Autofactura CFDI 4.0"
+            className="w-20 h-20 rounded border border-slate-200"
+          />
+          <p className="text-[9px] font-bold text-slate-700 uppercase">Autofacturación CFDI 4.0</p>
+          <p className="text-[8px] text-slate-500">Escanea para emitir tu factura fiscal</p>
+        </div>
+      )}
+
       <div className="text-center text-[9px] text-slate-400 border-t border-slate-200 pt-2 flex flex-col gap-0.5">
-        <p className="font-bold text-slate-600">Póliza de Garantía: 30 días o 1,000 km</p>
+        <p className="font-bold text-slate-600">
+          {empresa?.terminos_condiciones ? "Garantía según póliza del taller" : "Póliza de Garantía: 60 días naturales (NOM-174)"}
+        </p>
         <p>¡Gracias por su preferencia!</p>
       </div>
     </div>

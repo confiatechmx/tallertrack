@@ -12,6 +12,8 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { toast } from "sonner";
+import { createClient } from "@/lib/supabase/client";
+import { useTenant } from "@/context/TenantContext";
 import { ConcurrencyService } from "@/services/concurrencyService";
 import {
   computeTireOuterDiameterMm,
@@ -32,6 +34,7 @@ export function LlanteroProTools<T extends TireMeasureLike>({
   inventory,
   onRefresh,
 }: LlanteroProToolsProps<T>) {
+  const { empresa, sucursalActiva, perfil } = useTenant();
   const [tool, setTool] = useState<ToolTab>("EQUIVALENCIAS");
 
   // 1. Calculadora de Equivalencias (±3%)
@@ -76,6 +79,29 @@ export function LlanteroProTools<T extends TireMeasureLike>({
     }
     setWalkSubmitting(true);
     try {
+      const supabase = createClient();
+
+      // 1. Verificar turno de Caja abierto para que la venta sume al Corte Z
+      let turnoQuery = supabase
+        .from("caja_turnos")
+        .select("id, sucursal_id")
+        .eq("estado", "ABIERTO")
+        .order("fecha_apertura", { ascending: false })
+        .limit(1);
+      if (sucursalActiva?.id) {
+        turnoQuery = turnoQuery.eq("sucursal_id", sucursalActiva.id);
+      }
+      const { data: turnosAbiertos } = await turnoQuery;
+      const turnoActivo = turnosAbiertos?.[0];
+
+      if (!turnoActivo) {
+        toast.error(
+          "Abre primero un turno en Caja para que esta venta rápida se refleje correctamente en el Corte Z."
+        );
+        return;
+      }
+
+      // 2. Descontar stock de forma atómica
       const res = await ConcurrencyService.ajustarStock({
         llantaId: selectedWalkTire.id,
         delta: -walkQty,
@@ -85,9 +111,37 @@ export function LlanteroProTools<T extends TireMeasureLike>({
         toast.error(res.message || "No se pudo descontar el inventario.");
         return;
       }
+
+      // 3. Registrar ingreso en caja_movimientos ligado al turno activo (entra directo al Corte Z)
       const total = walkQty * Number(selectedWalkTire.precio_venta || 0);
+      const concepto = `Venta mostrador (Walk-in): ${walkQty}x ${selectedWalkTire.marca} ${selectedWalkTire.ancho}/${selectedWalkTire.perfil} R${selectedWalkTire.rin}`;
+
+      const { error: movErr } = await supabase.from("caja_movimientos").insert({
+        empresa_id: empresa?.id,
+        sucursal_id: turnoActivo.sucursal_id || sucursalActiva?.id || null,
+        caja_turno_id: turnoActivo.id,
+        tipo: "Ingreso Extra",
+        categoria: "Venta Mostrador Llantas",
+        concepto,
+        metodo: walkMethod,
+        monto: total,
+        responsable: perfil?.nombre || "Mostrador",
+        usuario_id: perfil?.id || null,
+      });
+
+      if (movErr) {
+        // Revertir stock si falló el registro contable en caja
+        await ConcurrencyService.ajustarStock({
+          llantaId: selectedWalkTire.id,
+          delta: walkQty,
+          permitirNegativo: true,
+        });
+        toast.error(`No se pudo registrar en Caja (stock revertido): ${movErr.message}`);
+        return;
+      }
+
       toast.success(
-        `Venta rápida registrada: ${walkQty}x ${selectedWalkTire.marca} ${selectedWalkTire.ancho}/${selectedWalkTire.perfil} R${selectedWalkTire.rin} · $${total.toLocaleString("es-MX")} MXN (${walkMethod})`
+        `Venta registrada en Caja y Corte Z: ${walkQty}x ${selectedWalkTire.marca} · $${total.toLocaleString("es-MX")} MXN (${walkMethod})`
       );
       await onRefresh();
     } finally {
@@ -119,6 +173,7 @@ export function LlanteroProTools<T extends TireMeasureLike>({
     }
     setApplyingBlind(true);
     try {
+      const supabase = createClient();
       let applied = 0;
       for (const item of toAdjust) {
         const res = await ConcurrencyService.ajustarStock({
@@ -126,10 +181,28 @@ export function LlanteroProTools<T extends TireMeasureLike>({
           delta: item.delta,
           permitirNegativo: false,
         });
-        if (res.success) applied++;
+        if (res.success) {
+          applied++;
+          if (empresa?.id) {
+            await supabase.from("audit_logs").insert({
+              empresa_id: empresa.id,
+              usuario_id: perfil?.id || null,
+              accion: "UPDATE",
+              tabla: "inventario_llantas_base",
+              registro_id: item.tire.id,
+              datos_anteriores: { stock_actual: item.tire.stock_actual },
+              datos_nuevos: {
+                stock_actual: item.physical,
+                delta: item.delta,
+                motivo: blindReason,
+                medida: `${item.tire.ancho}/${item.tire.perfil} R${item.tire.rin}`,
+              },
+            });
+          }
+        }
       }
       toast.success(
-        `Conteo aplicado (${blindReason}): ${applied} SKU(s) ajustados en inventario.`
+        `Conteo auditado (${blindReason}): ${applied} SKU(s) ajustados en inventario.`
       );
       setBlindCounts({});
       setRevealSystemStock(false);
