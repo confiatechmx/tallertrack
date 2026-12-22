@@ -7,40 +7,57 @@ on:
 
 jobs:
   pg-dump-backup:
-    name: Snapshot Nocturno PostgreSQL (30 días retención)
+    name: Snapshot Nocturno PostgreSQL public + auth (30 días retención)
     runs-on: ubuntu-latest
 
     steps:
       - name: Check SUPABASE_DB_URL secret
-        id: check_secret
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          N1D_PULSE_ENDPOINT: ${{ secrets.N1D_PULSE_ENDPOINT }}
+          CONFIATECH_PULSE_SECRET: ${{ secrets.CONFIATECH_PULSE_SECRET }}
         run: |
           if [ -z "$DB_URL" ]; then
-            echo "enabled=false" >> $GITHUB_OUTPUT
-            echo "SUPABASE_DB_URL no configurado aún. Agrega el Connection String (Session Pooler / Direct) en GitHub Secrets."
-          else
-            echo "enabled=true" >> $GITHUB_OUTPUT
+            echo "::error::SUPABASE_DB_URL no está configurado. El backup nocturno NO se ejecutó."
+            if [ -n "$N1D_PULSE_ENDPOINT" ] && [ -n "$CONFIATECH_PULSE_SECRET" ]; then
+              curl -sS -X POST "$N1D_PULSE_ENDPOINT" \
+                -H "Content-Type: application/json" \
+                -H "x-confiatech-secret: $CONFIATECH_PULSE_SECRET" \
+                -d '{"venture":"tallertrack","tipo_evento":"ERROR_P1","nivel_severidad":"CRITICAL","payload":{"source":"backup-daily.yml","error":"SUPABASE_DB_URL missing"}}' || true
+            fi
+            exit 1
           fi
 
       - name: Install PostgreSQL client
-        if: steps.check_secret.outputs.enabled == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
 
       - name: Dump public & auth schemas
-        if: steps.check_secret.outputs.enabled == 'true'
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
+          set -o pipefail
           DATE_TAG=$(date -u +"%Y-%m-%d_%H-%M")
-          pg_dump "$DB_URL" --no-owner --no-privileges --schema=public | gzip > "tallertrack_public_${DATE_TAG}.sql.gz"
+          pg_dump "$DB_URL" --no-owner --no-privileges --schema=public --schema=auth | gzip > "tallertrack_full_${DATE_TAG}.sql.gz"
+          ls -lh tallertrack_full_*.sql.gz
 
       - name: Upload private backup artifact
-        if: steps.check_secret.outputs.enabled == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: tallertrack-db-backup-${{ github.run_id }}
-          path: tallertrack_public_*.sql.gz
+          path: tallertrack_full_*.sql.gz
           retention-days: 30
+
+      - name: Notify N1D+ on failure
+        if: failure()
+        env:
+          N1D_PULSE_ENDPOINT: ${{ secrets.N1D_PULSE_ENDPOINT }}
+          CONFIATECH_PULSE_SECRET: ${{ secrets.CONFIATECH_PULSE_SECRET }}
+        run: |
+          if [ -n "$N1D_PULSE_ENDPOINT" ] && [ -n "$CONFIATECH_PULSE_SECRET" ]; then
+            curl -sS -X POST "$N1D_PULSE_ENDPOINT" \
+              -H "Content-Type: application/json" \
+              -H "x-confiatech-secret: $CONFIATECH_PULSE_SECRET" \
+              -d '{"venture":"tallertrack","tipo_evento":"ERROR_P1","nivel_severidad":"CRITICAL","payload":{"source":"backup-daily.yml","error":"pg_dump workflow failed"}}' || true
+          fi

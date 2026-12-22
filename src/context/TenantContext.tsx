@@ -410,10 +410,8 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
 
     if (typeof window !== "undefined") {
       window.addEventListener("tallertrack:empresa_changed", handleEmpresaChanged);
-      window.addEventListener("autolisto:empresa_changed", handleEmpresaChanged);
       return () => {
         window.removeEventListener("tallertrack:empresa_changed", handleEmpresaChanged);
-        window.removeEventListener("autolisto:empresa_changed", handleEmpresaChanged);
       };
     }
   }, [loadTenant]);

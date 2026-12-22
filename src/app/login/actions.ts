@@ -155,20 +155,13 @@ export async function loginDemo() {
 
   const supabase = await createClient()
 
-  // Intento con credenciales oficiales TallerTrack
-  let { error } = await supabase.auth.signInWithPassword({
-    email: 'demo@tallertrack.com',
-    password: 'TallerTrack2026!',
+  // Intento con credenciales oficiales TallerTrack (configurables vía env vars)
+  const demoEmail = process.env.DEMO_ACCOUNT_EMAIL || 'demo@tallertrack.com'
+  const demoPassword = process.env.DEMO_ACCOUNT_PASSWORD || 'TallerTrack2026!'
+  const { error } = await supabase.auth.signInWithPassword({
+    email: demoEmail,
+    password: demoPassword,
   })
-
-  // Retrocompatibilidad con entorno Supabase existente
-  if (error) {
-    const fallback = await supabase.auth.signInWithPassword({
-      email: 'demo@autolisto.mx',
-      password: 'AutoListo2026!',
-    })
-    error = fallback.error
-  }
 
   if (error) {
     redirect('/login?message=Error+al+iniciar+modo+demo')

@@ -411,7 +411,6 @@ export const saasHqService = {
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('tallertrack:empresa_changed', { detail: impersonationData }))
-      window.dispatchEvent(new CustomEvent('autolisto:empresa_changed', { detail: impersonationData }))
     }
 
     return impersonationData
@@ -442,7 +441,6 @@ export const saasHqService = {
 
     if (typeof window !== 'undefined') {
       window.dispatchEvent(new CustomEvent('tallertrack:empresa_changed', { detail: null }))
-      window.dispatchEvent(new CustomEvent('autolisto:empresa_changed', { detail: null }))
     }
   },
 

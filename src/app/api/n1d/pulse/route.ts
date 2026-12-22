@@ -4,6 +4,25 @@ import { emitTallerTrackPulse, type TallerPulseSeverity } from "@/lib/pulse";
 
 const ALLOWED_EVENTS = new Set(["POS_CUT_CLOSED", "ERROR_P1", "SENTRY_ERROR", "CHURN_RISK"]);
 
+// Rate limit ligero en memoria (por instancia serverless) para eventos anónimos de error
+const RATE_WINDOW_MS = 60_000;
+const RATE_MAX_REQUESTS = 10;
+const anonHits = new Map<string, { count: number; resetAt: number }>();
+
+function checkAnonRateLimit(key: string): boolean {
+  const now = Date.now();
+  const entry = anonHits.get(key);
+  if (!entry || now > entry.resetAt) {
+    anonHits.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return true;
+  }
+  if (entry.count >= RATE_MAX_REQUESTS) {
+    return false;
+  }
+  entry.count += 1;
+  return true;
+}
+
 /**
  * Puente server-side para que flujos de TallerTrack:
  * 1) Persistan telemetría en `hq_telemetry_events` (visible en admin.tallertrack.com)
@@ -24,17 +43,38 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = await createClient();
-    let userEmpresaId: string | null = body.empresa_id || null;
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
 
-    // Para eventos operativos (Corte Z, Churn Risk), exigir sesión autenticada de Supabase
+    let userEmpresaId: string | null = null;
+
+    // Para eventos operativos (Corte Z, Churn Risk), exigir sesión autenticada y pertenencia real
     if (tipo_evento !== "ERROR_P1" && tipo_evento !== "SENTRY_ERROR") {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
       if (!user) {
         return NextResponse.json({ ok: false, error: "No autenticado" }, { status: 401 });
       }
-      if (!userEmpresaId) {
+      const { data: perfil } = await supabase
+        .from("perfiles")
+        .select("empresa_id, rol")
+        .eq("id", user.id)
+        .maybeSingle();
+
+      const rolUpper = String(perfil?.rol || "").toUpperCase();
+      const isSuperAdmin = rolUpper === "SUPERADMIN";
+
+      if (body.empresa_id && !isSuperAdmin && body.empresa_id !== perfil?.empresa_id) {
+        return NextResponse.json({ ok: false, error: "Empresa no autorizada" }, { status: 403 });
+      }
+      userEmpresaId = isSuperAdmin ? body.empresa_id || perfil?.empresa_id || null : perfil?.empresa_id || null;
+    } else {
+      // Eventos de error anónimos: aplicar rate limit por IP y no confiar en body.empresa_id sin sesión
+      if (!user) {
+        const ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+        if (!checkAnonRateLimit(ip)) {
+          return NextResponse.json({ ok: false, error: "Rate limit exceeded" }, { status: 429 });
+        }
+      } else {
         const { data: perfil } = await supabase
           .from("perfiles")
           .select("empresa_id")
@@ -54,17 +94,19 @@ export async function POST(req: NextRequest) {
     const n1dResult = await emitTallerTrackPulse(tipo_evento, severidad, payload);
 
     // 2. Persistir localmente en TallerTrack HQ (`hq_telemetry_events`)
-    try {
-      await supabase.from("hq_telemetry_events").insert({
-        empresa_id: userEmpresaId,
-        tipo_evento,
-        nivel_severidad: severidad,
-        origen: "TALLERTRACK_APP",
-        payload,
-        n1d_dispatched: Boolean(n1dResult.ok),
-      });
-    } catch {
-      // No bloquear respuesta del pulso si falla persistencia local
+    if (user) {
+      try {
+        await supabase.from("hq_telemetry_events").insert({
+          empresa_id: userEmpresaId,
+          tipo_evento,
+          nivel_severidad: severidad,
+          origen: "TALLERTRACK_APP",
+          payload,
+          n1d_dispatched: Boolean(n1dResult.ok),
+        });
+      } catch {
+        // No bloquear respuesta del pulso si falla persistencia local
+      }
     }
 
     return NextResponse.json(

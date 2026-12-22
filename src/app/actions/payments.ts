@@ -103,27 +103,20 @@ export async function generatePaymentLink(
     let externalTransactionId = '';
     let cuotas: CuotaSimulation[] | undefined;
 
-    if (proveedor === 'Mercado Pago') {
-      // Mock / Sandbox URL de Mercado Pago
-      externalTransactionId = `mp_pref_${timestamp}`;
-      paymentUrl = `https://www.mercadopago.com.mx/checkout/v1/redirect?pref_id=${externalTransactionId}&order=${ordenId}&amount=${monto}`;
-    } else if (proveedor === 'Stripe') {
-      // Mock / Sandbox URL de Stripe Checkout
-      externalTransactionId = `cs_stripe_${timestamp}`;
-      paymentUrl = `https://checkout.stripe.com/pay/${externalTransactionId}#amount=${monto}`;
-    } else if (proveedor === 'KueskiPay') {
-      externalTransactionId = `kueski_${timestamp}`;
-      paymentUrl = `https://pay.kueskipay.com/checkout/${externalTransactionId}?order=${ordenId}&amount=${monto}`;
-      cuotas = await simularCuotasBNPL(monto, 'KueskiPay');
-    } else if (proveedor === 'Atrato') {
-      externalTransactionId = `atrato_${timestamp}`;
-      paymentUrl = `https://checkout.atratopago.com/solicitud/${externalTransactionId}?order=${ordenId}&amount=${monto}`;
-      cuotas = await simularCuotasBNPL(monto, 'Atrato');
-    } else {
-      // Efectivo o Transferencia: URL de comprobante
-      externalTransactionId = `manual_${timestamp}`;
-      paymentUrl = `https://tallertrack.com/recibo/${ordenId}?t=${timestamp}`;
+    if (proveedor !== 'Efectivo' && proveedor !== 'Transferencia') {
+      return {
+        success: false,
+        error: 'GATEWAY_NOT_CONFIGURED',
+        simulacion_cuotas:
+          proveedor === 'KueskiPay' || proveedor === 'Atrato'
+            ? await simularCuotasBNPL(monto, proveedor)
+            : undefined,
+      };
     }
+
+    // Efectivo o Transferencia: URL de comprobante
+    externalTransactionId = `manual_${timestamp}`;
+    paymentUrl = `https://tallertrack.com/orden/${ordenId}/imprimir`;
 
     // Generar código QR en base64 de alta resolución
     const qrDataUrl = await QRCode.toDataURL(paymentUrl, {
@@ -135,30 +128,6 @@ export async function generatePaymentLink(
       },
       errorCorrectionLevel: 'M',
     });
-
-    // Guardar el intento de pago en `pagos_orden` como "Procesando" si es pasarela digital
-    if (proveedor !== 'Efectivo' && proveedor !== 'Transferencia') {
-      const { data: configRow } = await supabase
-        .from('configuracion_pagos')
-        .select('comision_porcentaje')
-        .eq('proveedor', proveedor)
-        .maybeSingle();
-
-      const pctComision = Number(configRow?.comision_porcentaje || 3.5);
-      const comisionMonto = Number(((monto * pctComision) / 100).toFixed(2));
-
-      await supabase.from('pagos_orden').insert({
-        orden_servicio_id: ordenId,
-        sucursal_id: sucursalId || null,
-        monto_total: monto,
-        proveedor_pago: proveedor,
-        metodo_detalle: `${proveedor} Link / QR`,
-        referencia: externalTransactionId,
-        estatus: 'Procesando',
-        comision_pasarela: comisionMonto,
-        fecha_pago: new Date().toISOString(),
-      });
-    }
 
     revalidatePath('/(dashboard)/tablero', 'page');
     revalidatePath('/(dashboard)/caja', 'page');

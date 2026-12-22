@@ -1797,8 +1797,8 @@ export default function OrdenCustomerPortalPage() {
                     </div>
                   )}
 
-                  {/* Online Payment & BNPL Options Card */}
-                  {financials.saldoPorLiquidar > 0 && (
+                  {/* Online Payment & BNPL Options Card (deshabilitado hasta conectar pasarelas reales en Etapa 4 y evitar CLABE/links mock) */}
+                  {false && financials.saldoPorLiquidar > 0 && (
                     <div className="mt-4 pt-4 border-t border-slate-200">
                       <div className="flex items-center justify-between mb-2">
                         <span className="text-xs font-bold uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
