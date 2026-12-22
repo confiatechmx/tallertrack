@@ -4,6 +4,7 @@ import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   ShieldCheck,
   Building2,
+  LifeBuoy,
   Search,
   RefreshCw,
   Plus,
@@ -32,13 +33,14 @@ import SuperAdminAuditDrawer from "./SuperAdminAuditDrawer";
 import TenantsManagementModal from "../auth/TenantsManagementModal";
 import HqMfaGuardBanner from "./HqMfaGuardBanner";
 import HqTelemetryPanel from "./HqTelemetryPanel";
+import { HqSoportePanel } from "./HqSoportePanel";
 import { useRouter } from "next/navigation";
 
 const PLAN_MONTHLY_VALUES: Record<string, number> = {
-  STARTER: 1499,
-  BASICO: 1499,
-  PRO: 3999,
-  ENTERPRISE: 9999,
+  STARTER: 1290,
+  BASICO: 1290,
+  PRO: 2290,
+  ENTERPRISE: 4490,
 };
 
 export default function TallerTrackHQView() {
@@ -49,7 +51,7 @@ export default function TallerTrackHQView() {
   const [filtroPlan, setFiltroPlan] = useState<string>("TODOS");
   const [filtroAmbiente, setFiltroAmbiente] = useState<string>("TODOS");
   const [filtroEstatus, setFiltroEstatus] = useState<string>("TODOS");
-  const [activeTab, setActiveTab] = useState<"TALLERES" | "TELEMETRIA">("TALLERES");
+  const [activeTab, setActiveTab] = useState<"TALLERES" | "TELEMETRIA" | "SOPORTE">("TALLERES");
   const [showMrrBreakdown, setShowMrrBreakdown] = useState(false);
   const mrrCardRef = useRef<HTMLDivElement>(null);
 
@@ -418,10 +420,24 @@ export default function TallerTrackHQView() {
           <Activity className="h-3.5 w-3.5" />
           <span>Telemetría & Alertas</span>
         </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("SOPORTE")}
+          className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer ${
+            activeTab === "SOPORTE"
+              ? "bg-blue-600 text-white shadow-md shadow-blue-600/20"
+              : "bg-slate-900 text-slate-400 hover:text-white border border-slate-800"
+          }`}
+        >
+          <LifeBuoy className="h-3.5 w-3.5" />
+          <span>Soporte</span>
+        </button>
       </div>
 
       {activeTab === "TELEMETRIA" ? (
         <HqTelemetryPanel empresasMap={empresasMap} />
+      ) : activeTab === "SOPORTE" ? (
+        <HqSoportePanel empresasMap={empresasMap} />
       ) : (
       <>
       {/* Filtros y Búsqueda */}

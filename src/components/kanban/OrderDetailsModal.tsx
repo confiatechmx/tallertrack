@@ -2910,6 +2910,7 @@ export function OrderDetailsModal({
 
         const res = await MultiPaymentService.registrarPagosOrdenMulti({
           ordenId: order.id,
+          empresaId: order.empresa_id || empresa?.id || null,
           sucursalId: targetSucursalId,
           pagos: splitPayments,
         });

@@ -747,6 +747,7 @@ export default function CajaPage() {
 
         const res = await MultiPaymentService.registrarPagosOrdenMulti({
           ordenId: activeOrder.id,
+          empresaId: activeOrder.empresa_id || empresa?.id || null,
           sucursalId: targetSucursalId,
           pagos: splitPayments,
         });

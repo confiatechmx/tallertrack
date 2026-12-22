@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@/lib/supabase/client";
 
 export type BusinessProfile = "llantera_servicio_rapido" | "mecanica_general" | "hibrido";
 export type CajaMode = "SIMPLE" | "DUAL";
@@ -65,6 +65,7 @@ export const tenantSettingsService = {
       return { empresa_id: "", ...DEFAULT_TENANT_SETTINGS };
     }
 
+    const supabase = createClient();
     const { data, error } = await supabase
       .from("tenant_settings")
       .select("*")
@@ -103,6 +104,7 @@ export const tenantSettingsService = {
       return { success: false, error: "empresaId requerido" };
     }
 
+    const supabase = createClient();
     const { error } = await supabase
       .from("tenant_settings")
       .upsert(

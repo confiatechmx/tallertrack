@@ -5,6 +5,7 @@ import * as Sentry from "@sentry/nextjs";
 import { createClient } from "@/lib/supabase/client";
 import { saasHqService, ImpersonationSession } from "@/services/saasHqService";
 import { tenantDomainService, TenantDomainInfo } from "@/services/tenantDomainService";
+import { tenantSettingsService, type TenantSettings } from "@/services/tenantSettingsService";
 import { parseTenantFromHost } from "@/lib/tenantRouting";
 
 export interface EmpresaConfig {
@@ -88,6 +89,7 @@ export const WHITE_LABEL_PRESETS = [
 
 interface TenantContextValue {
   empresa: EmpresaConfig | null;
+  settings: TenantSettings | null;
   sucursales: Sucursal[];
   sucursalActiva: Sucursal | null;
   setSucursalActivaId: (id: string | null) => void;
@@ -177,6 +179,7 @@ function getInitialEmpresa(): EmpresaConfig {
 
 const TenantContext = createContext<TenantContextValue>({
   empresa: DEFAULT_EMPRESA,
+  settings: null,
   sucursales: [],
   sucursalActiva: null,
   setSucursalActivaId: () => {},
@@ -200,6 +203,7 @@ export function applyThemeCssVariables(primaryColor: string, sidebarColor: strin
 
 export function TenantProvider({ children }: { children: React.ReactNode }) {
   const [empresa, setEmpresa] = useState<EmpresaConfig | null>(() => getInitialEmpresa());
+  const [settings, setSettings] = useState<TenantSettings | null>(null);
   const [sucursales, setSucursales] = useState<Sucursal[]>([]);
   const [sucursalActivaId, setSucursalActivaIdState] = useState<string | null>(null);
   const [perfil, setPerfil] = useState<UserPerfil | null>(null);
@@ -355,6 +359,10 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           custom_metadata: empData.custom_metadata || {},
         };
         setEmpresa(merged);
+        tenantSettingsService
+          .getSettings(merged.id)
+          .then((ts) => setSettings(ts))
+          .catch(() => setSettings(null));
         Sentry.setTag("empresa_id", merged.id);
         if (merged.subdominio) Sentry.setTag("tenant_subdominio", merged.subdominio);
         if (userProfile) {
@@ -506,6 +514,7 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
     <TenantContext.Provider
       value={{
         empresa,
+        settings,
         sucursales,
         sucursalActiva,
         setSucursalActivaId,
