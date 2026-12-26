@@ -216,10 +216,10 @@ export function KanbanBoard() {
           )
         `
         )
-        .eq("empresa_id", empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294")
+        .eq("empresa_id", empresa?.id || "")
         .order("folio", { ascending: false })
         .limit(100),
-      supabase.from("empleados").select("id, nombre, color_avatar, rol").eq("empresa_id", empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294").eq("activo", true),
+      supabase.from("empleados").select("id, nombre, color_avatar, rol").eq("empresa_id", empresa?.id || "").eq("activo", true),
     ]);
 
     if (empData) {
@@ -449,7 +449,7 @@ export function KanbanBoard() {
 
       if (isOffline) {
         await offlineSyncService.enqueueMutation({
-          empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+          empresa_id: empresa?.id || "",
           sucursal_id: order.sucursalId || sucursalActiva?.id,
           mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
           entity_id: order.id,
@@ -468,7 +468,7 @@ export function KanbanBoard() {
             if (isNetworkError(error)) {
               console.warn("Fallo de red al mover orden, encolando en Outbox:", error);
               await offlineSyncService.enqueueMutation({
-                empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+                empresa_id: empresa?.id || "",
                 sucursal_id: order.sucursalId || sucursalActiva?.id,
                 mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
                 entity_id: order.id,
@@ -489,7 +489,7 @@ export function KanbanBoard() {
         } catch (err: any) {
           if (isNetworkError(err)) {
             await offlineSyncService.enqueueMutation({
-              empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+              empresa_id: empresa?.id || "",
               sucursal_id: order.sucursalId || sucursalActiva?.id,
               mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
               entity_id: order.id,
@@ -518,7 +518,7 @@ export function KanbanBoard() {
 
     if (isOffline) {
       await offlineSyncService.enqueueMutation({
-        empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+        empresa_id: empresa?.id || "",
         sucursal_id: sucursalActiva?.id,
         mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
         entity_id: orderId,
@@ -530,7 +530,7 @@ export function KanbanBoard() {
       if (error) {
         if (isNetworkError(error)) {
           await offlineSyncService.enqueueMutation({
-            empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+            empresa_id: empresa?.id || "",
             sucursal_id: sucursalActiva?.id,
             mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
             entity_id: orderId,
@@ -566,7 +566,7 @@ export function KanbanBoard() {
 
       if (isOffline) {
         await offlineSyncService.enqueueMutation({
-          empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+          empresa_id: empresa?.id || "",
           sucursal_id: sucursalActiva?.id,
           mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
           entity_id: orderId,
@@ -582,7 +582,7 @@ export function KanbanBoard() {
         if (error) {
           if (isNetworkError(error)) {
             await offlineSyncService.enqueueMutation({
-              empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+              empresa_id: empresa?.id || "",
               sucursal_id: sucursalActiva?.id,
               mutation_type: "ACTUALIZAR_ESTADO_ORDEN",
               entity_id: orderId,

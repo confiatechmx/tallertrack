@@ -663,7 +663,7 @@ export function OrderDetailsModal({
       );
 
       const validCuentas = (cuentasBancariasData as any[]) || [];
-      const targetEmpresaId = orderData.empresa_id || empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294";
+      const targetEmpresaId = orderData.empresa_id || empresa?.id || "";
       const filteredCuentas = validCuentas.filter(
         (cb) => !cb.empresa_id || cb.empresa_id === targetEmpresaId
       );
@@ -2333,7 +2333,7 @@ export function OrderDetailsModal({
           orden_servicio_refacciones: [...(prev.orden_servicio_refacciones || []), localItem],
         }));
         await offlineSyncService.enqueueMutation({
-          empresa_id: targetEmpresaId || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+          empresa_id: targetEmpresaId || "",
           sucursal_id: order?.sucursal_id,
           mutation_type: "AGREGAR_ITEM_ORDEN",
           entity_id: localId,
@@ -2379,7 +2379,7 @@ export function OrderDetailsModal({
             orden_servicio_refacciones: [...(prev.orden_servicio_refacciones || []), localItem],
           }));
           await offlineSyncService.enqueueMutation({
-            empresa_id: targetEmpresaId || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+            empresa_id: targetEmpresaId || "",
             sucursal_id: order?.sucursal_id,
             mutation_type: "AGREGAR_ITEM_ORDEN",
             entity_id: localId,

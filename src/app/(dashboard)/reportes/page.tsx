@@ -113,15 +113,15 @@ export default function ReportesPage() {
           vehiculos ( marca, modelo, anio ),
           mecanico:empleados!ordenes_servicio_mecanico_id_fkey ( id, nombre ),
           orden_servicio_servicios (
-            id, precio_cobrado, horas_labor, mecanico_id, estatus_aprobacion,
+            id, cantidad, precio_cobrado, horas_labor, mecanico_id, es_cortesia, concepto_personalizado, estatus_aprobacion,
             servicios_taller ( nombre, categoria )
           ),
           orden_servicio_refacciones (
-            id, cantidad, precio_unitario, costo_unitario, subtotal, descripcion, estatus_aprobacion
+            id, cantidad, precio_unitario, costo_unitario, subtotal, nombre, es_cortesia, estatus_aprobacion
           ),
           cotizaciones (
             id,
-            detalles_cotizacion ( llanta_id, cantidad, notas, subtotal, estatus_aprobacion )
+            detalles_cotizacion ( llanta_id, cantidad, notas, subtotal, es_cortesia, estatus_aprobacion )
           )
         `);
 
@@ -142,6 +142,7 @@ export default function ReportesPage() {
           fecha_pago,
           estatus,
           comision_pasarela,
+          comision_monto,
           deleted_at
         `)
         .in("estatus", ["Aprobado", "COMPLETADO"])
@@ -152,9 +153,9 @@ export default function ReportesPage() {
       }
 
       // 3. Fetch Deferred items
-      let difQuery = supabase
+      const difQuery = supabase
         .from("trabajos_diferidos")
-        .select(`id, orden_id, costo_estimado, severidad, categoria, resuelto, created_at`);
+        .select(`id, orden_origen_id, costo_estimado, severidad, categoria, resuelto, created_at`);
 
       // 4. Fetch Mechanics
       const mecQuery = supabase
@@ -163,11 +164,15 @@ export default function ReportesPage() {
         .eq("rol", "Mecánico")
         .eq("activo", true);
 
-      // 5. Fetch Gastos Operativos reales (coincidiendo con cajaTurnoService.ts, sin duplicar Pago Proveedor/COGS)
-      const egresosQuery = supabase
+      // 5. Fetch Gastos Operativos reales (filtrados por sucursal si aplica, sin duplicar Pago Proveedor/COGS)
+      let egresosQuery = supabase
         .from("caja_movimientos")
-        .select("id, monto, tipo, categoria, created_at")
+        .select("id, sucursal_id, monto, tipo, categoria, created_at")
         .in("tipo", ["Gasto / Insumos", "EGRESO"]);
+
+      if (selectedBranchId !== "all") {
+        egresosQuery = egresosQuery.eq("sucursal_id", selectedBranchId);
+      }
 
       // 6. Fetch costos de adquisición de llantas para COGS real
       const llantasCostQuery = supabase
@@ -291,15 +296,18 @@ export default function ReportesPage() {
     });
 
     orders.forEach((o) => {
+      if (o.estado === "Cancelado") return;
+
       // Labor Services
       (o.orden_servicio_servicios || []).forEach((s: any) => {
         if (s.estatus_aprobacion === "Diferido") {
           serviciosDiferidos++;
-        } else {
+        } else if (s.estatus_aprobacion !== "Rechazado" && !s.es_cortesia) {
           serviciosAprobados++;
-          const price = Number(s.precio_cobrado || 0);
+          const qty = Math.max(1, Number(s.cantidad || 1));
+          const price = Number(s.precio_cobrado || 0) * qty;
           totalManoObra += price;
-          totalHoras += Number(s.horas_labor || 1);
+          totalHoras += Number(s.horas_labor || 1) * qty;
 
           const mecId = s.mecanico_id || o.mecanico_id;
           const pct = mecId ? mecCommissionMap.get(mecId) || 0 : 0;
@@ -307,25 +315,25 @@ export default function ReportesPage() {
             comisionesMecanicos += price * (pct / 100);
           }
 
-          const srvName = s.servicios_taller?.nombre || "Mano de Obra General";
+          const srvName = s.concepto_personalizado || s.servicios_taller?.nombre || "Mano de Obra General";
           if (!topItemsMap[srvName]) {
             topItemsMap[srvName] = { tipo: "Servicio", count: 0, total: 0 };
           }
-          topItemsMap[srvName].count++;
+          topItemsMap[srvName].count += qty;
           topItemsMap[srvName].total += price;
         }
       });
 
       // Parts / Refacciones
       (o.orden_servicio_refacciones || []).forEach((r: any) => {
-        if (r.estatus_aprobacion !== "Diferido") {
+        if (r.estatus_aprobacion !== "Diferido" && r.estatus_aprobacion !== "Rechazado" && !r.es_cortesia) {
           const qty = Number(r.cantidad || 1);
           const sub = Number(r.subtotal ?? qty * Number(r.precio_unitario || 0));
           const costUnit = Number(r.costo_unitario || 0);
           totalRefacciones += sub;
           cogsRefacciones += qty * costUnit;
 
-          const desc = r.descripcion || "Refacción / Repuesto";
+          const desc = r.nombre || "Refacción / Repuesto";
           if (!topItemsMap[desc]) {
             topItemsMap[desc] = { tipo: "Refacción", count: 0, total: 0 };
           }
@@ -342,7 +350,7 @@ export default function ReportesPage() {
         : [];
       cotList.forEach((c: any) => {
         (c.detalles_cotizacion || []).forEach((det: any) => {
-          if (det.estatus_aprobacion !== "Diferido") {
+          if (det.estatus_aprobacion !== "Diferido" && det.estatus_aprobacion !== "Rechazado" && !det.es_cortesia) {
             const qty = Math.max(1, Number(det.cantidad || 1));
             const sub = Number(det.subtotal || 0);
             totalLlantas += sub;
@@ -363,7 +371,7 @@ export default function ReportesPage() {
     const totalVendido = totalManoObra + totalRefacciones + totalLlantas;
     const totalCobrado = payments.reduce((acc, p) => acc + Number(p.monto_total || 0), 0);
     const totalComisionesPasarela = payments.reduce(
-      (acc, p) => acc + Number(p.comision_pasarela || 0),
+      (acc, p) => acc + Number(p.comision_monto || p.comision_pasarela || 0),
       0
     );
     const cobranzaNeta = totalCobrado - totalComisionesPasarela;

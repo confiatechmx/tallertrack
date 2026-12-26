@@ -1200,6 +1200,29 @@ export const ProveedorService = {
               })
               .eq("id", compraRow.id);
             if (updCompraErr) throw updCompraErr;
+
+            // Descontar deuda del proveedor también en la ruta fallback
+            const targetProveedorId = compraRow.proveedor_id || params.proveedorId;
+            if (calc.deltaReduccionDeudaCxP > 0 && targetProveedorId) {
+              const { data: provData } = await supabase
+                .from("proveedores")
+                .select("saldo_deudor_actual")
+                .eq("id", targetProveedorId)
+                .single();
+              if (provData) {
+                const nuevoSaldoProv = Math.max(
+                  0,
+                  Math.round((Number(provData.saldo_deudor_actual || 0) - calc.deltaReduccionDeudaCxP) * 100) / 100
+                );
+                await supabase
+                  .from("proveedores")
+                  .update({
+                    saldo_deudor_actual: nuevoSaldoProv,
+                    updated_at: new Date().toISOString(),
+                  })
+                  .eq("id", targetProveedorId);
+              }
+            }
           }
         } else {
           const { error: updCompraErr } = await supabase
@@ -1243,11 +1266,15 @@ export const ProveedorService = {
       if (calc.montoReintegroCaja > 0) {
         let turnoActivoId = params.cajaTurnoId || null;
         if (!turnoActivoId) {
-          const { data: turnoAbierto } = await supabase
+          let turnoQuery = supabase
             .from("caja_turnos")
             .select("id")
             .eq("empresa_id", params.empresaId)
-            .eq("estatus", "ABIERTO")
+            .eq("estado", "ABIERTO");
+          if (params.sucursalId) {
+            turnoQuery = turnoQuery.eq("sucursal_id", params.sucursalId);
+          }
+          const { data: turnoAbierto } = await turnoQuery
             .order("fecha_apertura", { ascending: false })
             .limit(1)
             .maybeSingle();
@@ -1260,13 +1287,16 @@ export const ProveedorService = {
           caja_turno_id: turnoActivoId,
           tipo: "Ingreso Extra",
           monto: calc.montoReintegroCaja,
-          metodo_pago: "Efectivo",
+          metodo: "Efectivo",
+          categoria: "Devolución Proveedor",
           concepto: `Devolución refaccionaria (${calc.tipo}): ${params.nombrePieza} x${calc.cantidadDevuelta} · ${params.proveedorNombre || "Proveedor"}${params.ordenFolio ? ` (OS #${params.ordenFolio})` : ""}`,
-          usuario_id: params.usuarioId || null,
-        } as any);
+          responsable: params.proveedorNombre || "Refaccionaria",
+        });
 
         if (movErr) {
-          console.error("Advertencia: no se pudo registrar reintegro en caja_movimientos:", movErr);
+          throw new Error(
+            `La pieza se ajustó pero no se pudo registrar el reintegro de $${calc.montoReintegroCaja} en Caja Chica: ${movErr.message}`
+          );
         }
       }
 

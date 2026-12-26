@@ -3,6 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { isBillingAdminRole } from "@/lib/stripe";
 import { MercadoPagoPointAdapter } from "@/lib/paymentTerminal";
+import {
+  assertTenantWritableServer,
+  isOperationalCashierRole,
+} from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -85,6 +89,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Service role unavailable." }, { status: 500 });
     }
 
+    const writeGuard = await assertTenantWritableServer(admin, perfil.empresa_id);
+    if (!writeGuard.ok) {
+      return NextResponse.json({ error: writeGuard.error }, { status: writeGuard.status });
+    }
+
     const body = (await req.json().catch(() => ({}))) as {
       action?: "save_config" | "disconnect" | "list_devices" | "send_to_terminal" | "check_status" | "cancel_intent";
       accessToken?: string;
@@ -99,8 +108,15 @@ export async function POST(req: NextRequest) {
 
     const action = body.action || "save_config";
 
-    // Acciones operativas en Caja POS (cualquier cajero/admin autenticado del tenant)
+    // Acciones operativas en Caja POS (solo cajeros/recepción/admins — nunca mecánicos de bahía)
     if (action === "send_to_terminal" || action === "check_status" || action === "cancel_intent") {
+      if (!isOperationalCashierRole(perfil.rol)) {
+        return NextResponse.json(
+          { error: "Tu rol no tiene permisos para operar la terminal POS." },
+          { status: 403 }
+        );
+      }
+
       const [{ data: integ }, { data: secretRow }] = await Promise.all([
         admin
           .from("tenant_integrations")
@@ -118,7 +134,7 @@ export async function POST(req: NextRequest) {
 
       const cfg = (integ?.config_publica || {}) as { device_id?: string };
       const token = secretRow?.access_token;
-      const targetDevice = body.deviceId || cfg.device_id;
+      const targetDevice = isBillingAdminRole(perfil.rol) && body.deviceId ? body.deviceId : cfg.device_id;
 
       if (!token || !targetDevice) {
         return NextResponse.json(

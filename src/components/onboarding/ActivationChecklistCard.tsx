@@ -31,9 +31,18 @@ export function ActivationChecklistCard() {
           { count: pagosCount },
           { data: fiscalData },
         ] = await Promise.all([
-          supabase.from("inventario_llantas").select("id", { count: "exact", head: true }),
-          supabase.from("clientes").select("id", { count: "exact", head: true }),
-          supabase.from("tenant_metodos_pago").select("id", { count: "exact", head: true }),
+          supabase
+            .from("inventario_llantas")
+            .select("id", { count: "exact", head: true })
+            .eq("empresa_id", empresa.id),
+          supabase
+            .from("clientes")
+            .select("id", { count: "exact", head: true })
+            .eq("empresa_id", empresa.id),
+          supabase
+            .from("tenant_metodos_pago")
+            .select("id", { count: "exact", head: true })
+            .eq("empresa_id", empresa.id),
           supabase
             .from("tenant_fiscal_config")
             .select("rfc")

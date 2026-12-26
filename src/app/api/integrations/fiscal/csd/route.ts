@@ -3,6 +3,10 @@ import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { isBillingAdminRole } from "@/lib/stripe";
 import { facturapiRequest, getFacturapiUserKey } from "@/lib/facturapi";
+import {
+  assertTenantWritableServer,
+  saveFacturapiSecretKey,
+} from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -74,6 +78,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Service role client unavailable." }, { status: 500 });
     }
 
+    const writeGuard = await assertTenantWritableServer(admin, perfil.empresa_id);
+    if (!writeGuard.ok) {
+      return NextResponse.json({ error: writeGuard.error }, { status: writeGuard.status });
+    }
+
     const { data: fiscal } = await admin
       .from("tenant_fiscal_config")
       .select("facturapi_org_id, rfc")
@@ -115,13 +124,16 @@ export async function POST(req: NextRequest) {
     const expiresAt = orgResp?.certificate?.expires_at || null;
     const serialNumber = orgResp?.certificate?.serial_number || null;
 
+    if (liveKey) {
+      await saveFacturapiSecretKey(admin, perfil.empresa_id, "LIVE", liveKey);
+    }
+
     await admin
       .from("tenant_fiscal_config")
       .update({
         csd_cargado: true,
         csd_vigencia_hasta: expiresAt,
         csd_no_certificado: serialNumber,
-        ...(liveKey ? { facturapi_api_key_live: liveKey } : {}),
         updated_at: new Date().toISOString(),
       })
       .eq("empresa_id", perfil.empresa_id);

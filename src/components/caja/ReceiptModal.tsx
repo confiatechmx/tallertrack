@@ -28,6 +28,7 @@ import {
 import QRCode from "qrcode";
 import { Modal } from "@/components/ui/Modal";
 import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
+import { InlineCfdiEmitPanel } from "@/components/caja/InlineCfdiEmitPanel";
 
 interface ReceiptModalProps {
   isOpen: boolean;
@@ -274,7 +275,7 @@ export function ReceiptModal({
 
   const waMessage = encodeURIComponent(
     `🧾 *RECIBO OFICIAL DE PAGO Y COMPROBANTE DE CAJA*\n` +
-      `🏢 *${empresa?.nombre_comercial || "Cova"}*\n` +
+      `🏢 *${empresa?.nombre_comercial || "Taller"}*\n` +
       `🔖 Recibo: ${ticketFolio} | Orden: ${folioDisplay}\n` +
       `🚗 ${veh.marca || ""} ${veh.modelo || ""} (${veh.placas || "Sin placas"})\n` +
       `👤 Cliente: ${cli.nombre || "Venta General"}\n` +
@@ -288,7 +289,7 @@ export function ReceiptModal({
       `--------------------------------\n` +
       `🔗 Ver comprobante digital:\n${comprobanteDigitalUrl}\n` +
       `--------------------------------\n` +
-      `✅ ¡Gracias por tu preferencia! Póliza de garantía: 30 días o 1,000 km en mano de obra y garantía oficial de fabricante en neumáticos y refacciones.`
+      `✅ ¡Gracias por tu preferencia! Póliza de garantía: 60 días o 1,000 km en mano de obra (NOM-174-SCFI) y garantía oficial de fabricante en neumáticos y refacciones.`
   );
   const whatsappUrl = `https://wa.me/${waPhone}?text=${waMessage}`;
 
@@ -314,7 +315,7 @@ export function ReceiptModal({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm sm:text-base font-black text-slate-900 tracking-tight uppercase">
-                {empresa?.nombre_comercial || "Cova"}
+                {empresa?.nombre_comercial || "Taller"}
               </h1>
               {empresa?.eslogan && (
                 <span className="hidden sm:inline-block text-[10px] font-medium text-slate-500 border-l border-slate-300 pl-2">
@@ -991,6 +992,18 @@ export function ReceiptModal({
               </div>
             )}
           </div>
+
+          {orderId && (
+            <div className="mt-2.5">
+              <InlineCfdiEmitPanel
+                orderId={orderId}
+                orderFolio={order?.folio}
+                defaultNombre={cli.nombre || ""}
+                defaultRfc={cli.rfc || ""}
+                defaultEmail={cli.correo || ""}
+              />
+            </div>
+          )}
         </div>
 
         {/* ─── 3. LIENZO DE PREVISUALIZACIÓN ("Paper Studio") ─── */}

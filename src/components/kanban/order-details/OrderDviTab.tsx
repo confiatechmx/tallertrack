@@ -412,18 +412,9 @@ export function OrderDviTab({
                               <Camera size={12} /> Ver Foto Evidencia Adjunta
                             </a>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onUpdateDviItem(item.id, {
-                                  foto_url:
-                                    "https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=800&q=80",
-                                })
-                              }
-                              className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 hover:text-blue-600 cursor-pointer"
-                            >
-                              <Camera size={12} /> + Adjuntar Foto Evidencia
-                            </button>
+                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
+                              <Camera size={12} /> Sube fotos reales en Inspección Visual arriba
+                            </span>
                           )}
                         </div>
 

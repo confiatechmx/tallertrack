@@ -23,6 +23,7 @@ import { CorteDiarioAuditoriaModal } from "@/components/caja/CorteDiarioAuditori
 import { CajaCobranzaTab } from "@/components/caja/CajaCobranzaTab";
 import { CajaChicaTab } from "@/components/caja/CajaChicaTab";
 import { CajaComisionesTab } from "@/components/caja/CajaComisionesTab";
+import { MercadoPagoPointBridge } from "@/components/caja/MercadoPagoPointBridge";
 import { ProveedorEvidenceModal } from "@/components/proveedores/ProveedorEvidenceModal";
 import { TicketEvidenceLightbox } from "@/components/proveedores/TicketEvidenceLightbox";
 import { ProveedorService, Proveedor } from "@/services/proveedorService";
@@ -1959,15 +1960,14 @@ export default function CajaPage() {
                               </p>
                             )}
                           </div>
-                          <div className="text-[10px] text-slate-500 bg-slate-100/70 p-2 rounded-lg flex items-center justify-between">
-                            <span className="flex items-center gap-1 text-slate-600">
-                              <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
-                              Comisión bancaria absorbida en back-office (no afecta al cliente)
-                            </span>
-                            <span className="font-mono text-slate-700 font-semibold">
-                              TPV Conectada
-                            </span>
-                          </div>
+                          <MercadoPagoPointBridge
+                            amountMxn={Number(paymentAmount || activeOrder?.saldo || 0)}
+                            ordenId={activeOrder?.id}
+                            folio={activeOrder?.folio}
+                            onApproved={(paymentRef) => {
+                              setTpvReference(paymentRef);
+                            }}
+                          />
                         </div>
                       )}
 

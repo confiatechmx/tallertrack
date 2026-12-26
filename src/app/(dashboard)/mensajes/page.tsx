@@ -4,7 +4,8 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { Search, Send, MessageSquare, Plus, User, MoreVertical, Phone, Loader2, Globe, Camera } from "lucide-react";
 import { CustomSelect } from "@/components/ui/Select";
-import { supabase } from "../../../lib/supabase";
+import { useTenant } from "@/context/TenantContext";
+import { createClient } from "@/lib/supabase/client";
 
 interface ChatSession {
   id: string;
@@ -23,6 +24,8 @@ interface ChatMessage {
 }
 
 export default function MensajesInboxPage() {
+  const { empresa } = useTenant();
+  const supabase = createClient();
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeSession, setActiveSession] = useState<ChatSession | null>(null);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -42,10 +45,12 @@ export default function MensajesInboxPage() {
   const [oppNotas, setOppNotas] = useState("");
 
   async function loadSessions() {
+    if (!empresa?.id) return;
     setLoading(true);
     const { data } = await supabase
       .from('conversaciones_omnicanal')
       .select('*, cliente:clientes(nombre, telefono)')
+      .eq('empresa_id', empresa.id)
       .order('ultimo_mensaje_at', { ascending: false });
     
     if (data) {
@@ -55,9 +60,11 @@ export default function MensajesInboxPage() {
   }
 
   async function loadMessages(sessionId: string) {
+    if (!empresa?.id) return;
     const { data } = await supabase
       .from('mensajes_omnicanal')
       .select('*')
+      .eq('empresa_id', empresa.id)
       .eq('conversacion_id', sessionId)
       .order('creado_en', { ascending: true });
     
@@ -65,8 +72,8 @@ export default function MensajesInboxPage() {
   }
 
   useEffect(() => {
-    loadSessions();
-  }, []);
+    if (empresa?.id) loadSessions();
+  }, [empresa?.id]);
 
   useEffect(() => {
     if (activeSession) {
@@ -90,14 +97,23 @@ export default function MensajesInboxPage() {
     setMessages(prev => [...prev, tempMessage]);
     setNewMessage("");
 
-    await supabase.from('mensajes_omnicanal').insert({
+    const { error: msgErr } = await supabase.from('mensajes_omnicanal').insert({
+      empresa_id: empresa?.id,
       conversacion_id: activeSession.id,
       sentido: 'Saliente',
       contenido: tempMessage.contenido
     });
+    if (msgErr) {
+      toast.error(msgErr.message || 'No se pudo guardar el mensaje.');
+      return;
+    }
     
     // Update last message timestamp
-    await supabase.from('conversaciones_omnicanal').update({ ultimo_mensaje_at: new Date().toISOString() }).eq('id', activeSession.id);
+    await supabase
+      .from('conversaciones_omnicanal')
+      .update({ ultimo_mensaje_at: new Date().toISOString() })
+      .eq('id', activeSession.id)
+      .eq('empresa_id', empresa?.id || '');
 
     // Despacho real por WhatsApp Modelo Dual (Meta Cloud API si conectado, o wa.me fallback)
     const clientPhone = activeSession.cliente?.telefono;
