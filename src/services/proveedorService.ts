@@ -2,6 +2,10 @@ import { supabase } from "@/lib/supabase";
 import { Database } from "@/types/database.types";
 import { addDaysLocal, getLocalDateString, ordenarComprasFIFO } from "@/lib/proveedoresUtils";
 import { auditLogService } from "@/services/auditLogService";
+import {
+  calculateBuyoutReturn,
+  type BuyoutReturnResolution,
+} from "@/lib/buyoutEngine";
 import type {
   DeleteBlockerItem,
   DeleteCheckResult,
@@ -1087,6 +1091,209 @@ export const ProveedorService = {
       return {
         success: false,
         error: err?.message || "No se pudo eliminar el proveedor.",
+      };
+    }
+  },
+
+  /**
+   * Registra una devolución parcial o total de un buyout/refacción a refaccionaria,
+   * ajustando de manera coordinada:
+   * 1. Partida en `orden_servicio_refacciones` (reduce cantidad o elimina si es total).
+   * 2. Ticket en `compras_proveedores` y saldo deudor en `proveedores` (CxP o Nota de Crédito).
+   * 3. Movimiento de reintegro en `caja_movimientos` si fue pagado de contado y devuelven efectivo (para cuadrar Corte Z).
+   * 4. Trazabilidad en `audit_logs`.
+   */
+  async registrarDevolucionBuyout(params: {
+    empresaId: string;
+    sucursalId?: string | null;
+    ordenServicioId: string;
+    ordenFolio?: number;
+    refaccionId: string;
+    nombrePieza: string;
+    cantidadActual: number;
+    cantidadDevuelta: number;
+    costoUnitario: number;
+    precioUnitario: number;
+    compraProveedorId?: string | null;
+    proveedorId?: string | null;
+    proveedorNombre?: string | null;
+    resolucion: BuyoutReturnResolution;
+    motivo: string;
+    folioNotaCredito?: string | null;
+    cajaTurnoId?: string | null;
+    usuarioId?: string | null;
+  }): Promise<{
+    success: boolean;
+    tipo?: "PARCIAL" | "TOTAL";
+    montoCostoDevuelto?: number;
+    montoReintegroCaja?: number;
+    deltaReduccionDeudaCxP?: number;
+    error: string | null;
+  }> {
+    try {
+      let compraRow: CompraProveedor | null = null;
+      if (params.compraProveedorId) {
+        const { data: cData, error: cErr } = await supabase
+          .from("compras_proveedores")
+          .select("*")
+          .eq("id", params.compraProveedorId)
+          .single();
+        if (!cErr && cData) {
+          compraRow = cData as CompraProveedor;
+        }
+      }
+
+      const calc = calculateBuyoutReturn({
+        cantidadActual: params.cantidadActual,
+        cantidadDevuelta: params.cantidadDevuelta,
+        costoUnitario: params.costoUnitario,
+        precioUnitario: params.precioUnitario,
+        compraMontoCosto: compraRow ? Number(compraRow.monto_costo || 0) : undefined,
+        compraSaldoPendiente: compraRow ? Number(compraRow.monto_saldo_pendiente || 0) : 0,
+        fuentePago: compraRow?.fuente_pago ?? null,
+        resolucion: params.resolucion,
+      });
+
+      if (!calc.isValid) {
+        return { success: false, error: calc.validationError || "Datos de devolución inválidos." };
+      }
+
+      // 1. Actualizar o eliminar partida en orden_servicio_refacciones
+      if (calc.tipo === "TOTAL") {
+        const { error: delErr } = await supabase
+          .from("orden_servicio_refacciones")
+          .delete()
+          .eq("id", params.refaccionId);
+        if (delErr) throw delErr;
+      } else {
+        const { error: updRefErr } = await supabase
+          .from("orden_servicio_refacciones")
+          .update({
+            cantidad: calc.cantidadRestante,
+            subtotal: calc.nuevoSubtotalOrden,
+          })
+          .eq("id", params.refaccionId);
+        if (updRefErr) throw updRefErr;
+      }
+
+      const fechaStr = new Date().toLocaleDateString("es-MX");
+      const notaResumen = `[Devolución ${calc.tipo} ${fechaStr}] ${calc.cantidadDevuelta} pza(s) "${params.nombrePieza}" ($${calc.montoCostoDevuelto.toFixed(2)}) · ${params.resolucion}${params.folioNotaCredito ? ` · Folio NC: ${params.folioNotaCredito}` : ""} · Motivo: ${params.motivo.trim()}`;
+
+      // 2. Ajustar compra en compras_proveedores y deuda CxP del proveedor
+      if (compraRow) {
+        const notasPrevias = compraRow.notas_garantia ? `${compraRow.notas_garantia}\n` : "";
+        const nuevasNotas = `${notasPrevias}${notaResumen}`;
+
+        if (calc.nuevoCostoCompra <= 0 && params.resolucion === "AJUSTE_CXP") {
+          // Devolución total sobre compra a crédito: intentar RPC canónica primero
+          const cancelRes = await this.cancelarCompraProveedor(compraRow.id, notaResumen);
+          if (!cancelRes.success) {
+            // Fallback directo si la RPC no aplica
+            const { error: updCompraErr } = await supabase
+              .from("compras_proveedores")
+              .update({
+                monto_costo: 0,
+                monto_saldo_pendiente: 0,
+                estatus_pago: "CANCELADO",
+                notas_garantia: nuevasNotas,
+                updated_at: new Date().toISOString(),
+              })
+              .eq("id", compraRow.id);
+            if (updCompraErr) throw updCompraErr;
+          }
+        } else {
+          const { error: updCompraErr } = await supabase
+            .from("compras_proveedores")
+            .update({
+              monto_costo: calc.nuevoCostoCompra,
+              monto_saldo_pendiente: calc.nuevoSaldoPendienteCxP,
+              estatus_pago: calc.nuevoEstatusCompra,
+              notas_garantia: nuevasNotas,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", compraRow.id);
+          if (updCompraErr) throw updCompraErr;
+
+          // Ajustar saldo_deudor_actual en proveedores si hubo reducción de CxP
+          const targetProveedorId = compraRow.proveedor_id || params.proveedorId;
+          if (calc.deltaReduccionDeudaCxP > 0 && targetProveedorId) {
+            const { data: provData } = await supabase
+              .from("proveedores")
+              .select("saldo_deudor_actual")
+              .eq("id", targetProveedorId)
+              .single();
+            if (provData) {
+              const nuevoSaldoProv = Math.max(
+                0,
+                Math.round((Number(provData.saldo_deudor_actual || 0) - calc.deltaReduccionDeudaCxP) * 100) / 100
+              );
+              await supabase
+                .from("proveedores")
+                .update({
+                  saldo_deudor_actual: nuevoSaldoProv,
+                  updated_at: new Date().toISOString(),
+                })
+                .eq("id", targetProveedorId);
+            }
+          }
+        }
+      }
+
+      // 3. Si la refaccionaria devolvió efectivo a caja chica, registrar Ingreso Extra en Corte Z
+      if (calc.montoReintegroCaja > 0) {
+        let turnoActivoId = params.cajaTurnoId || null;
+        if (!turnoActivoId) {
+          const { data: turnoAbierto } = await supabase
+            .from("caja_turnos")
+            .select("id")
+            .eq("empresa_id", params.empresaId)
+            .eq("estatus", "ABIERTO")
+            .order("fecha_apertura", { ascending: false })
+            .limit(1)
+            .maybeSingle();
+          turnoActivoId = turnoAbierto?.id || null;
+        }
+
+        const { error: movErr } = await supabase.from("caja_movimientos").insert({
+          empresa_id: params.empresaId,
+          sucursal_id: params.sucursalId || null,
+          caja_turno_id: turnoActivoId,
+          tipo: "Ingreso Extra",
+          monto: calc.montoReintegroCaja,
+          metodo_pago: "Efectivo",
+          concepto: `Devolución refaccionaria (${calc.tipo}): ${params.nombrePieza} x${calc.cantidadDevuelta} · ${params.proveedorNombre || "Proveedor"}${params.ordenFolio ? ` (OS #${params.ordenFolio})` : ""}`,
+          usuario_id: params.usuarioId || null,
+        } as any);
+
+        if (movErr) {
+          console.error("Advertencia: no se pudo registrar reintegro en caja_movimientos:", movErr);
+        }
+      }
+
+      // 4. Registrar en auditoría
+      auditLogService
+        .logCustomEvent({
+          entityType: "compras_proveedores",
+          entityId: params.compraProveedorId || params.refaccionId,
+          action: "UPDATE",
+          severity: "INFO",
+          summary: notaResumen,
+        })
+        .catch(() => {});
+
+      return {
+        success: true,
+        tipo: calc.tipo,
+        montoCostoDevuelto: calc.montoCostoDevuelto,
+        montoReintegroCaja: calc.montoReintegroCaja,
+        deltaReduccionDeudaCxP: calc.deltaReduccionDeudaCxP,
+        error: null,
+      };
+    } catch (err: any) {
+      console.error("Error al registrar devolución de buyout:", err);
+      return {
+        success: false,
+        error: err?.message || "No se pudo registrar la devolución a proveedor.",
       };
     }
   },
