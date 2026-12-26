@@ -20,6 +20,9 @@ import { TraspasoFondosModal } from "@/components/caja/TraspasoFondosModal";
 import { CorteCiegoModal } from "@/components/caja/CorteCiegoModal";
 import { TicketCierreModal } from "@/components/caja/TicketCierreModal";
 import { CorteDiarioAuditoriaModal } from "@/components/caja/CorteDiarioAuditoriaModal";
+import { CajaCobranzaTab } from "@/components/caja/CajaCobranzaTab";
+import { CajaChicaTab } from "@/components/caja/CajaChicaTab";
+import { CajaComisionesTab } from "@/components/caja/CajaComisionesTab";
 import { ProveedorEvidenceModal } from "@/components/proveedores/ProveedorEvidenceModal";
 import { TicketEvidenceLightbox } from "@/components/proveedores/TicketEvidenceLightbox";
 import { ProveedorService, Proveedor } from "@/services/proveedorService";
@@ -1237,50 +1240,50 @@ export default function CajaPage() {
             </div>
           </div>
 
-          {/* Switcher de Pestañas Tipo Pill */}
+          {/* Switcher de Pestañas Tipo Pill (Dirty Hands Tablet >=44px) */}
           <nav className="flex items-center gap-1 bg-slate-100/90 p-1 rounded-xl self-start md:self-auto overflow-x-auto max-w-full">
             <button
               onClick={() => setActiveTab("POS")}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[38px] px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer active:scale-95 ${
                 activeTab === "POS"
                   ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              <Smartphone size={13} />
+              <Smartphone size={14} />
               Terminal POS
             </button>
             <button
               onClick={() => { setActiveTab("Cobranza"); loadData(); }}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[38px] px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer active:scale-95 ${
                 activeTab === "Cobranza"
                   ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              <Landmark size={13} />
+              <Landmark size={14} />
               Historial de Cortes
             </button>
             <button
               onClick={() => setActiveTab("CajaChica")}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[38px] px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer active:scale-95 ${
                 activeTab === "CajaChica"
                   ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              <Wallet size={13} />
+              <Wallet size={14} />
               Caja Chica
             </button>
             <button
               onClick={() => setActiveTab("Comisiones")}
-              className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer ${
+              className={`min-h-[44px] lg:min-h-[38px] px-3.5 py-2 text-xs font-bold rounded-lg transition-all whitespace-nowrap flex items-center gap-1.5 cursor-pointer active:scale-95 ${
                 activeTab === "Comisiones"
                   ? "bg-white text-slate-900 shadow-xs"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              <Wrench size={13} />
+              <Wrench size={14} />
               Comisiones
             </button>
           </nav>
@@ -1585,12 +1588,12 @@ export default function CajaPage() {
                     </label>
 
                     {/* 3 Métodos Directos */}
-                    <div className="grid grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                       {/* 1. Efectivo */}
                       <button
                         type="button"
                         onClick={() => setSelectedMethod("Efectivo")}
-                        className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                        className={`min-h-[76px] p-3.5 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer active:scale-95 ${
                           selectedMethod === "Efectivo"
                             ? "border-emerald-600 bg-emerald-50/50 ring-2 ring-emerald-600/20"
                             : "border-slate-200 hover:border-slate-300 bg-white"
@@ -1610,7 +1613,7 @@ export default function CajaPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedMethod("TPV")}
-                        className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                        className={`min-h-[76px] p-3.5 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer active:scale-95 ${
                           selectedMethod === "TPV"
                             ? "border-primary bg-primary/5 ring-2 ring-primary/20"
                             : "border-slate-200 hover:border-slate-300 bg-white"
@@ -1630,7 +1633,7 @@ export default function CajaPage() {
                       <button
                         type="button"
                         onClick={() => setSelectedMethod("SPEI")}
-                        className={`p-3 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer ${
+                        className={`min-h-[76px] p-3.5 rounded-xl border text-left flex flex-col gap-1 transition-all cursor-pointer active:scale-95 ${
                           selectedMethod === "SPEI"
                             ? "border-blue-600 bg-blue-50/50 ring-2 ring-blue-600/20"
                             : "border-slate-200 hover:border-slate-300 bg-white"
@@ -1784,7 +1787,7 @@ export default function CajaPage() {
                                     return String(actual + amt);
                                   });
                                 }}
-                                className="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-xs font-bold hover:bg-slate-100 text-slate-700 transition-colors cursor-pointer"
+                                className="min-h-[44px] lg:min-h-[34px] px-3.5 lg:px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-xs font-bold hover:bg-slate-100 text-slate-700 transition-all active:scale-95 cursor-pointer"
                               >
                                 +${amt}
                               </button>
@@ -1792,7 +1795,7 @@ export default function CajaPage() {
                             <button
                               type="button"
                               onClick={() => setCashGiven(String(amountToPay))}
-                              className="px-2.5 py-1 rounded-lg border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-colors cursor-pointer"
+                              className="min-h-[44px] lg:min-h-[34px] px-3.5 lg:px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-xs font-bold text-emerald-800 hover:bg-emerald-100 transition-all active:scale-95 cursor-pointer"
                             >
                               Pago Exacto
                             </button>
@@ -1823,7 +1826,7 @@ export default function CajaPage() {
                                   value={cashGiven}
                                   onChange={(e) => setCashGiven(e.target.value)}
                                   placeholder="0.00"
-                                  className="w-full pl-7 pr-3 py-2 text-base font-bold border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-emerald-600"
+                                  className="w-full min-h-[48px] pl-7 pr-3 py-2 text-base font-bold border border-slate-300 rounded-xl bg-white focus:outline-none focus:border-emerald-600"
                                 />
                               </div>
                             </div>
@@ -2198,621 +2201,69 @@ export default function CajaPage() {
         )}
 
         {activeTab === "Cobranza" && (
-          <div className="flex flex-col gap-6">
-            {/* Historial de Turnos y Cortes de Caja (Cierre Z) */}
-            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
-              <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                    <Receipt size={16} className="text-emerald-600" />
-                    Historial de Turnos y Cortes de Caja (Cierre Z) ({historialTurnos.length})
-                  </h2>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Auditoría inmutable de cierres, arqueos de gaveta, remesas y desviaciones
-                  </p>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap">
-                  {turnoActivo && (
-                    <button
-                      onClick={() => {
-                        setAuditoriaTurnoId(turnoActivo.id);
-                        setAuditoriaModalOpen(true);
-                      }}
-                      className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
-                    >
-                      <FileSpreadsheet size={14} />
-                      <span>Reporte del Turno en Vivo (Excel)</span>
-                    </button>
-                  )}
-                  <button
-                    onClick={() => loadData()}
-                    className="p-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 transition-colors shadow-xs cursor-pointer"
-                    title="Actualizar historial de cortes"
-                  >
-                    <Loader2 size={14} className={loading ? "animate-spin" : ""} />
-                  </button>
-                  <button
-                    onClick={() => setProveedorEvidenceOpen(true)}
-                    className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors shadow-xs cursor-pointer"
-                  >
-                    <Plus size={14} className="text-primary" />
-                    <span>Evidencia Proveedor</span>
-                  </button>
-                  {historialTurnos.length > 0 && (
-                    <button
-                      onClick={handleExportHistorialCSV}
-                      className="px-3 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-bold flex items-center gap-1.5 transition-colors shrink-0 shadow-xs cursor-pointer"
-                    >
-                      <FileSpreadsheet size={14} className="text-emerald-600" />
-                      <span>Exportar CSV</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="py-3 px-4">Fecha Apertura / Cierre</th>
-                      <th className="py-3 px-4">Fondo 1 (Operativo)</th>
-                      <th className="py-3 px-4">Fondo 2 (Reserva)</th>
-                      <th className="py-3 px-4 text-center">Variación</th>
-                      <th className="py-3 px-4 text-right">Remesa Retirada</th>
-                      <th className="py-3 px-4 text-center">Estado</th>
-                      <th className="py-3 px-4 text-right">Acción</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {historialTurnos.length > 0 ? (
-                      historialTurnos.map((t) => {
-                        const f1Dec = Number(t.monto_cierre_declarado_f1 ?? t.monto_apertura_fondo1);
-                        const dif1 = Number(t.diferencia_f1 || 0);
-                        const isCuadrado = Math.abs(dif1) <= 10;
-                        const fApertura = new Date(t.fecha_apertura).toLocaleDateString("es-MX", {
-                          day: "2-digit",
-                          month: "short",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        });
-                        const fCierre = t.fecha_cierre
-                          ? new Date(t.fecha_cierre).toLocaleTimeString("es-MX", {
-                              hour: "2-digit",
-                              minute: "2-digit",
-                            })
-                          : null;
-
-                        return (
-                          <tr key={t.id} className="hover:bg-slate-50/50">
-                            <td className="py-3 px-4">
-                              <span className="font-bold text-slate-900 block">{fApertura}</span>
-                              <span className="text-[10px] text-slate-400">
-                                {fCierre ? `Cierre: ${fCierre}` : "Turno Abierto"}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="font-bold tabular-nums block">
-                                ${f1Dec.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                Inicial: ${Number(t.monto_apertura_fondo1).toFixed(2)}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4">
-                              <span className="font-bold tabular-nums block">
-                                ${Number(t.monto_cierre_declarado_f2 ?? t.monto_apertura_fondo2).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                Inicial: ${Number(t.monto_apertura_fondo2).toFixed(2)}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              <span
-                                className={`inline-block text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                                  isCuadrado
-                                    ? "bg-emerald-100 text-emerald-800"
-                                    : dif1 > 0
-                                    ? "bg-blue-100 text-blue-800"
-                                    : "bg-rose-100 text-rose-800"
-                                }`}
-                              >
-                                {isCuadrado
-                                  ? "✓ Cuadrado"
-                                  : dif1 > 0
-                                  ? `+${dif1.toFixed(2)}`
-                                  : `-${Math.abs(dif1).toFixed(2)}`}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-right font-bold tabular-nums text-slate-900">
-                              ${Number(t.monto_remesa_retirada || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                            </td>
-                            <td className="py-3 px-4 text-center">
-                              <span
-                                className={`text-[10px] font-bold px-2 py-0.5 rounded ${
-                                  t.estado === "ABIERTO"
-                                    ? "bg-amber-100 text-amber-800"
-                                    : "bg-slate-100 text-slate-700"
-                                }`}
-                              >
-                                {t.estado}
-                              </span>
-                            </td>
-                            <td className="py-3 px-4 text-right">
-                              <div className="flex items-center justify-end gap-1.5">
-                                {/* 1. Ver Detalle / Auditoría en Pantalla */}
-                                <button
-                                  onClick={() => {
-                                    setAuditoriaTurnoId(t.id);
-                                    setAuditoriaModalOpen(true);
-                                  }}
-                                  className="text-[11px] font-bold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 cursor-pointer bg-blue-50 hover:bg-blue-100 border border-blue-200 px-2.5 py-1 rounded-md transition-colors"
-                                  title="Ver Auditoría, Desglose de Ventas, Bancos y Comisiones en Pantalla"
-                                >
-                                  <Eye size={12} />
-                                  <span>Ver Cierre / Detalle</span>
-                                </button>
-
-                                {/* 2. Descarga Directa e Instantánea de Excel */}
-                                <button
-                                  onClick={() => handleDescargaDirectaExcel(t)}
-                                  disabled={descargandoExcelTurnoId === t.id}
-                                  className="text-[11px] font-bold text-emerald-700 hover:text-emerald-900 inline-flex items-center gap-1 cursor-pointer bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 px-2.5 py-1 rounded-md transition-colors disabled:opacity-50"
-                                  title="Descargar libro Excel formateado (.xlsx) directamente a tu computadora"
-                                >
-                                  {descargandoExcelTurnoId === t.id ? (
-                                    <Loader2 size={12} className="animate-spin text-emerald-700" />
-                                  ) : (
-                                    <FileSpreadsheet size={12} className="text-emerald-700" />
-                                  )}
-                                  <span>{descargandoExcelTurnoId === t.id ? "Descargando..." : "Descargar Excel"}</span>
-                                </button>
-
-                                {/* 3. Ticket Térmico 80mm de Mostrador */}
-                                {(t.estado === "CERRADO" || t.estado === "AUDITADO") && (
-                                  <button
-                                    onClick={() => {
-                                      setCierreTicketData({
-                                        turno_id: t.id,
-                                        declaradoF1: t.monto_cierre_declarado_f1,
-                                        declaradoF2: t.monto_cierre_declarado_f2,
-                                        teoricoF1: t.monto_cierre_teorico_f1,
-                                        teoricoF2: t.monto_cierre_teorico_f2,
-                                        diferenciaF1: t.diferencia_f1,
-                                        diferenciaF2: t.diferencia_f2,
-                                        remesa: t.monto_remesa_retirada,
-                                        fondoSiguiente: t.monto_fondo_siguiente_f1,
-                                        resumenTeorico: t.snapshot_resumen,
-                                        justificacion_descuadre: t.justificacion_descuadre,
-                                      });
-                                      setTicketCierreOpen(true);
-                                    }}
-                                    className="text-[11px] font-medium text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 cursor-pointer bg-slate-100 hover:bg-slate-200 px-2 py-1 rounded-md transition-colors"
-                                    title="Imprimir Ticket Térmico Corte Z (80mm)"
-                                  >
-                                    <Printer size={12} />
-                                    <span>Ticket 80mm</span>
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })
-                    ) : (
-                      <tr>
-                        <td colSpan={7} className="py-6 text-center text-xs text-slate-400">
-                          No hay turnos cerrados en el historial de esta sucursal.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-
-            {/* 5 Financial KPIs */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Efectivo en Gaveta
-                  </span>
-                  <Banknote size={18} className="text-emerald-600" />
-                </div>
-                <div className="mt-2">
-                  <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                    $
-                    {efectivoEnGaveta.toLocaleString("es-MX", {
-                      minimumFractionDigits: 2,
-                    })}
-                  </span>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Fondo: ${entradasCajaEfectivo.toLocaleString("es-MX")} • Gastos: -$
-                    {salidasCajaEfectivo.toLocaleString("es-MX")}
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Transferencias SPEI
-                  </span>
-                  <Landmark size={18} className="text-blue-600" />
-                </div>
-                <div className="mt-2">
-                  <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                    $
-                    {cobrosTransferencia.toLocaleString("es-MX", {
-                      minimumFractionDigits: 2,
-                    })}
-                  </span>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Sin comisión bancaria (0%)
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-xl p-4 border border-slate-200 shadow-xs flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                    Terminal TPV / Tarjetas
-                  </span>
-                  <CreditCard size={18} className="text-indigo-600" />
-                </div>
-                <div className="mt-2">
-                  <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                    $
-                    {cobrosTPV.toLocaleString("es-MX", {
-                      minimumFractionDigits: 2,
-                    })}
-                  </span>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Comisión: -${comisionesPasarelaTotal.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-xl p-4 border border-purple-200 shadow-xs flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-purple-700 uppercase tracking-wider">
-                    BNPL (Kueski / Atrato)
-                  </span>
-                  <Coins size={18} className="text-purple-600" />
-                </div>
-                <div className="mt-2">
-                  <span className="text-2xl font-bold text-purple-600 tabular-nums">
-                    $
-                    {cobrosBNPL.toLocaleString("es-MX", {
-                      minimumFractionDigits: 2,
-                    })}
-                  </span>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    Financiamiento en quincenas/meses
-                  </p>
-                </div>
-              </div>
-
-              <div className="bg-white rounded-xl p-4 border border-rose-200 shadow-xs flex flex-col justify-between">
-                <div className="flex items-center justify-between">
-                  <span className="text-[11px] font-bold text-rose-700 uppercase tracking-wider">
-                    Cuentas por Cobrar
-                  </span>
-                  <AlertCircle size={18} className="text-rose-600" />
-                </div>
-                <div className="mt-2">
-                  <span className="text-2xl font-bold text-rose-600 tabular-nums">
-                    $
-                    {totalPorCobrar.toLocaleString("es-MX", {
-                      minimumFractionDigits: 2,
-                    })}
-                  </span>
-                  <p className="text-[11px] text-slate-500 mt-1">
-                    En {cuentasPorCobrar.length} órdenes abiertas
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
-              {/* Cuentas por Cobrar Table */}
-              <div className="xl:col-span-7 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
-                <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                  <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Cuentas por Cobrar ({cuentasPorCobrar.length})
-                  </h2>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                        <th className="py-3 px-4">Orden / Vehículo</th>
-                        <th className="py-3 px-4">Estado</th>
-                        <th className="py-3 px-4 text-right">Saldo Pendiente</th>
-                        <th className="py-3 px-4 text-right">Acción</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 text-sm">
-                      {cuentasPorCobrar.map((c) => (
-                        <tr key={c.id} className="hover:bg-slate-50/80 transition-colors">
-                          <td className="py-3 px-4">
-                            <span className="font-bold text-slate-900 block">
-                              #{1000 + Number(c.folio || 1)} • {c.vehiculos?.marca} {c.vehiculos?.modelo}
-                            </span>
-                            <span className="text-xs text-slate-500">
-                              {c.vehiculos?.placas} • {c.vehiculos?.clientes?.nombre}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4">
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                              {c.estado}
-                            </span>
-                          </td>
-                          <td className="py-3 px-4 text-right font-bold text-rose-600 tabular-nums">
-                            ${c.saldo.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                          </td>
-                          <td className="py-3 px-4 text-right">
-                            <button
-                              onClick={() => {
-                                setPosSelectedOrderId(c.id);
-                                setActiveTab("POS");
-                              }}
-                              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold transition-colors"
-                            >
-                              Cargar en POS
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-
-              {/* Historial de Pagos con Auditoría */}
-              <div className="xl:col-span-5 bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden flex flex-col">
-                <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                  <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                    Historial de Pagos Registrados ({pagos.length})
-                  </h2>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                        <th className="py-2.5 px-3">Orden / Método</th>
-                        <th className="py-2.5 px-3 text-right">Monto</th>
-                        <th className="py-2.5 px-3 text-right">Auditoría</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100">
-                      {pagos.map((p) => {
-                        const isCancelled = Boolean(p.deleted_at);
-                        const ord = p.ordenes_servicio;
-                        return (
-                          <tr key={p.id} className={isCancelled ? "opacity-50 bg-rose-50/20" : ""}>
-                            <td className="py-2.5 px-3">
-                              <span className="font-bold text-slate-900 block">
-                                #{1000 + Number(ord?.folio || 1)} • {ord?.vehiculos?.marca}
-                              </span>
-                              <span className="text-[10px] text-slate-500">
-                                {p.metodo_detalle || p.proveedor_pago}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 text-right font-bold tabular-nums">
-                              ${Number(p.monto_total).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                            </td>
-                            <td className="py-2.5 px-3 text-right">
-                              <div className="flex items-center justify-end gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const targetOrd = ordenes.find((o) => o.id === p.orden_servicio_id);
-                                    if (targetOrd) {
-                                      setReceiptOrder(targetOrd);
-                                      setReceiptPayment(p);
-                                      setReceiptPayments(targetOrd.pagos_orden || [p]);
-                                      setReceiptCashGiven(undefined);
-                                      setReceiptChangeDue(undefined);
-                                      setReceiptModalOpen(true);
-                                    }
-                                  }}
-                                  className="text-[11px] font-bold text-emerald-700 hover:text-emerald-800 hover:underline inline-flex items-center gap-1 cursor-pointer"
-                                  title="Ver Recibo Oficial de Pago"
-                                >
-                                  <Receipt size={12} /> Recibo
-                                </button>
-                                {!isCancelled ? (
-                                  <button
-                                    onClick={() => {
-                                      setCancelPago(p);
-                                      setMotivoCancelacion("");
-                                    }}
-                                    className="text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
-                                  >
-                                    Cancelar
-                                  </button>
-                                ) : (
-                                  <span className="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-rose-100 text-rose-700">
-                                    Anulado
-                                  </span>
-                                )}
-                              </div>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-
-            
-          </div>
+          <CajaCobranzaTab
+            historialTurnos={historialTurnos}
+            turnoActivo={turnoActivo}
+            loading={loading}
+            descargandoExcelTurnoId={descargandoExcelTurnoId}
+            efectivoEnGaveta={efectivoEnGaveta}
+            entradasCajaEfectivo={entradasCajaEfectivo}
+            salidasCajaEfectivo={salidasCajaEfectivo}
+            cobrosTransferencia={cobrosTransferencia}
+            cobrosTPV={cobrosTPV}
+            comisionesPasarelaTotal={comisionesPasarelaTotal}
+            cobrosBNPL={cobrosBNPL}
+            totalPorCobrar={totalPorCobrar}
+            cuentasPorCobrar={cuentasPorCobrar}
+            pagos={pagos}
+            ordenes={ordenes}
+            onRefresh={() => loadData()}
+            onOpenAuditoriaTurno={(turnoId) => {
+              setAuditoriaTurnoId(turnoId);
+              setAuditoriaModalOpen(true);
+            }}
+            onOpenProveedorEvidence={() => setProveedorEvidenceOpen(true)}
+            onExportHistorialCSV={handleExportHistorialCSV}
+            onDescargaDirectaExcel={handleDescargaDirectaExcel}
+            onOpenTicketCierre={(data) => {
+              setCierreTicketData(data);
+              setTicketCierreOpen(true);
+            }}
+            onLoadOrderInPos={(orderId) => {
+              setPosSelectedOrderId(orderId);
+              setActiveTab("POS");
+            }}
+            onOpenReceipt={(targetOrd, p) => {
+              setReceiptOrder(targetOrd);
+              setReceiptPayment(p);
+              setReceiptPayments(targetOrd.pagos_orden || [p]);
+              setReceiptCashGiven(undefined);
+              setReceiptChangeDue(undefined);
+              setReceiptModalOpen(true);
+            }}
+            onRequestCancelPago={(p) => {
+              setCancelPago(p);
+              setMotivoCancelacion("");
+            }}
+          />
         )}
 
-        {/* ========================================================= */}
-        {/* TAB 3: CAJA CHICA (ENTRADAS / SALIDAS)                    */}
-        {/* ========================================================= */}
         {activeTab === "CajaChica" && (
-          <div className="flex flex-col gap-6">
-            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-              <div className="p-4 border-b border-slate-200 flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Movimientos de Caja Chica y Fondo de Gaveta ({movimientosCaja.length})
-                  </h2>
-                </div>
-                <button
-                  onClick={() => setIsCajaModalOpen(true)}
-                  className="bg-slate-900 hover:bg-slate-800 text-white px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5"
-                >
-                  <Plus size={14} /> Nuevo Movimiento
-                </button>
-              </div>
-
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="py-3 px-4">Tipo</th>
-                      <th className="py-3 px-4">Concepto</th>
-                      <th className="py-3 px-4">Método</th>
-                      <th className="py-3 px-4">Responsable</th>
-                      <th className="py-3 px-4 text-right">Monto</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {movimientosCaja.map((m) => {
-                      const isInflow = ["Fondo Inicial", "Ingreso Extra", "Reposición de Fondo", "Traspaso Entrada"].includes(m.tipo);
-                      const fObj = fondos.find((f) => f.id === m.caja_fondo_id);
-                      return (
-                        <tr key={m.id} className="hover:bg-slate-50/50 transition-colors">
-                          <td className="py-2.5 px-4 font-bold">
-                            <span className={isInflow ? "text-emerald-700 font-semibold" : "text-rose-700 font-semibold"}>
-                              {m.tipo}
-                            </span>
-                            {fObj && (
-                              <span className={`ml-2 text-[10px] px-1.5 py-0.5 rounded font-mono font-medium ${
-                                fObj.tipo === "OPERATIVO" ? "bg-slate-100 text-slate-700" : "bg-purple-50 text-purple-700"
-                              }`}>
-                                {fObj.tipo === "OPERATIVO" ? "F1 Mostrador" : "F2 Reserva"}
-                              </span>
-                            )}
-                          </td>
-                          <td className="py-2.5 px-4 text-slate-800 font-medium">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span>{m.concepto}</span>
-                              {m.compras_proveedores?.[0]?.evidencia_url && (
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    const cp = m.compras_proveedores[0];
-                                    setSelectedTicketEvidence({
-                                      evidenciaUrl: cp.evidencia_url,
-                                      folio: cp.folio_ticket_nota,
-                                      proveedorNombre: cp.proveedores?.nombre_comercial || "Proveedor",
-                                      descripcion: m.concepto,
-                                      monto: Number(cp.monto_costo || m.monto),
-                                      fechaCompra: cp.fecha_compra,
-                                      fechaVencimientoGarantia: cp.fecha_vencimiento_garantia,
-                                      estatusGarantia: cp.estatus_garantia,
-                                    });
-                                  }}
-                                  className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 cursor-pointer transition-colors"
-                                  title="Ver comprobante de compra / garantía (Foto / PDF)"
-                                >
-                                  <FileText size={10} className="text-emerald-600" />
-                                  Ticket #{m.compras_proveedores[0].folio_ticket_nota}
-                                </button>
-                              )}
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-4 text-slate-500">{m.metodo}</td>
-                          <td className="py-2.5 px-4 text-slate-500">{m.responsable}</td>
-                          <td className="py-2.5 px-4 text-right font-bold tabular-nums">
-                            <span className={isInflow ? "text-emerald-700" : "text-rose-700"}>
-                              {isInflow ? "+" : "-"}${Number(m.monto).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <CajaChicaTab
+            movimientosCaja={movimientosCaja}
+            fondos={fondos}
+            onOpenNewMovimiento={() => setIsCajaModalOpen(true)}
+            onSelectTicketEvidence={setSelectedTicketEvidence}
+          />
         )}
 
-        {/* ========================================================= */}
-        {/* TAB 4: COMISIONES DE TÉCNICOS (NÓMINA OPERATIVA)          */}
-        {/* ========================================================= */}
         {activeTab === "Comisiones" && (
-          <div className="flex flex-col gap-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {resumenMecanicos.map((m) => {
-                const isSelected = selectedMecanicoId === m.id;
-                return (
-                  <div
-                    key={m.id}
-                    onClick={() => setSelectedMecanicoId(isSelected ? "ALL" : m.id)}
-                    className={`cursor-pointer rounded-xl p-4 border transition-all bg-white shadow-xs ${
-                      isSelected ? "border-primary ring-2 ring-primary/20" : "border-slate-200 hover:border-slate-300"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-bold text-slate-900 text-sm">{m.nombre}</h3>
-                      <span className="text-xs font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded">
-                        {Number(m.comision_porcentaje || 25)}%
-                      </span>
-                    </div>
-                    <div className="flex justify-between items-center text-xs mt-3 pt-3 border-t border-slate-100">
-                      <span className="text-slate-500">{m.totalHoras.toFixed(1)} hrs facturadas</span>
-                      <span className="font-bold text-emerald-600 text-sm">
-                        ${m.totalComision.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-              <div className="p-4 border-b border-slate-200">
-                <h2 className="text-xs font-bold text-slate-900 uppercase tracking-wider">
-                  Desglose de Mano de Obra y Comisiones ({filteredDesgloseMecanicos.length})
-                </h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse text-xs">
-                  <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-[10px] font-bold text-slate-500 uppercase tracking-wider">
-                      <th className="py-2.5 px-4">Técnico</th>
-                      <th className="py-2.5 px-4">Orden</th>
-                      <th className="py-2.5 px-4">Servicio</th>
-                      <th className="py-2.5 px-4 text-center">Horas</th>
-                      <th className="py-2.5 px-4 text-right">Comisión</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {filteredDesgloseMecanicos.map((item) => (
-                      <tr key={item.id}>
-                        <td className="py-2.5 px-4 font-bold text-slate-900">{item.mecanicoNombre}</td>
-                        <td className="py-2.5 px-4 font-mono font-bold text-primary">#{1000 + Number(item.folio || 1)}</td>
-                        <td className="py-2.5 px-4 text-slate-700">{item.servicioNombre}</td>
-                        <td className="py-2.5 px-4 text-center font-bold text-slate-500">{item.horas}h</td>
-                        <td className="py-2.5 px-4 text-right font-bold text-emerald-600 tabular-nums">
-                          ${item.comision.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
+          <CajaComisionesTab
+            resumenMecanicos={resumenMecanicos}
+            selectedMecanicoId={selectedMecanicoId}
+            onSelectMecanico={setSelectedMecanicoId}
+            filteredDesgloseMecanicos={filteredDesgloseMecanicos}
+          />
         )}
       </main>
 

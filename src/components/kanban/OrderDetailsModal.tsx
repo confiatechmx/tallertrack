@@ -9,7 +9,15 @@ import { generatePaymentLink } from "@/app/actions/payments";
 import { calcularCuotasBNPL } from "@/lib/bnpl";
 import { ReceiptModal } from "@/components/caja/ReceiptModal";
 import { OrderPrintSheet } from "./OrderPrintSheet";
-import { VisualInspectionPanel } from "./VisualInspectionPanel";
+import { OrderDviTab } from "./order-details/OrderDviTab";
+import {
+  BuyoutMarginBadge,
+  OrderBuyoutMarginBanner,
+} from "./order-details/BuyoutMarginAlert";
+import {
+  BuyoutReturnDrawer,
+  type BuyoutReturnTarget,
+} from "./order-details/BuyoutReturnDrawer";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import {
   ENABLE_PROMO_AND_CARD_DIFF_PRICING,
@@ -48,6 +56,7 @@ import {
   Phone,
   Gauge,
   Printer,
+  RotateCcw,
   Receipt,
   ArrowRight,
   Calculator,
@@ -296,6 +305,31 @@ export function OrderDetailsModal({
   const [newGarantiaNombre, setNewGarantiaNombre] = useState("");
   const [savingNewGarantia, setSavingNewGarantia] = useState(false);
   const [orderCompras, setOrderCompras] = useState<any[]>([]);
+  const [buyoutReturnTarget, setBuyoutReturnTarget] = useState<BuyoutReturnTarget | null>(null);
+
+  const openBuyoutReturnDrawer = (part: any) => {
+    const linkedCompra = (orderCompras || []).find(
+      (c: any) => c.id === part.compra_proveedor_id
+    );
+    setBuyoutReturnTarget({
+      refaccionId: part.id,
+      nombre: part.nombre || "Refacción",
+      cantidad: Number(part.cantidad || 1),
+      costoUnitario: Number(part.costo_unitario || 0),
+      precioUnitario: Number(part.precio_unitario || 0),
+      compraProveedorId: part.compra_proveedor_id || null,
+      proveedorId: part.proveedor_id || linkedCompra?.proveedor_id || null,
+      proveedorNombre:
+        part.proveedor ||
+        linkedCompra?.proveedores?.nombre_comercial ||
+        null,
+      fuentePago: linkedCompra?.fuente_pago || null,
+      compraMontoCosto: linkedCompra ? Number(linkedCompra.monto_costo || 0) : undefined,
+      compraSaldoPendiente: linkedCompra
+        ? Number(linkedCompra.monto_saldo_pendiente || 0)
+        : undefined,
+    });
+  };
   const [addingPartLoading, setAddingPartLoading] = useState(false);
 
   // Garantía y Evidencias integradas en el alta de refacciones
@@ -3445,6 +3479,17 @@ export function OrderDetailsModal({
           </div>
         </div>
 
+        {/* Alerta en vivo de erosión de margen al capturar buyout */}
+        {numericCosto > 0 && calcPrecioUnitario > 0 && (
+          <div className="flex items-center justify-between gap-2 pt-1">
+            <BuyoutMarginBadge
+              costoUnitario={numericCosto}
+              precioUnitario={calcPrecioUnitario}
+              cantidad={Number(partCantidad) || 1}
+            />
+          </div>
+        )}
+
         {/* Fila Opcional: Selector de Garantía Discreta & Totales */}
         <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-indigo-100">
           <div className="flex flex-wrap items-center gap-2">
@@ -4020,14 +4065,14 @@ export function OrderDetailsModal({
         </div>
       )}
 
-      {/* Workspace Navigation Tabs (Sub-navegación limpia estilo Shopmonkey sin números conflictivos) */}
-      <div className="bg-slate-100/70 px-5 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3 overflow-x-auto no-scrollbar">
-        <div className="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl">
+      {/* Workspace Navigation Tabs (Dirty Hands Tablet >= 44px) */}
+      <div className="bg-slate-100/70 px-4 sm:px-5 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2.5 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1 bg-slate-200/60 p-1 rounded-xl overflow-x-auto max-w-full">
           {/* Tab 1: Recepción & DVI */}
           <button
             type="button"
             onClick={() => handleSelectTab("dvi")}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] lg:min-h-[34px] flex items-center gap-2 px-3.5 lg:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
               activeTab === "dvi"
                 ? "bg-white text-slate-900 shadow-2xs border border-slate-200/80"
                 : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
@@ -4057,7 +4102,7 @@ export function OrderDetailsModal({
           <button
             type="button"
             onClick={() => handleSelectTab("cotizacion")}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] lg:min-h-[34px] flex items-center gap-2 px-3.5 lg:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
               activeTab === "cotizacion"
                 ? "bg-white text-slate-900 shadow-2xs border border-slate-200/80"
                 : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
@@ -4074,7 +4119,7 @@ export function OrderDetailsModal({
           <button
             type="button"
             onClick={() => handleSelectTab("pagos")}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] lg:min-h-[34px] flex items-center gap-2 px-3.5 lg:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
               activeTab === "pagos"
                 ? "bg-white text-slate-900 shadow-2xs border border-slate-200/80"
                 : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
@@ -4097,7 +4142,7 @@ export function OrderDetailsModal({
           <button
             type="button"
             onClick={() => handleSelectTab("impresion")}
-            className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap ${
+            className={`min-h-[44px] lg:min-h-[34px] flex items-center gap-2 px-3.5 lg:px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
               activeTab === "impresion"
                 ? "bg-white text-slate-900 shadow-2xs border border-slate-200/80"
                 : "text-slate-600 hover:text-slate-900 hover:bg-white/50"
@@ -4112,7 +4157,7 @@ export function OrderDetailsModal({
         <button
           type="button"
           onClick={() => handleSelectTab("auditoria")}
-          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap ${
+          className={`min-h-[44px] lg:min-h-[34px] flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer whitespace-nowrap active:scale-95 ${
             activeTab === "auditoria"
               ? "bg-white text-slate-900 shadow-2xs border border-slate-200"
               : "text-slate-400 hover:text-slate-700 hover:bg-white/60"
@@ -4124,11 +4169,13 @@ export function OrderDetailsModal({
         </button>
       </div>
       {/* Main Content Area */}
-      <div className="p-5">
+      <div className="p-4 sm:p-5">
         {/* TAB 1: PARTIDAS Y COTIZACIÓN */}
         <div className={activeTab === "cotizacion" ? "grid grid-cols-1 lg:grid-cols-12 gap-5" : "hidden"}>
-          {/* Left 8 Cols: Deferred Banner + Labor + Buyouts + Tires */}
+          {/* Left 8 Cols: Deferred Banner + Buyout Margin Alert + Labor + Buyouts + Tires */}
             <div className="lg:col-span-8 space-y-5">
+              {/* Alerta de Erosión de Margen en Refacciones / Buyouts */}
+              <OrderBuyoutMarginBanner parts={activeParts} />
               {/* Alert Banner for Historical Unresolved Deferred Works from Previous Visits */}
               {historicalDeferredWorks.length > 0 && (
                 <div className="bg-amber-50/90 border border-amber-300 rounded-lg p-3.5 shadow-2xs">
@@ -4592,7 +4639,23 @@ export function OrderDetailsModal({
                                         ${sub.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                                       </td>
                                       <td className="py-2 px-3 text-right">
-                                        <div className="inline-flex items-center gap-1">
+                                        <div className="inline-flex items-center gap-1 flex-wrap justify-end">
+                                          <BuyoutMarginBadge
+                                            costoUnitario={Number(r.costo_unitario || 0)}
+                                            precioUnitario={unit}
+                                            cantidad={qty}
+                                            compact
+                                          />
+                                          {!isDeferred && (
+                                            <button
+                                              type="button"
+                                              onClick={() => openBuyoutReturnDrawer(r)}
+                                              title="Devolver parcial o totalmente a refaccionaria (ajusta CxP / Caja)"
+                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 cursor-pointer"
+                                            >
+                                              <RotateCcw size={10} /> Devolver
+                                            </button>
+                                          )}
                                           {!isDeferred && (
                                             <button
                                               type="button"
@@ -5303,474 +5366,53 @@ export function OrderDetailsModal({
           </div>
 
         {/* TAB 2: INSPECCIÓN DIGITAL (DVI) Y RECEPCIÓN */}
-        <div className={activeTab === "dvi" ? "space-y-4" : "hidden"}>
-          <VisualInspectionPanel
-            ordenId={order.id}
-            empresaId={order.empresa_id || empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294"}
-            sucursalId={order.sucursal_id || sucursalActiva?.id || null}
-            ordenEstado={order.estado}
-            isExpressOrder={isExpressOrder}
-            isVisible={activeTab === "dvi"}
-            onCountChange={setVisualPhotoCount}
-          />
-          {isExpressOrder && dviItems.length === 0 && (
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-slate-200 text-slate-700">
-                      Express
-                    </span>
-                    <span className="text-xs font-bold text-slate-800">Atención Directa en Rampa</span>
-                  </div>
-                  <p className="text-[11px] text-slate-500 mt-0.5">
-                    Esta orden ingresó para servicio rápido sin inspección de patio inicial. Si detectas un hallazgo al desmontar la unidad, puedes registrarlo a continuación.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsAddingDvi(true)}
-                  className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0 transition-colors"
-                >
-                  + Registrar Hallazgo en Rampa
-                </button>
-              </div>
-            )}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Left 7 Cols: Persistent DVI CRUD */}
-            <div className="lg:col-span-7 space-y-4">
-              <div className="bg-white border border-slate-200 rounded-lg shadow-2xs overflow-hidden">
-                <div className="px-4 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                      Inspección Digital Multipunto (DVI Persistente)
-                    </h3>
-                    <p className="text-[11px] text-slate-500">
-                      Los cambios se reflejan en tiempo real en el Portal del Cliente (`/orden/{orderId.slice(0, 8)}`).
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    {dviItems.length === 0 && (
-                      <button
-                        type="button"
-                        disabled={savingDviLoading}
-                        onClick={handleLoadDviTemplate}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer"
-                      >
-                        <Sparkles size={13} /> Cargar Plantilla Multipunto 6 Puntos
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => setIsAddingDvi(!isAddingDvi)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold cursor-pointer"
-                    >
-                      <Plus size={13} /> Agregar Punto
-                    </button>
-                  </div>
-                </div>
-
-                {isAddingDvi && (
-                  <div className="p-4 bg-blue-50/40 border-b border-slate-200 space-y-3">
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                          Categoría
-                        </label>
-                        <CustomSelect
-                          value={newDviCategoria}
-                          onChange={(val) => setNewDviCategoria(val)}
-                          options={[
-                            { value: "Frenos", label: "Sistema de Frenos" },
-                            { value: "Suspensión y Dirección", label: "Suspensión y Dirección" },
-                            { value: "Neumáticos", label: "Neumáticos y Alineación" },
-                            { value: "Motor y Fluidos", label: "Motor y Fluidos" },
-                            { value: "Sistema Eléctrico", label: "Sistema Eléctrico" },
-                            { value: "Seguridad y Chasis", label: "Seguridad y Chasis" },
-                          ]}
-                          variant="compact"
-                          className="w-full"
-                          triggerClassName="h-8 text-xs bg-white border-slate-300"
-                        />
-                      </div>
-                      <div className="sm:col-span-2">
-                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                          Punto de Inspección
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="Ej. Balatas Delanteras y Discos Ventilados"
-                          value={newDviPunto}
-                          onChange={(e) => setNewDviPunto(e.target.value)}
-                          className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2.5"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                          Severidad Semáforo
-                        </label>
-                        <CustomSelect<"verde" | "amarillo" | "rojo">
-                          value={newDviSeveridad}
-                          onChange={(val) => setNewDviSeveridad(val)}
-                          options={[
-                            { value: "verde", label: "Verde — En Buen Estado", dotColor: "bg-emerald-500" },
-                            { value: "amarillo", label: "Amarillo — Precaución / Pronto", dotColor: "bg-amber-500" },
-                            { value: "rojo", label: "Rojo — Reparación Urgente", dotColor: "bg-rose-500" },
-                          ]}
-                          variant="compact"
-                          className="w-full"
-                          triggerClassName="h-8 text-xs bg-white border-slate-300 font-bold"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                          Costo Estimado Reparación ($)
-                        </label>
-                        <input
-                          type="number"
-                          placeholder="0.00"
-                          value={newDviCosto}
-                          onChange={(e) => setNewDviCosto(e.target.value)}
-                          className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2.5 tabular-nums"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                          URL Evidencia Fotográfica
-                        </label>
-                        <input
-                          type="text"
-                          placeholder="https://images.unsplash.com/..."
-                          value={newDviFoto}
-                          onChange={(e) => setNewDviFoto(e.target.value)}
-                          className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2.5"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                        Hallazgo / Diagnóstico Técnico y Acción Recomendada
-                      </label>
-                      <input
-                        type="text"
-                        placeholder="Ej. Balatas delanteras al 15% de vida, requiere reemplazo urgente y rectificado..."
-                        value={newDviObs}
-                        onChange={(e) => setNewDviObs(e.target.value)}
-                        className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2.5 focus:border-blue-500 outline-none"
-                      />
-                    </div>
-
-                    <div className="flex justify-end gap-2">
-                      <button
-                        type="button"
-                        onClick={() => setIsAddingDvi(false)}
-                        className="px-3 h-7 text-xs text-slate-600"
-                      >
-                        Cancelar
-                      </button>
-                      <button
-                        type="button"
-                        disabled={!newDviPunto.trim() || savingDviLoading}
-                        onClick={handleAddDviPoint}
-                        className="px-4 h-7 rounded bg-blue-600 text-white text-xs font-bold cursor-pointer"
-                      >
-                        Guardar Punto DVI
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {dviItems.length === 0 ? (
-                  <div className="p-8 text-center space-y-3">
-                    <p className="text-xs text-slate-500">
-                      Esta orden aún no tiene puntos de inspección registrados.
-                    </p>
-                    <button
-                      type="button"
-                      onClick={handleLoadDviTemplate}
-                      className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-slate-900 text-white text-xs font-bold cursor-pointer"
-                    >
-                      <Sparkles size={14} /> Inicializar Check-list Multipunto Estándar (6 Puntos)
-                    </button>
-                  </div>
-                ) : (
-                  <div className="divide-y divide-slate-200">
-                    {dviItems.map((item) => (
-                      <div key={item.id} className="p-4 space-y-2.5 hover:bg-slate-50/50">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
-                              {item.categoria}
-                            </span>
-                            <h4 className="text-xs font-bold text-slate-900">
-                              {item.punto_inspeccion}
-                            </h4>
-                          </div>
-
-                          {/* Traffic-Light Buttons */}
-                          <div className="flex items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateDviItem(item.id, { severidad: "verde" })}
-                              className={`px-2.5 py-1 rounded text-[10px] font-bold uppercase transition-colors cursor-pointer ${
-                                item.severidad === "verde"
-                                  ? "bg-emerald-600 text-white shadow-2xs"
-                                  : "bg-slate-100 text-slate-500 hover:bg-emerald-50 hover:text-emerald-700"
-                              }`}
-                            >
-                              Bien
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                handleUpdateDviItem(item.id, { severidad: "amarillo" })
-                              }
-                              className={`px-2.5 py-1 rounded text-[10px] font-bold uppercase transition-colors cursor-pointer ${
-                                item.severidad === "amarillo"
-                                  ? "bg-amber-500 text-white shadow-2xs"
-                                  : "bg-slate-100 text-slate-500 hover:bg-amber-50 hover:text-amber-700"
-                              }`}
-                            >
-                              Precaución
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleUpdateDviItem(item.id, { severidad: "rojo" })}
-                              className={`px-2.5 py-1 rounded text-[10px] font-bold uppercase transition-colors cursor-pointer ${
-                                item.severidad === "rojo"
-                                  ? "bg-red-600 text-white shadow-2xs"
-                                  : "bg-slate-100 text-slate-500 hover:bg-red-50 hover:text-red-700"
-                              }`}
-                            >
-                              Urgente
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveDviItem(item.id)}
-                              className="p-1 text-slate-400 hover:text-red-600 ml-1 cursor-pointer"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        </div>
-
-                        <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                          <input
-                            type="text"
-                            defaultValue={item.observaciones || item.recomendacion || ""}
-                            onBlur={(e) =>
-                              handleUpdateDviItem(item.id, {
-                                observaciones: e.target.value,
-                                recomendacion: e.target.value,
-                              })
-                            }
-                            placeholder="Hallazgo técnico y recomendación..."
-                            className="sm:col-span-10 h-7 text-[11px] bg-white border border-slate-200 rounded px-2 text-slate-700 focus:border-blue-400 outline-none"
-                          />
-                          <input
-                            type="number"
-                            defaultValue={item.costo_estimado || ""}
-                            onBlur={(e) =>
-                              handleUpdateDviItem(item.id, {
-                                costo_estimado: parseFloat(e.target.value) || 0,
-                              })
-                            }
-                            placeholder="$ Est."
-                            className="sm:col-span-2 h-7 text-[11px] bg-white border border-slate-200 rounded px-2 text-right font-mono tabular-nums focus:border-blue-400 outline-none"
-                          />
-                        </div>
-
-                        {(item.severidad === "amarillo" || item.severidad === "rojo") && (
-                          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                            <div className="flex items-center gap-2">
-                              {item.foto_url ? (
-                                <a
-                                  href={item.foto_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 text-[10px] font-semibold text-blue-600 hover:underline"
-                                >
-                                  <Camera size={12} /> Ver Foto Evidencia Adjunta
-                                </a>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    handleUpdateDviItem(item.id, {
-                                      foto_url:
-                                        "https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?auto=format&fit=crop&w=800&q=80",
-                                    })
-                                  }
-                                  className="inline-flex items-center gap-1 text-[10px] font-medium text-slate-500 hover:text-blue-600 cursor-pointer"
-                                >
-                                  <Camera size={12} /> + Adjuntar Foto Evidencia
-                                </button>
-                              )}
-                            </div>
-
-                            <button
-                              type="button"
-                              onClick={() => handleSendDviToDeferred(item)}
-                              disabled={item.estatus_cliente === "Diferido"}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded text-[10px] font-bold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 disabled:opacity-50 cursor-pointer"
-                            >
-                              <History size={11} />
-                              {item.estatus_cliente === "Diferido"
-                                ? "Enviado a Trabajos Diferidos ✓"
-                                : "Enviar a Trabajos Diferidos"}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Right 5 Cols: Reception Checklist & Technical Diagnosis */}
-            <div className="lg:col-span-5 space-y-4">
-              <div className="bg-white border border-slate-200 rounded-lg p-4 shadow-2xs space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
-                    Datos de Recepción y Diagnóstico
-                  </h3>
-                  {receptionSavedToast && (
-                    <span className="text-[11px] font-bold text-emerald-600 flex items-center gap-1">
-                      <Check size={13} /> Guardado
-                    </span>
-                  )}
-                </div>
-
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                      Kilometraje (km)
-                    </label>
-                    <input
-                      type="number"
-                      value={recKilometraje}
-                      onChange={(e) => setRecKilometraje(e.target.value)}
-                      className="w-full h-8 text-xs bg-white border border-slate-300 rounded px-2 font-bold tabular-nums"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                      Nivel Gasolina
-                    </label>
-                    <CustomSelect
-                      value={recGasolina}
-                      onChange={(val) => setRecGasolina(val)}
-                      options={[
-                        { value: "Vacío", label: "Vacío", dotColor: "bg-rose-500" },
-                        { value: "1/4", label: "1/4", dotColor: "bg-amber-500" },
-                        { value: "1/2", label: "1/2", dotColor: "bg-blue-500" },
-                        { value: "3/4", label: "3/4", dotColor: "bg-emerald-500" },
-                        { value: "Lleno", label: "Lleno", dotColor: "bg-emerald-600" },
-                      ]}
-                      variant="compact"
-                      className="w-full"
-                      triggerClassName="h-8 text-xs bg-white border-slate-300 font-semibold"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1">
-                      Bahía / Rampa
-                    </label>
-                    <CustomSelect
-                      value={recBahia}
-                      onChange={(val) => setRecBahia(val)}
-                      options={[
-                        { value: "", label: "Sin asignar" },
-                        ...estacionesList.map((b) => ({ value: b, label: b })),
-                      ]}
-                      variant="compact"
-                      className="w-full"
-                      triggerClassName="h-8 text-xs bg-white border-slate-300"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-[10px] font-bold uppercase text-slate-500 mb-1.5">
-                    Inventario de Recepción (Check-in)
-                  </label>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 bg-slate-50 p-3 rounded-md border border-slate-200">
-                    {CHECKLIST_ITEMS.map((item) => (
-                      <label
-                        key={item.key}
-                        className="flex items-center gap-2 text-xs font-medium text-slate-800 cursor-pointer select-none"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={!!recChecklist[item.key]}
-                          onChange={(e) =>
-                            setRecChecklist((prev) => ({
-                              ...prev,
-                              [item.key]: e.target.checked,
-                            }))
-                          }
-                          className="rounded border-slate-300 text-blue-600 focus:ring-blue-500"
-                        />
-                        {item.label}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-700">
-                      Motivo de Ingreso / Solicitud del Cliente
-                    </label>
-                    <span className="text-[9.5px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200/60">
-                      Público · Aparece en Ticket, PDF y WhatsApp
-                    </span>
-                  </div>
-                  <textarea
-                    rows={3}
-                    value={recProblema}
-                    onChange={(e) => setRecProblema(e.target.value)}
-                    placeholder="Describe el síntoma o motivo reportado por el cliente al ingresar el vehículo (ej. Ruido al frenar, testigo encendido, vibración)..."
-                    className="w-full text-xs bg-white border border-slate-300 rounded-md p-2.5 text-slate-900 focus:border-blue-500 outline-none"
-                  />
-                </div>
-
-                <div className="bg-amber-50/70 border border-amber-200/80 rounded-lg p-3 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-amber-900 flex items-center gap-1.5">
-                      <Lock size={12} className="text-amber-700" />
-                      <span>Nota Interna del Taller (Privada)</span>
-                    </label>
-                    <span className="text-[9.5px] font-semibold text-amber-800 bg-amber-100/90 px-2 py-0.5 rounded border border-amber-300/70">
-                      🔒 Sólo personal del taller · Oculto al cliente
-                    </span>
-                  </div>
-                  <textarea
-                    rows={3}
-                    value={recNotasInternas}
-                    onChange={(e) => setRecNotasInternas(e.target.value)}
-                    placeholder="Observaciones internas del taller, condiciones especiales de entrega, acuerdos de crédito/pago, advertencias mecánicas del piso..."
-                    className="w-full text-xs bg-white border border-amber-300 rounded-md p-2.5 text-slate-900 focus:border-amber-500 outline-none placeholder:text-amber-700/50"
-                  />
-                </div>
-
-                <button
-                  type="button"
-                  disabled={savingReception}
-                  onClick={handleSaveReception}
-                  className="w-full py-2.5 px-4 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
-                >
-                  <Save size={14} />
-                  {savingReception ? "Guardando..." : "Guardar Recepción y Notas"}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <OrderDviTab
+          isVisible={activeTab === "dvi"}
+          order={order}
+          orderId={orderId}
+          empresaId={empresa?.id || ""}
+          sucursalId={sucursalActiva?.id || null}
+          isExpressOrder={isExpressOrder}
+          dviItems={dviItems}
+          isAddingDvi={isAddingDvi}
+          setIsAddingDvi={setIsAddingDvi}
+          savingDviLoading={savingDviLoading}
+          newDviCategoria={newDviCategoria}
+          setNewDviCategoria={setNewDviCategoria}
+          newDviPunto={newDviPunto}
+          setNewDviPunto={setNewDviPunto}
+          newDviSeveridad={newDviSeveridad}
+          setNewDviSeveridad={setNewDviSeveridad}
+          newDviCosto={newDviCosto}
+          setNewDviCosto={setNewDviCosto}
+          newDviFoto={newDviFoto}
+          setNewDviFoto={setNewDviFoto}
+          newDviObs={newDviObs}
+          setNewDviObs={setNewDviObs}
+          onVisualPhotoCountChange={setVisualPhotoCount}
+          onLoadDviTemplate={handleLoadDviTemplate}
+          onAddDviPoint={handleAddDviPoint}
+          onUpdateDviItem={handleUpdateDviItem}
+          onRemoveDviItem={handleRemoveDviItem}
+          onSendDviToDeferred={handleSendDviToDeferred}
+          receptionSavedToast={receptionSavedToast}
+          recKilometraje={recKilometraje}
+          setRecKilometraje={setRecKilometraje}
+          recGasolina={recGasolina}
+          setRecGasolina={setRecGasolina}
+          recBahia={recBahia}
+          setRecBahia={setRecBahia}
+          estacionesList={estacionesList}
+          checklistItems={CHECKLIST_ITEMS}
+          recChecklist={recChecklist}
+          setRecChecklist={setRecChecklist}
+          recProblema={recProblema}
+          setRecProblema={setRecProblema}
+          recNotasInternas={recNotasInternas}
+          setRecNotasInternas={setRecNotasInternas}
+          savingReception={savingReception}
+          onSaveReception={handleSaveReception}
+        />
 
         {/* TAB 3: PAGOS Y COBRANZA */}
         <div className={activeTab === "pagos" ? "grid grid-cols-1 lg:grid-cols-12 gap-5" : "hidden"}>
@@ -6587,6 +6229,22 @@ export function OrderDetailsModal({
             />
           </div>
         )}
+
+        {/* Slide-over Drawer: Devolución Parcial / Total de Buyout a Refaccionaria */}
+        <BuyoutReturnDrawer
+          open={Boolean(buyoutReturnTarget)}
+          target={buyoutReturnTarget}
+          empresaId={order.empresa_id || empresa?.id || ""}
+          sucursalId={order.sucursal_id || sucursalActiva?.id || null}
+          ordenServicioId={order.id}
+          ordenFolio={order.folio}
+          usuarioId={perfil?.id || null}
+          onClose={() => setBuyoutReturnTarget(null)}
+          onCompleted={async () => {
+            await loadWorkspaceData();
+            onUpdate();
+          }}
+        />
 
         {/* Dynamic Datalist for Operation Packages / Blocks */}
         <datalist id="operation-packages-list">
