@@ -109,26 +109,32 @@ export default function VentasPipelinePage() {
       tags: ['Prospecto Manual']
     }).select().single();
 
-    if (newClient) {
-      await supabase.from('oportunidades_venta').insert({
-        empresa_id: empresa?.id || null,
-        sucursal_id: sucursalActiva?.id || null,
-        cliente_id: newClient.id,
-        monto_estimado: Number(manualAmount) || 0,
-        estado: 'nuevo'
-      });
-      
-      setIsManualModalOpen(false);
-      setIsManualAdvancedOpen(false);
-      setManualName("");
-      setManualPhone("");
-      setManualAmount("");
-      setManualEmpresa("");
-      setManualFuente("Local");
-      setManualNotas("");
-      toast.success("Prospecto agregado exitosamente al Pipeline.");
-      loadData();
+    if (clientErr || !newClient) {
+      toast.error(clientErr?.message || "No se pudo registrar el cliente del prospecto.");
+      return;
     }
+
+    const { error: oppErr } = await supabase.from('oportunidades_venta').insert({
+      cliente_id: newClient.id,
+      monto_estimado: Number(manualAmount) || 0,
+      estado: 'nuevo'
+    });
+
+    if (oppErr) {
+      toast.error(oppErr.message || "No se pudo crear la oportunidad en el pipeline.");
+      return;
+    }
+
+    setIsManualModalOpen(false);
+    setIsManualAdvancedOpen(false);
+    setManualName("");
+    setManualPhone("");
+    setManualAmount("");
+    setManualEmpresa("");
+    setManualFuente("Local");
+    setManualNotas("");
+    toast.success("Prospecto agregado exitosamente al Pipeline.");
+    loadData();
   };
 
   const handleConfirmGanado = async (e: React.FormEvent) => {
@@ -138,42 +144,50 @@ export default function VentasPipelinePage() {
     const opp = opportunities.find(o => o.id === wonOppId);
     if (!opp) return;
 
-    // 1. Crear vehículo
-    const { data: newVehicle } = await supabase.from('vehiculos').insert({
+    // 1. Crear vehículo (kilometraje_actual es NOT NULL → 0 si no se captura)
+    const { data: newVehicle, error: vehErr } = await supabase.from('vehiculos').insert({
       cliente_id: opp.cliente_id,
       marca: vehicleMarca,
       modelo: vehicleModelo,
       placas: vehiclePlacas ? vehiclePlacas.toUpperCase() : null,
       vin: vehicleVin || null,
       color: vehicleColor || null,
-      kilometraje_actual: Number(vehicleKm) || null,
+      kilometraje_actual: Number(vehicleKm) || 0,
       anio: new Date().getFullYear()
     }).select().single();
 
-    if (newVehicle) {
-      // 2. Crear orden de servicio en "Citas del Día" para que caiga directo en el Kanban
-      const { data: newOrder } = await supabase.from('ordenes_servicio').insert({
-        empresa_id: empresa?.id || null,
-        sucursal_id: sucursalActiva?.id || null,
-        vehiculo_id: newVehicle.id,
-        estado: 'Citas del Día',
-        estatus_pago: 'Pendiente',
-        problema_reportado: `Ingreso desde Pipeline Comercial (Estimado: $${opp.monto_estimado})`
-      }).select().single();
-
-      // 3. Actualizar estado opp a ganado
-      await moveOpportunity(wonOppId, 'ganado');
-      
-      setIsGanadoModalOpen(false);
-      setWonOppId("");
-      setVehicleMarca("");
-      setVehicleModelo("");
-      setVehiclePlacas("");
-      setVehicleVin("");
-      setVehicleColor("");
-      setVehicleKm("");
-      toast.success("¡Cliente convertido! Orden creada en el Workflow de Taller.");
+    if (vehErr || !newVehicle) {
+      toast.error(vehErr?.message || "No se pudo registrar el vehículo.");
+      return;
     }
+
+    // 2. Crear orden de servicio en "Citas del Día" para que caiga directo en el Kanban
+    const { error: ordErr } = await supabase.from('ordenes_servicio').insert({
+      empresa_id: empresa?.id || null,
+      sucursal_id: sucursalActiva?.id || null,
+      vehiculo_id: newVehicle.id,
+      estado: 'Citas del Día',
+      estatus_pago: 'Pendiente',
+      problema_reportado: `Ingreso desde Pipeline Comercial (Estimado: $${opp.monto_estimado})`
+    }).select().single();
+
+    if (ordErr) {
+      toast.error(ordErr.message || "El vehículo se creó, pero falló la creación de la orden.");
+      return;
+    }
+
+    // 3. Actualizar estado opp a ganado
+    await moveOpportunity(wonOppId, 'ganado');
+    
+    setIsGanadoModalOpen(false);
+    setWonOppId("");
+    setVehicleMarca("");
+    setVehicleModelo("");
+    setVehiclePlacas("");
+    setVehicleVin("");
+    setVehicleColor("");
+    setVehicleKm("");
+    toast.success("¡Cliente convertido! Orden creada en el Workflow de Taller.");
   };
 
   const totalPipelineMonto = opportunities.reduce((acc, o) => acc + Number(o.monto_estimado || 0), 0);
@@ -276,9 +290,45 @@ export default function VentasPipelinePage() {
                       </div>
 
                       {opp.cliente?.telefono && (
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 mb-2 font-mono">
-                          <Phone size={11} className="text-slate-400 shrink-0" />
-                          <span>{opp.cliente.telefono}</span>
+                        <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 mb-2 font-mono">
+                          <span className="inline-flex items-center gap-1.5 truncate">
+                            <Phone size={11} className="text-slate-400 shrink-0" />
+                            <span>{opp.cliente.telefono}</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={async (e) => {
+                              e.stopPropagation();
+                              const msg = `Hola ${opp.cliente?.nombre || ""}, te contactamos de ${empresa?.nombre_comercial || "tu taller"} respecto a tu cotización.`;
+                              try {
+                                const res = await fetch("/api/integrations/whatsapp", {
+                                  method: "POST",
+                                  headers: { "Content-Type": "application/json" },
+                                  body: JSON.stringify({
+                                    action: "send_message",
+                                    toPhone: opp.cliente?.telefono,
+                                    text: msg,
+                                  }),
+                                });
+                                const json = await res.json();
+                                if (json.mode === "META_WABA_CLOUD" && json.sent) {
+                                  toast.success("Mensaje enviado por WhatsApp Cloud API.");
+                                } else if (json.waMeUrl) {
+                                  window.open(json.waMeUrl, "_blank", "noopener,noreferrer");
+                                } else {
+                                  const clean = String(opp.cliente?.telefono || "").replace(/\D/g, "");
+                                  window.open(`https://wa.me/${clean.startsWith("52") ? clean : `52${clean}`}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+                                }
+                              } catch {
+                                const clean = String(opp.cliente?.telefono || "").replace(/\D/g, "");
+                                window.open(`https://wa.me/${clean.startsWith("52") ? clean : `52${clean}`}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");
+                              }
+                            }}
+                            className="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] font-sans font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 cursor-pointer shrink-0"
+                            title="Contactar por WhatsApp (Cloud API o wa.me)"
+                          >
+                            WhatsApp
+                          </button>
                         </div>
                       )}
 

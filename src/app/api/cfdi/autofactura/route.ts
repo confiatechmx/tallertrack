@@ -9,6 +9,10 @@ import {
   SAT_PRODUCT_KEYS,
 } from "@/lib/facturapi";
 import { emitTallerTrackPulse } from "@/lib/pulse";
+import {
+  assertTenantWritableServer,
+  getFacturapiSecretKey,
+} from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -28,12 +32,13 @@ function computeOrderLines(orden: any) {
   }> = [];
 
   for (const s of orden.orden_servicio_servicios || []) {
-    if (s.estatus_aprobacion === "Diferido") continue;
+    if (s.estatus_aprobacion === "Diferido" || s.estatus_aprobacion === "Rechazado" || s.es_cortesia) continue;
+    const qty = Math.max(1, Number(s.cantidad || 1));
     const price = Number(s.precio_cobrado || 0);
     if (price > 0) {
       items.push({
-        description: s.servicios_taller?.nombre || "Mano de obra automotriz",
-        quantity: 1,
+        description: s.concepto_personalizado || s.servicios_taller?.nombre || "Mano de obra automotriz",
+        quantity: qty,
         unitPriceWithTax: price,
         productKey: SAT_PRODUCT_KEYS.SERVICIO_TALLER,
       });
@@ -100,8 +105,8 @@ export async function GET(req: NextRequest) {
     const { data: orden } = await admin
       .from("ordenes_servicio")
       .select(
-        `id, folio, fecha_ingreso, empresa_id,
-         orden_servicio_servicios ( precio_cobrado, estatus_aprobacion, servicios_taller ( nombre ) ),
+        `id, folio, fecha_ingreso, empresa_id, estado, estatus_pago,
+         orden_servicio_servicios ( cantidad, precio_cobrado, es_cortesia, concepto_personalizado, estatus_aprobacion, servicios_taller ( nombre ) ),
          orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
          cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
       )
@@ -133,7 +138,11 @@ export async function GET(req: NextRequest) {
           .eq("orden_id", orden.id)
           .eq("estatus", "TIMBRADA")
           .maybeSingle(),
-        admin.from("pagos_orden").select("monto_total").eq("orden_id", orden.id),
+        admin
+          .from("pagos_orden")
+          .select("monto_total")
+          .eq("orden_servicio_id", orden.id)
+          .is("deleted_at", null),
       ]);
 
     const { total: linesTotal } = computeOrderLines(orden);
@@ -145,6 +154,7 @@ export async function GET(req: NextRequest) {
       (Date.now() - new Date(orden.fecha_ingreso).getTime()) / (24 * 60 * 60 * 1000)
     );
     const dentroDePlazo = diasTranscurridos <= diasLimite;
+    const ordenPagada = orden.estatus_pago === "Pagado" && orden.estado !== "Cancelado";
 
     return NextResponse.json({
       taller: {
@@ -158,7 +168,9 @@ export async function GET(req: NextRequest) {
         total: orderTotal,
         fecha: orden.fecha_ingreso,
       },
-      autofacturaDisponible: Boolean(fiscal?.autofactura_activa && dentroDePlazo && orderTotal > 0),
+      autofacturaDisponible: Boolean(
+        fiscal?.autofactura_activa && dentroDePlazo && ordenPagada && orderTotal > 0
+      ),
       dentroDePlazo,
       diasLimite,
       ivaFrontera: Boolean(fiscal?.iva_frontera),
@@ -207,8 +219,8 @@ export async function POST(req: NextRequest) {
     const { data: orden } = await admin
       .from("ordenes_servicio")
       .select(
-        `id, folio, fecha_ingreso, empresa_id,
-         orden_servicio_servicios ( precio_cobrado, estatus_aprobacion, servicios_taller ( nombre ) ),
+        `id, folio, fecha_ingreso, empresa_id, estado, estatus_pago,
+         orden_servicio_servicios ( cantidad, precio_cobrado, es_cortesia, concepto_personalizado, estatus_aprobacion, servicios_taller ( nombre ) ),
          orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
          cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
       )
@@ -217,6 +229,21 @@ export async function POST(req: NextRequest) {
 
     if (!orden || String(orden.folio || "") !== folioParam) {
       return NextResponse.json({ error: "Nota de servicio no válida." }, { status: 404 });
+    }
+
+    if (orden.estado === "Cancelado" || orden.estatus_pago !== "Pagado") {
+      return NextResponse.json(
+        { error: "Solo se pueden autofacturar notas liquidadas y activas." },
+        { status: 409 }
+      );
+    }
+
+    const writeGuard = await assertTenantWritableServer(admin, orden.empresa_id);
+    if (!writeGuard.ok) {
+      return NextResponse.json(
+        { error: "La autofacturación de este taller no está disponible en este momento." },
+        { status: 403 }
+      );
     }
 
     const [{ data: fiscal }, { data: existing }, { data: pagos }] = await Promise.all([
@@ -230,7 +257,8 @@ export async function POST(req: NextRequest) {
       admin
         .from("pagos_orden")
         .select("proveedor_pago, metodo_detalle, monto_total")
-        .eq("orden_id", orden.id),
+        .eq("orden_servicio_id", orden.id)
+        .is("deleted_at", null),
     ]);
 
     if (existing) {
@@ -244,8 +272,22 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const apiKey =
-      fiscal.modo === "LIVE" ? fiscal.facturapi_api_key_live : fiscal.facturapi_api_key_test;
+    const diasLimite = fiscal.autofactura_dias_limite || 30;
+    const diasTranscurridos = Math.floor(
+      (Date.now() - new Date(orden.fecha_ingreso).getTime()) / (24 * 60 * 60 * 1000)
+    );
+    if (diasTranscurridos > diasLimite) {
+      return NextResponse.json(
+        { error: `El plazo de ${diasLimite} días para autofacturar esta nota ha vencido.` },
+        { status: 403 }
+      );
+    }
+
+    const apiKey = await getFacturapiSecretKey(
+      admin,
+      orden.empresa_id,
+      fiscal.modo === "LIVE" ? "LIVE" : "TEST"
+    );
 
     if (!apiKey) {
       return NextResponse.json(
@@ -301,7 +343,7 @@ export async function POST(req: NextRequest) {
     }>(apiKey, "/invoices", {
       method: "POST",
       body: payload,
-      idempotencyKey: `tt_autofactura_${orden.empresa_id}_${orden.id}`,
+      idempotencyKey: `tt_cfdi_${orden.empresa_id}_${orden.id}`,
     });
 
     const subtotalNum = Number((totalNum / (1 + taxRate)).toFixed(2));

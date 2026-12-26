@@ -118,6 +118,7 @@ export function BulkImportModal({ isOpen, entity, onClose, onSuccess }: BulkImpo
           nombre: c.nombre,
           telefono: c.telefono,
           correo: c.correo,
+          rfc: c.rfc || null,
         }));
         for (let i = 0; i < payload.length; i += BATCH_SIZE) {
           const { error } = await supabase.from("clientes").insert(payload.slice(i, i + BATCH_SIZE));

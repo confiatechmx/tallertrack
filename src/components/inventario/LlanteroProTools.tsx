@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { createClient } from "@/lib/supabase/client";
 import { useTenant } from "@/context/TenantContext";
 import { ConcurrencyService } from "@/services/concurrencyService";
+import { auditLogService } from "@/services/auditLogService";
 import {
   computeTireOuterDiameterMm,
   findEquivalentTires,
@@ -184,18 +185,17 @@ export function LlanteroProTools<T extends TireMeasureLike>({
         if (res.success) {
           applied++;
           if (empresa?.id) {
-            await supabase.from("audit_logs").insert({
-              empresa_id: empresa.id,
-              usuario_id: perfil?.id || null,
-              accion: "UPDATE",
-              tabla: "inventario_llantas_base",
-              registro_id: item.tire.id,
-              datos_anteriores: { stock_actual: item.tire.stock_actual },
-              datos_nuevos: {
-                stock_actual: item.physical,
+            await auditLogService.logCustomEvent({
+              entityType: "inventario_llantas",
+              entityId: item.tire.id,
+              action: "UPDATE",
+              severity: Math.abs(item.delta) >= 4 ? "WARNING" : "INFO",
+              summary: `Conteo ciego (${blindReason}): ${item.tire.marca || ""} ${item.tire.ancho}/${item.tire.perfil}R${item.tire.rin} (${item.tire.stock_actual} → ${item.physical})`,
+              motivo: blindReason,
+              details: {
+                stock_anterior: item.tire.stock_actual,
+                stock_fisico: item.physical,
                 delta: item.delta,
-                motivo: blindReason,
-                medida: `${item.tire.ancho}/${item.tire.perfil} R${item.tire.rin}`,
               },
             });
           }

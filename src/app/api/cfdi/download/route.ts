@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
+import { getFacturapiSecretKey } from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -72,14 +73,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: "No autorizado para descargar este comprobante." }, { status: 403 });
     }
 
-    const { data: fiscal } = await admin
-      .from("tenant_fiscal_config")
-      .select("facturapi_api_key_live, facturapi_api_key_test")
-      .eq("empresa_id", factura.empresa_id)
-      .maybeSingle();
-
-    const apiKey =
-      factura.modo === "LIVE" ? fiscal?.facturapi_api_key_live : fiscal?.facturapi_api_key_test;
+    const apiKey = await getFacturapiSecretKey(
+      admin,
+      factura.empresa_id,
+      factura.modo === "LIVE" ? "LIVE" : "TEST"
+    );
 
     if (!apiKey) {
       return NextResponse.json({ error: "Llave de Facturapi no disponible para esta factura." }, { status: 503 });

@@ -1,6 +1,15 @@
 import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
-import { createClient } from '@/lib/supabase/server';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
+
+function getAdminSupabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceKey) return null;
+  return createAdminClient(url, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
 
 function verifyMetaSignature(rawBody: string, signatureHeader: string | null): boolean {
   const appSecret = process.env.META_APP_SECRET;
@@ -51,7 +60,10 @@ export async function POST(request: Request) {
     }
 
     const body = JSON.parse(rawBody);
-    const supabase = await createClient();
+    const supabase = getAdminSupabase();
+    if (!supabase) {
+      return new NextResponse('Service role unavailable', { status: 500 });
+    }
 
     if (body.object) {
       const change = body.entry?.[0]?.changes?.[0]?.value;
@@ -63,15 +75,18 @@ export async function POST(request: Request) {
           return new NextResponse('EVENT_RECEIVED', { status: 200 });
         }
 
-        // Resolver tenant por phone_number_id cuando la integración WABA multi-tenant esté activa (Etapa 3A)
-        const { data: empresa } = await supabase
-          .from('empresas')
-          .select('id')
-          .filter('custom_metadata->whatsapp->>phone_number_id', 'eq', phoneNumberId)
+        // Resolver tenant desde tenant_integrations (donde /api/integrations/whatsapp guarda phone_number_id)
+        const { data: integ } = await supabase
+          .from('tenant_integrations')
+          .select('empresa_id')
+          .eq('provider', 'WHATSAPP_WABA')
+          .eq('estatus', 'CONECTADO')
+          .filter('config_publica->>phone_number_id', 'eq', phoneNumberId)
           .maybeSingle();
 
-        if (!empresa?.id) {
-          console.warn('[Meta Webhook] phone_number_id no mapeado a ninguna empresa:', phoneNumberId);
+        const empresaId = integ?.empresa_id;
+        if (!empresaId) {
+          console.warn('[Meta Webhook] phone_number_id no mapeado a ninguna empresa activa:', phoneNumberId);
           return new NextResponse('EVENT_RECEIVED', { status: 200 });
         }
 
@@ -82,7 +97,7 @@ export async function POST(request: Request) {
         let { data: conversacion } = await supabase
           .from('conversaciones_omnicanal')
           .select('id')
-          .eq('empresa_id', empresa.id)
+          .eq('empresa_id', empresaId)
           .eq('canal', canal)
           .eq('identificador_externo', senderId)
           .maybeSingle();
@@ -91,7 +106,7 @@ export async function POST(request: Request) {
           const { data: newConv } = await supabase
             .from('conversaciones_omnicanal')
             .insert({
-              empresa_id: empresa.id,
+              empresa_id: empresaId,
               canal,
               identificador_externo: senderId,
               estado: 'Abierto',
@@ -103,7 +118,7 @@ export async function POST(request: Request) {
 
         if (conversacion) {
           await supabase.from('mensajes_omnicanal').insert({
-            empresa_id: empresa.id,
+            empresa_id: empresaId,
             conversacion_id: conversacion.id,
             sentido: 'Entrante',
             tipo: 'Texto',
@@ -115,7 +130,7 @@ export async function POST(request: Request) {
             .from('conversaciones_omnicanal')
             .update({ ultimo_mensaje_at: new Date().toISOString(), estado: 'Abierto' })
             .eq('id', conversacion.id)
-            .eq('empresa_id', empresa.id);
+            .eq('empresa_id', empresaId);
         }
       }
       return new NextResponse('EVENT_RECEIVED', { status: 200 });

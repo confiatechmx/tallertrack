@@ -11,6 +11,11 @@ import {
   SAT_PRODUCT_KEYS,
 } from "@/lib/facturapi";
 import { emitTallerTrackPulse } from "@/lib/pulse";
+import {
+  assertTenantWritableServer,
+  getFacturapiSecretKey,
+  isOperationalCashierRole,
+} from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -32,13 +37,14 @@ function extractOrderCfdiLines(orden: any): { items: OrderCfdiLine[]; total: num
   const items: OrderCfdiLine[] = [];
 
   for (const s of orden.orden_servicio_servicios || []) {
-    if (s.estatus_aprobacion === "Diferido") continue;
+    if (s.estatus_aprobacion === "Diferido" || s.estatus_aprobacion === "Rechazado" || s.es_cortesia) continue;
+    const qty = Math.max(1, Number(s.cantidad || 1));
     const price = Number(s.precio_cobrado || 0);
     if (price <= 0) continue;
-    const name = s.servicios_taller?.nombre || "Mano de obra / Servicio automotriz";
+    const name = s.concepto_personalizado || s.servicios_taller?.nombre || "Mano de obra / Servicio automotriz";
     items.push({
       description: name,
-      quantity: 1,
+      quantity: qty,
       unitPriceWithTax: price,
       productKey: SAT_PRODUCT_KEYS.SERVICIO_TALLER,
     });
@@ -132,9 +138,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (tipo === "INDIVIDUAL" && !isOperationalCashierRole(perfil.rol)) {
+      return NextResponse.json(
+        { error: "Tu rol no tiene permisos para emitir CFDIs 4.0." },
+        { status: 403 }
+      );
+    }
+
     const admin = getAdminSupabase();
     if (!admin) {
       return NextResponse.json({ error: "Service role client unavailable." }, { status: 500 });
+    }
+
+    const writeGuard = await assertTenantWritableServer(admin, perfil.empresa_id);
+    if (!writeGuard.ok) {
+      return NextResponse.json({ error: writeGuard.error }, { status: writeGuard.status });
     }
 
     const { data: fiscal } = await admin
@@ -150,8 +168,11 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const apiKey =
-      fiscal.modo === "LIVE" ? fiscal.facturapi_api_key_live : fiscal.facturapi_api_key_test;
+    const apiKey = await getFacturapiSecretKey(
+      admin,
+      perfil.empresa_id,
+      fiscal.modo === "LIVE" ? "LIVE" : "TEST"
+    );
 
     if (!apiKey) {
       return NextResponse.json(
@@ -169,6 +190,7 @@ export async function POST(req: NextRequest) {
     let items: OrderCfdiLine[] = [];
     let formaPago = body.formaPago || "01";
     let ordenIdToLink: string | null = null;
+    let globalOrderIds: string[] = [];
 
     if (tipo === "INDIVIDUAL") {
       if (!body.ordenId) {
@@ -178,7 +200,7 @@ export async function POST(req: NextRequest) {
         .from("ordenes_servicio")
         .select(
           `id, folio, empresa_id, estado, estatus_pago,
-           orden_servicio_servicios ( precio_cobrado, estatus_aprobacion, servicios_taller ( nombre ) ),
+           orden_servicio_servicios ( cantidad, precio_cobrado, es_cortesia, concepto_personalizado, estatus_aprobacion, servicios_taller ( nombre ) ),
            orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
            cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
         )
@@ -188,6 +210,10 @@ export async function POST(req: NextRequest) {
 
       if (ordErr || !orden) {
         return NextResponse.json({ error: "Orden no encontrada." }, { status: 404 });
+      }
+
+      if (orden.estado === "Cancelado") {
+        return NextResponse.json({ error: "No se puede facturar una orden cancelada." }, { status: 409 });
       }
 
       const { data: existingInvoice } = await admin
@@ -207,7 +233,8 @@ export async function POST(req: NextRequest) {
       const { data: pagos } = await admin
         .from("pagos_orden")
         .select("proveedor_pago, metodo_detalle, monto_total")
-        .eq("orden_id", orden.id);
+        .eq("orden_servicio_id", orden.id)
+        .is("deleted_at", null);
 
       if (!body.formaPago && pagos?.[0]) {
         formaPago = mapPaymentMethodToSatForm(pagos[0].metodo_detalle || pagos[0].proveedor_pago);
@@ -235,7 +262,7 @@ export async function POST(req: NextRequest) {
         ];
       }
     } else {
-      // Factura Global: agrupa órdenes pagadas del mes en curso sin factura individual
+      // Factura Global: agrupa ÚNICAMENTE órdenes PAGADAS y NO CANCELADAS del mes sin factura individual ni global previa
       const monthStart = new Date();
       monthStart.setDate(1);
       monthStart.setHours(0, 0, 0, 0);
@@ -244,12 +271,15 @@ export async function POST(req: NextRequest) {
         admin
           .from("ordenes_servicio")
           .select(
-            `id, folio, estatus_pago,
-             orden_servicio_servicios ( precio_cobrado, estatus_aprobacion, servicios_taller ( nombre ) ),
+            `id, folio, estado, estatus_pago, factura_global_id,
+             orden_servicio_servicios ( cantidad, precio_cobrado, es_cortesia, concepto_personalizado, estatus_aprobacion, servicios_taller ( nombre ) ),
              orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
              cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
           )
           .eq("empresa_id", perfil.empresa_id)
+          .eq("estatus_pago", "Pagado")
+          .neq("estado", "Cancelado")
+          .is("factura_global_id", null)
           .gte("fecha_ingreso", monthStart.toISOString())
           .limit(200),
         admin
@@ -268,11 +298,12 @@ export async function POST(req: NextRequest) {
 
       if (pendingOrders.length === 0) {
         return NextResponse.json(
-          { error: "No hay órdenes con importe pendiente sin facturar en el mes actual." },
+          { error: "No hay órdenes pagadas pendientes sin facturar en el mes actual." },
           { status: 409 }
         );
       }
 
+      globalOrderIds = pendingOrders.map((o) => o.id);
       items = pendingOrders.map((o) => ({
         description: `Venta Público General — Nota #${o.folio}`,
         quantity: 1,
@@ -362,10 +393,22 @@ export async function POST(req: NextRequest) {
         estatus: "TIMBRADA",
         modo: fiscal.modo,
         verification_url: invoice.verification_url || null,
-        metadata: { items_count: items.length },
+        metadata: {
+          items_count: items.length,
+          ...(globalOrderIds.length > 0 ? { order_ids: globalOrderIds } : {}),
+        },
       })
       .select()
       .single();
+
+    // Marcar órdenes incluidas en Factura Global para impedir doble timbrado ante el SAT
+    if (tipo === "GLOBAL" && savedRow?.id && globalOrderIds.length > 0) {
+      await admin
+        .from("ordenes_servicio")
+        .update({ factura_global_id: savedRow.id })
+        .in("id", globalOrderIds)
+        .eq("empresa_id", perfil.empresa_id);
+    }
 
     void emitTallerTrackPulse("FACTURAPI_USAGE_UPDATE", "INFO", {
       empresa_id: perfil.empresa_id,

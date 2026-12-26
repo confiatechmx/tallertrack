@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { isBillingAdminRole } from "@/lib/stripe";
 import { buildWaMeUrl, sendMetaWabaTextMessage } from "@/lib/whatsappDual";
+import { assertTenantWritableServer } from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -99,6 +100,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Service role unavailable." }, { status: 500 });
     }
 
+    const writeGuard = await assertTenantWritableServer(admin, perfil.empresa_id);
+    if (!writeGuard.ok) {
+      return NextResponse.json({ error: writeGuard.error }, { status: writeGuard.status });
+    }
+
     if (action === "send_message") {
       const toPhone = String(body.toPhone || "").trim();
       const text = String(body.text || "").trim();
@@ -188,7 +194,17 @@ export async function POST(req: NextRequest) {
     const phoneNumberId = String(body.phoneNumberId || "").trim();
     const wabaId = String(body.wabaId || "").trim();
     const displayPhone = String(body.displayPhone || "").trim();
-    const accessToken = String(body.accessToken || "").trim();
+    let accessToken = String(body.accessToken || "").trim();
+
+    if (!accessToken) {
+      const { data: existingSecret } = await admin
+        .from("tenant_integration_secrets")
+        .select("access_token")
+        .eq("empresa_id", perfil.empresa_id)
+        .eq("provider", "WHATSAPP_WABA")
+        .maybeSingle();
+      accessToken = existingSecret?.access_token || "";
+    }
 
     if (!phoneNumberId || !accessToken) {
       return NextResponse.json(

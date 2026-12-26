@@ -2040,6 +2040,7 @@ export type Database = {
           empresa_id: string
           estado: string
           estatus_pago: string
+          factura_global_id: string | null
           fecha_entrega: string | null
           fecha_ingreso: string
           fecha_promesa: string | null
@@ -2073,6 +2074,7 @@ export type Database = {
           empresa_id?: string
           estado?: string
           estatus_pago?: string
+          factura_global_id?: string | null
           fecha_entrega?: string | null
           fecha_ingreso?: string
           fecha_promesa?: string | null
@@ -2105,6 +2107,7 @@ export type Database = {
           empresa_id?: string
           estado?: string
           estatus_pago?: string
+          factura_global_id?: string | null
           fecha_entrega?: string | null
           fecha_ingreso?: string
           fecha_promesa?: string | null
@@ -2150,6 +2153,13 @@ export type Database = {
             columns: ["empresa_id"]
             isOneToOne: false
             referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_servicio_factura_global_id_fkey"
+            columns: ["factura_global_id"]
+            isOneToOne: false
+            referencedRelation: "facturas_cfdi"
             referencedColumns: ["id"]
           },
           {
@@ -3913,6 +3923,7 @@ export type Database = {
         Returns: boolean
       }
       is_superadmin: { Args: Record<PropertyKey, never>; Returns: boolean }
+      is_tenant_admin: { Args: { p_empresa_id: string }; Returns: boolean }
       jsonb_diff: {
         Args: { ignored_keys?: string[]; new_rec: Json; old_rec: Json }
         Returns: Json

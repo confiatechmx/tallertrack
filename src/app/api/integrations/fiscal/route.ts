@@ -7,6 +7,11 @@ import {
   ensureFacturapiOrganization,
   getFacturapiUserKey,
 } from "@/lib/facturapi";
+import {
+  assertTenantWritableServer,
+  getFacturapiSecretKey,
+  saveFacturapiSecretKey,
+} from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -43,32 +48,37 @@ export async function GET() {
     monthStart.setDate(1);
     monthStart.setHours(0, 0, 0, 0);
 
-    const [{ data: config }, { data: facturas }, { data: empresa }] = await Promise.all([
-      supabase
-        .from("tenant_fiscal_config")
-        .select(
-          "empresa_id, facturapi_org_id, modo, rfc, razon_social, regimen_fiscal, codigo_postal, serie_cfdi, iva_frontera, csd_cargado, csd_no_certificado, csd_vigencia_hasta, autofactura_activa, autofactura_dias_limite, updated_at"
-        )
-        .eq("empresa_id", perfil.empresa_id)
-        .maybeSingle(),
-      supabase
-        .from("facturas_cfdi")
-        .select(
-          "id, orden_id, tipo, uuid_sat, serie, folio, rfc_receptor, razon_social_receptor, total, estatus, modo, pdf_url, xml_url, verification_url, created_at"
-        )
-        .eq("empresa_id", perfil.empresa_id)
-        .order("created_at", { ascending: false })
-        .limit(20),
-      supabase
-        .from("empresas")
-        .select("nombre_comercial, rfc")
-        .eq("id", perfil.empresa_id)
-        .maybeSingle(),
-    ]);
+    const [{ data: config }, { data: facturas }, { count: timbresMesCount }, { data: empresa }] =
+      await Promise.all([
+        supabase
+          .from("tenant_fiscal_config")
+          .select(
+            "empresa_id, facturapi_org_id, modo, rfc, razon_social, regimen_fiscal, codigo_postal, serie_cfdi, iva_frontera, csd_cargado, csd_no_certificado, csd_vigencia_hasta, autofactura_activa, autofactura_dias_limite, updated_at"
+          )
+          .eq("empresa_id", perfil.empresa_id)
+          .maybeSingle(),
+        supabase
+          .from("facturas_cfdi")
+          .select(
+            "id, orden_id, tipo, uuid_sat, serie, folio, rfc_receptor, razon_social_receptor, total, estatus, modo, pdf_url, xml_url, verification_url, created_at"
+          )
+          .eq("empresa_id", perfil.empresa_id)
+          .order("created_at", { ascending: false })
+          .limit(20),
+        supabase
+          .from("facturas_cfdi")
+          .select("id", { count: "exact", head: true })
+          .eq("empresa_id", perfil.empresa_id)
+          .eq("estatus", "TIMBRADA")
+          .gte("created_at", monthStart.toISOString()),
+        supabase
+          .from("empresas")
+          .select("nombre_comercial, rfc")
+          .eq("id", perfil.empresa_id)
+          .maybeSingle(),
+      ]);
 
-    const timbresMes = (facturas || []).filter(
-      (f) => f.estatus === "TIMBRADA" && new Date(f.created_at) >= monthStart
-    ).length;
+    const timbresMes = timbresMesCount ?? 0;
 
     const csdAlert = computeCsdExpiryAlert(
       config?.csd_vigencia_hasta,
@@ -146,10 +156,15 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Service role client unavailable." }, { status: 500 });
     }
 
-    const [{ data: existing }, { data: empresa }] = await Promise.all([
+    const writeGuard = await assertTenantWritableServer(admin, perfil.empresa_id);
+    if (!writeGuard.ok) {
+      return NextResponse.json({ error: writeGuard.error }, { status: writeGuard.status });
+    }
+
+    const [{ data: existing }, { data: empresa }, existingTestKey] = await Promise.all([
       admin
         .from("tenant_fiscal_config")
-        .select("facturapi_org_id, facturapi_api_key_test, facturapi_api_key_live, csd_cargado")
+        .select("facturapi_org_id, csd_cargado")
         .eq("empresa_id", perfil.empresa_id)
         .maybeSingle(),
       admin
@@ -157,6 +172,7 @@ export async function POST(req: NextRequest) {
         .select("nombre_comercial")
         .eq("id", perfil.empresa_id)
         .maybeSingle(),
+      getFacturapiSecretKey(admin, perfil.empresa_id, "TEST"),
     ]);
 
     if (modo === "LIVE" && !existing?.csd_cargado) {
@@ -167,7 +183,7 @@ export async function POST(req: NextRequest) {
     }
 
     let orgId = existing?.facturapi_org_id || null;
-    let testKey = existing?.facturapi_api_key_test || null;
+    let testKey = existingTestKey;
     let facturapiSynced = false;
 
     const userKey = getFacturapiUserKey();
@@ -183,7 +199,10 @@ export async function POST(req: NextRequest) {
           codigoPostal,
         });
         orgId = synced.orgId;
-        if (synced.testKey) testKey = synced.testKey;
+        if (synced.testKey) {
+          testKey = synced.testKey;
+          await saveFacturapiSecretKey(admin, perfil.empresa_id, "TEST", testKey);
+        }
         facturapiSynced = true;
       } catch (err) {
         console.error("Facturapi org sync warning:", err);
@@ -194,7 +213,6 @@ export async function POST(req: NextRequest) {
       {
         empresa_id: perfil.empresa_id,
         facturapi_org_id: orgId,
-        facturapi_api_key_test: testKey,
         modo,
         rfc,
         razon_social: razonSocial,
@@ -210,6 +228,12 @@ export async function POST(req: NextRequest) {
     );
 
     if (upsertErr) throw upsertErr;
+
+    // Sincronizar tasa_iva en empresas para que recibos impresos (Carta/80mm) coincidan con CFDI 4.0
+    await admin
+      .from("empresas")
+      .update({ tasa_iva: body.iva_frontera ? 8 : 16 })
+      .eq("id", perfil.empresa_id);
 
     await admin.from("tenant_integrations").upsert(
       {

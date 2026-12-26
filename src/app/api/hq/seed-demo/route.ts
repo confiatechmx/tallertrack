@@ -138,10 +138,22 @@ export async function POST(req: NextRequest) {
       { empresa_id: empresaId, nombre: "Flotilla Express Norte (Demo)", telefono: "+526674445566", correo: "flotilla.demo@ejemplo.mx" },
     ];
 
-    await Promise.all([
+    const [tiresRes, clientsRes] = await Promise.all([
       admin.from("inventario_llantas_base").insert(demoTires),
       admin.from("clientes").insert(demoClients),
     ]);
+
+    if (tiresRes.error || clientsRes.error) {
+      return NextResponse.json(
+        {
+          error:
+            tiresRes.error?.message ||
+            clientsRes.error?.message ||
+            "Error al insertar catálogo demo en Supabase.",
+        },
+        { status: 500 }
+      );
+    }
 
     return NextResponse.json({
       ok: true,

@@ -162,7 +162,7 @@ export function OrderForm({
     async function loadInitialData() {
       setFetchingData(true);
 
-      const targetEmpresaId = empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294";
+      const targetEmpresaId = empresa?.id || "";
       const targetSucId = formData.sucursal_id || sucursalActiva?.id || sucursales[0]?.id;
 
       let clientsQuery = supabase
@@ -308,7 +308,7 @@ export function OrderForm({
     setFormData((prev) => ({ ...prev, [name]: value }));
 
     if (name === "sucursal_id") {
-      const targetEmpresaId = empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294";
+      const targetEmpresaId = empresa?.id || "";
       TenantEstacionesService.obtenerEstaciones(targetEmpresaId, value).then((res) => {
         if (!res.error && res.data && res.data.length > 0) {
           const loaded = res.data.map((item) => item.nombre);
@@ -690,7 +690,7 @@ export function OrderForm({
 
       await localDB.ordenes_activas.put({
         id: localOrderId,
-        empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+        empresa_id: empresa?.id || "",
         sucursal_id: orderPayload.sucursal_id,
         folio: offlineFolio,
         cliente_nombre: selectedClient?.nombre || "Cliente Mostrador",
@@ -708,7 +708,7 @@ export function OrderForm({
       });
 
       await offlineSyncService.enqueueMutation({
-        empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+        empresa_id: empresa?.id || "",
         sucursal_id: orderPayload.sucursal_id,
         mutation_type: "CREAR_ORDEN",
         entity_id: localOrderId,
@@ -737,7 +737,7 @@ export function OrderForm({
 
         await localDB.ordenes_activas.put({
           id: localOrderId,
-          empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+          empresa_id: empresa?.id || "",
           sucursal_id: orderPayload.sucursal_id,
           folio: offlineFolio,
           cliente_nombre: selectedClient?.nombre || "Cliente Mostrador",
@@ -755,7 +755,7 @@ export function OrderForm({
         });
 
         await offlineSyncService.enqueueMutation({
-          empresa_id: empresa?.id || "b2ad09db-0a34-4876-9ca3-d584c40bd294",
+          empresa_id: empresa?.id || "",
           sucursal_id: orderPayload.sucursal_id,
           mutation_type: "CREAR_ORDEN",
           entity_id: localOrderId,
