@@ -84,8 +84,8 @@ function InventarioContent() {
   const [inventory, setInventory] = useState<TireUI[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Active top view: 'SELECTOR_3TIER' | 'CATALOG' | 'PRO_TOOLS'
-  const [activeView, setActiveView] = useState<'SELECTOR_3TIER' | 'CATALOG' | 'PRO_TOOLS'>('SELECTOR_3TIER');
+  // Active top view: 'SELECTOR_3TIER' | 'CATALOG' | 'PRO_TOOLS' | 'INSUMOS_GRANEL'
+  const [activeView, setActiveView] = useState<'SELECTOR_3TIER' | 'CATALOG' | 'PRO_TOOLS' | 'INSUMOS_GRANEL'>('SELECTOR_3TIER');
 
   // Search & Filters
   const [searchQuery, setSearchQuery] = useState(initialQ);
@@ -377,10 +377,10 @@ function InventarioContent() {
       </div>
 
       {/* Top View Mode Navigation Pills */}
-      <div className="flex items-center gap-2 bg-slate-200/70 p-1 rounded-2xl w-fit">
+      <div className="flex flex-wrap items-center gap-2 bg-slate-200/70 p-1 rounded-2xl w-fit max-w-full">
         <button
           onClick={() => setActiveView('SELECTOR_3TIER')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeView === 'SELECTOR_3TIER'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
@@ -392,7 +392,7 @@ function InventarioContent() {
 
         <button
           onClick={() => setActiveView('CATALOG')}
-          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
             activeView === 'CATALOG'
               ? 'bg-white text-slate-900 shadow-xs'
               : 'text-slate-600 hover:text-slate-900'
@@ -413,14 +413,28 @@ function InventarioContent() {
           <Wrench className="w-4 h-4 text-[#1C3EFF]" />
           Llantero Pro (Equivalencias · Walk-in · Conteo)
         </button>
+
+        <button
+          onClick={() => setActiveView('INSUMOS_GRANEL')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+            activeView === 'INSUMOS_GRANEL'
+              ? 'bg-white text-slate-900 shadow-xs'
+              : 'text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          <Package className="w-4 h-4 text-amber-600" />
+          Insumos y Granel (Aceite · Vales PIN)
+        </button>
       </div>
 
       {/* VIEW 0: HERRAMIENTAS LLANTERO PRO */}
       {activeView === 'PRO_TOOLS' && (
-        <div className="space-y-6">
-          <LlanteroProTools inventory={inventory} onRefresh={fetchInventory} />
-          <InsumosGranelPanel />
-        </div>
+        <LlanteroProTools inventory={inventory} onRefresh={fetchInventory} />
+      )}
+
+      {/* VIEW 0B: ALMACÉN DE INSUMOS A GRANEL Y VALES CON PIN */}
+      {activeView === 'INSUMOS_GRANEL' && (
+        <InsumosGranelPanel />
       )}
 
       {/* VIEW 1: SELECTOR VISUAL 3-TIER */}

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/context/TenantContext";
+import { createClient } from "@/lib/supabase/client";
 import {
   InsumosKitsService,
   type InventarioInsumo,
@@ -21,6 +22,7 @@ import { calculateKitTotals } from "@/lib/insumosKitsEngine";
 
 interface DraftKitItem {
   tipo: "SERVICIO" | "INSUMO" | "REFACCION_LIBRE";
+  servicio_id?: string | null;
   insumo_id?: string | null;
   descripcion: string;
   cantidad: number;
@@ -28,10 +30,17 @@ interface DraftKitItem {
   costo_unitario: number;
 }
 
+interface CatalogServiceOption {
+  id: string;
+  nombre: string;
+  precio_base: number;
+}
+
 export function KitsServicioPanel() {
   const { empresa } = useTenant();
   const [kits, setKits] = useState<KitConItems[]>([]);
   const [insumos, setInsumos] = useState<InventarioInsumo[]>([]);
+  const [catalogoServicios, setCatalogoServicios] = useState<CatalogServiceOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [showBuilder, setShowBuilder] = useState(false);
 
@@ -55,12 +64,20 @@ export function KitsServicioPanel() {
     if (!empresa?.id) return;
     setLoading(true);
     try {
-      const [kitsRes, insRes] = await Promise.all([
+      const supabase = createClient();
+      const [kitsRes, insRes, srvRes] = await Promise.all([
         InsumosKitsService.listarKits(empresa.id),
         InsumosKitsService.listarInsumos(empresa.id),
+        supabase
+          .from("servicios_taller")
+          .select("id, nombre, precio_base")
+          .eq("empresa_id", empresa.id)
+          .eq("activo", true)
+          .order("nombre", { ascending: true }),
       ]);
       setKits(kitsRes.data);
       setInsumos(insRes.data);
+      setCatalogoServicios((srvRes.data || []) as CatalogServiceOption[]);
     } finally {
       setLoading(false);
     }
@@ -87,6 +104,22 @@ export function KitsServicioPanel() {
           cantidad: firstInsumo.unidad_medida === "L" ? 4.5 : 1,
           precio_unitario: Number(firstInsumo.precio_venta || 0),
           costo_unitario: Number(firstInsumo.costo_unitario || 0),
+        },
+      ]);
+      return;
+    }
+
+    const firstSrv = catalogoServicios[0];
+    if (tipo === "SERVICIO" && firstSrv) {
+      setDraftItems((prev) => [
+        ...prev,
+        {
+          tipo: "SERVICIO",
+          servicio_id: firstSrv.id,
+          descripcion: firstSrv.nombre,
+          cantidad: 1,
+          precio_unitario: Number(firstSrv.precio_base || 0),
+          costo_unitario: 0,
         },
       ]);
       return;
@@ -174,7 +207,7 @@ export function KitsServicioPanel() {
           onSubmit={handleCreateKit}
           className="p-4 sm:p-5 bg-indigo-50/40 border-b border-slate-200 space-y-4"
         >
-          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-3">
             <div className="sm:col-span-2">
               <label className="block text-[10px] font-bold uppercase text-slate-600 mb-1">
                 Nombre del Paquete / Kit *
@@ -214,6 +247,20 @@ export function KitsServicioPanel() {
                 value={horas}
                 onChange={(e) => setHoras(e.target.value)}
                 className="h-11 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="block text-[10px] font-bold uppercase text-indigo-700 mb-1">
+                Precio Paquete ($)
+              </label>
+              <input
+                type="number"
+                step="any"
+                value={precioSugerido}
+                onChange={(e) => setPrecioSugerido(e.target.value)}
+                placeholder="Auto (suma)"
+                className="h-11 w-full rounded-lg border border-indigo-300 bg-white px-2.5 text-xs font-mono font-bold"
+                title="Opcional: fija un precio cerrado de paquete (se prorratea entre las partidas)"
               />
             </div>
           </div>
@@ -279,6 +326,33 @@ export function KitsServicioPanel() {
                         {insumos.map((ins) => (
                           <option key={ins.id} value={ins.id}>
                             {ins.nombre} ({ins.stock_actual} {ins.unidad_medida})
+                          </option>
+                        ))}
+                      </select>
+                    ) : row.tipo === "SERVICIO" && catalogoServicios.length > 0 ? (
+                      <select
+                        value={row.servicio_id || ""}
+                        onChange={(e) => {
+                          const found = catalogoServicios.find((s) => s.id === e.target.value);
+                          setDraftItems((prev) =>
+                            prev.map((r, i) =>
+                              i === idx && found
+                                ? {
+                                    ...r,
+                                    servicio_id: found.id,
+                                    descripcion: found.nombre,
+                                    precio_unitario: Number(found.precio_base || 0),
+                                  }
+                                : r
+                            )
+                          );
+                        }}
+                        className="h-9 w-full rounded-lg border border-slate-300 px-2 text-xs font-medium"
+                      >
+                        <option value="">Servicio personalizado ({row.descripcion})</option>
+                        {catalogoServicios.map((srv) => (
+                          <option key={srv.id} value={srv.id}>
+                            {srv.nombre} (${Number(srv.precio_base || 0).toLocaleString("es-MX")})
                           </option>
                         ))}
                       </select>

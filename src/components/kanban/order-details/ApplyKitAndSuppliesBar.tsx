@@ -18,6 +18,7 @@ interface ApplyKitAndSuppliesBarProps {
   empresaId: string;
   ordenId: string;
   laborSubtotal: number;
+  existingParts?: Array<{ proveedor?: string | null; nombre?: string | null }>;
   onApplied: () => Promise<void> | void;
 }
 
@@ -25,6 +26,7 @@ export function ApplyKitAndSuppliesBar({
   empresaId,
   ordenId,
   laborSubtotal,
+  existingParts = [],
   onApplied,
 }: ApplyKitAndSuppliesBarProps) {
   const [kits, setKits] = useState<KitConItems[]>([]);
@@ -72,6 +74,11 @@ export function ApplyKitAndSuppliesBar({
   }, [empresaId]);
 
   const suppliesCharge = calculateShopSuppliesCharge(laborSubtotal, suppliesConfig);
+  const alreadyHasSupplies = existingParts.some(
+    (p) =>
+      p.proveedor === "Taller (Shop Supplies)" ||
+      String(p.nombre || "").toLowerCase() === suppliesCharge.label.toLowerCase()
+  );
 
   if (kits.length === 0 && !suppliesCharge.applicable) {
     return null;
@@ -82,12 +89,19 @@ export function ApplyKitAndSuppliesBar({
     if (!kit) return;
     setApplyingKit(true);
     try {
-      const res = await InsumosKitsService.aplicarKitAOrden({ ordenId, kit });
+      const res = await InsumosKitsService.aplicarKitAOrden({
+        empresaId,
+        ordenId,
+        kit,
+      });
       if (!res.success) {
         toast.error(res.error || "No se pudo aplicar el kit.");
         return;
       }
       toast.success(`Kit "${kit.nombre}" aplicado (${res.itemsAdded} partidas cargadas).`);
+      if (res.stockWarnings.length > 0) {
+        toast.warning(`Aviso de almacén: ${res.stockWarnings.join(" · ")}`);
+      }
       await onApplied();
     } finally {
       setApplyingKit(false);
@@ -95,11 +109,12 @@ export function ApplyKitAndSuppliesBar({
   };
 
   const handleAddShopSupplies = async () => {
-    if (!suppliesCharge.applicable || suppliesCharge.amount <= 0) return;
+    if (!suppliesCharge.applicable || suppliesCharge.amount <= 0 || alreadyHasSupplies) return;
     setAddingSupplies(true);
     try {
       const supabase = createClient();
       const { error } = await supabase.from("orden_servicio_refacciones").insert({
+        empresa_id: empresaId,
         orden_servicio_id: ordenId,
         nombre: suppliesCharge.label,
         proveedor: "Taller (Shop Supplies)",
@@ -160,13 +175,18 @@ export function ApplyKitAndSuppliesBar({
       {suppliesCharge.applicable && (
         <button
           type="button"
-          disabled={addingSupplies}
+          disabled={addingSupplies || alreadyHasSupplies}
           onClick={() => void handleAddShopSupplies()}
-          className="min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 hover:bg-amber-100 px-3 text-xs font-bold text-amber-900 disabled:opacity-50 cursor-pointer active:scale-95 shrink-0"
+          className={`min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg border px-3 text-xs font-bold shrink-0 ${
+            alreadyHasSupplies
+              ? "border-emerald-200 bg-emerald-50 text-emerald-800 cursor-default"
+              : "border-amber-300 bg-amber-50 hover:bg-amber-100 text-amber-900 disabled:opacity-50 cursor-pointer active:scale-95"
+          }`}
         >
           {addingSupplies ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
-          + Shop Supplies (${suppliesCharge.amount.toLocaleString("es-MX")}
-          {suppliesCharge.capped ? " tope" : ` · ${suppliesConfig.pct}%`})
+          {alreadyHasSupplies
+            ? "Shop Supplies incluido ✓"
+            : `+ Shop Supplies ($${suppliesCharge.amount.toLocaleString("es-MX")}${suppliesCharge.capped ? " tope" : ` · ${suppliesConfig.pct}%`})`}
         </button>
       )}
     </div>

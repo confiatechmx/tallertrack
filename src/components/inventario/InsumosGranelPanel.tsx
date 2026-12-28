@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTenant } from "@/context/TenantContext";
+import { createClient } from "@/lib/supabase/client";
 import {
   InsumosKitsService,
   type InventarioInsumo,
@@ -56,19 +57,40 @@ export function InsumosGranelPanel() {
   const [valeCantidad, setValeCantidad] = useState("4.5");
   const [valePin, setValePin] = useState("");
   const [valeNotas, setValeNotas] = useState("");
+  const [valeOrdenId, setValeOrdenId] = useState("");
+  const [valeMecanicoId, setValeMecanicoId] = useState("");
+  const [valeAgregarAOrden, setValeAgregarAOrden] = useState(true);
+  const [ordenesActivas, setOrdenesActivas] = useState<Array<{ id: string; folio: number; estado: string }>>([]);
+  const [mecanicosActivos, setMecanicosActivos] = useState<Array<{ id: string; nombre: string }>>([]);
   const [dispatching, setDispatching] = useState(false);
 
   const loadAll = async () => {
     if (!empresa?.id) return;
     setLoading(true);
     try {
-      const [insRes, valesRes] = await Promise.all([
+      const supabase = createClient();
+      const [insRes, valesRes, ordRes, mecRes] = await Promise.all([
         InsumosKitsService.listarInsumos(empresa.id),
         InsumosKitsService.listarValesRecientes(empresa.id, 12),
+        supabase
+          .from("ordenes_servicio")
+          .select("id, folio, estado")
+          .eq("empresa_id", empresa.id)
+          .not("estado", "in", '("Entregado","Cancelado")')
+          .order("folio", { ascending: false })
+          .limit(30),
+        supabase
+          .from("empleados")
+          .select("id, nombre")
+          .eq("empresa_id", empresa.id)
+          .eq("activo", true)
+          .order("nombre", { ascending: true }),
       ]);
       if (insRes.error) toast.error(insRes.error);
       setInsumos(insRes.data);
       setVales(valesRes);
+      setOrdenesActivas((ordRes.data || []) as Array<{ id: string; folio: number; estado: string }>);
+      setMecanicosActivos((mecRes.data || []) as Array<{ id: string; nombre: string }>);
     } finally {
       setLoading(false);
     }
@@ -147,8 +169,11 @@ export function InsumosGranelPanel() {
       const res = await InsumosKitsService.despacharValeConPin({
         insumoId: valeTarget.id,
         cantidad: qty,
+        ordenServicioId: valeOrdenId || null,
+        mecanicoId: valeMecanicoId || null,
         pinVerificado: true,
         notas: valeNotas.trim() || "Salida por vale de almacén",
+        agregarAOrden: Boolean(valeOrdenId && valeAgregarAOrden),
       });
       if (!res.success) {
         toast.error(res.error || "No se pudo despachar el vale.");
@@ -160,6 +185,8 @@ export function InsumosGranelPanel() {
       setValeTarget(null);
       setValePin("");
       setValeNotas("");
+      setValeOrdenId("");
+      setValeMecanicoId("");
       await loadAll();
     } finally {
       setDispatching(false);
@@ -588,7 +615,56 @@ export function InsumosGranelPanel() {
 
               <div>
                 <label className="block text-xs font-bold uppercase text-slate-600 mb-1.5">
-                  Notas / Referencia de Orden (Opcional)
+                  Vincular a Orden Activa (Opcional)
+                </label>
+                <select
+                  value={valeOrdenId}
+                  onChange={(e) => setValeOrdenId(e.target.value)}
+                  className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium"
+                >
+                  <option value="">Sin vincular a orden (consumo general)</option>
+                  {ordenesActivas.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      Orden #{1000 + Number(o.folio || 0)} · {o.estado}
+                    </option>
+                  ))}
+                </select>
+                {valeOrdenId && (
+                  <label className="mt-2 flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={valeAgregarAOrden}
+                      onChange={(e) => setValeAgregarAOrden(e.target.checked)}
+                      className="h-4 w-4 accent-emerald-600"
+                    />
+                    Cargar automáticamente como partida cobrable en la orden
+                  </label>
+                )}
+              </div>
+
+              {mecanicosActivos.length > 0 && (
+                <div>
+                  <label className="block text-xs font-bold uppercase text-slate-600 mb-1.5">
+                    Mecánico / Responsable (Opcional)
+                  </label>
+                  <select
+                    value={valeMecanicoId}
+                    onChange={(e) => setValeMecanicoId(e.target.value)}
+                    className="h-12 w-full rounded-xl border border-slate-300 bg-white px-3 text-xs font-medium"
+                  >
+                    <option value="">Seleccionar mecánico...</option>
+                    {mecanicosActivos.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.nombre}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-bold uppercase text-slate-600 mb-1.5">
+                  Notas / Referencia (Opcional)
                 </label>
                 <input
                   type="text"

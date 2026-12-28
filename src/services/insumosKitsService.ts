@@ -1,6 +1,7 @@
 import { createClient } from "@/lib/supabase/client";
 import type { Database } from "@/types/database.types";
 import { auditLogService } from "@/services/auditLogService";
+import { prorateKitItemPrices } from "@/lib/insumosKitsEngine";
 
 export type InventarioInsumo = Database["public"]["Tables"]["inventario_insumos"]["Row"];
 export type InventarioInsumoInsert = Database["public"]["Tables"]["inventario_insumos"]["Insert"];
@@ -223,25 +224,43 @@ export const InsumosKitsService = {
    * agrupados bajo `paquete_operacion = kit.nombre`.
    */
   async aplicarKitAOrden(params: {
+    empresaId: string;
     ordenId: string;
     kit: KitConItems;
-  }): Promise<{ success: boolean; itemsAdded: number; error: string | null }> {
+  }): Promise<{
+    success: boolean;
+    itemsAdded: number;
+    stockWarnings: string[];
+    error: string | null;
+  }> {
     const supabase = createClient();
-    const items = params.kit.kit_servicio_items || [];
-    if (items.length === 0) {
-      return { success: false, itemsAdded: 0, error: "Este kit no tiene partidas configuradas." };
+    const rawItems = params.kit.kit_servicio_items || [];
+    if (rawItems.length === 0) {
+      return {
+        success: false,
+        itemsAdded: 0,
+        stockWarnings: [],
+        error: "Este kit no tiene partidas configuradas.",
+      };
     }
 
-    let itemsAdded = 0;
+    const proratedItems = prorateKitItemPrices(
+      rawItems,
+      params.kit.precio_paquete_sugerido
+    );
 
-    for (const item of items) {
+    let itemsAdded = 0;
+    const stockWarnings: string[] = [];
+
+    for (const item of proratedItems) {
       const qty = Math.max(0.01, Number(item.cantidad) || 1);
-      const unitPrice = Math.max(0, Number(item.precio_unitario) || 0);
+      const unitPrice = item.precio_unitario_final;
       const unitCost = Math.max(0, Number(item.costo_unitario) || 0);
-      const subtotal = Math.round(qty * unitPrice * 100) / 100;
+      const subtotal = item.subtotal_final;
 
       if (item.tipo === "SERVICIO") {
         const { error } = await supabase.from("orden_servicio_servicios").insert({
+          empresa_id: params.empresaId,
           orden_servicio_id: params.ordenId,
           servicio_id: item.servicio_id || null,
           concepto_personalizado: item.descripcion,
@@ -250,10 +269,9 @@ export const InsumosKitsService = {
           estatus_aprobacion: "Aprobado",
           paquete_operacion: params.kit.nombre,
         });
-        if (error) return { success: false, itemsAdded, error: error.message };
+        if (error) return { success: false, itemsAdded, stockWarnings, error: error.message };
         itemsAdded++;
       } else {
-        // Si es INSUMO con stock en inventario_insumos, despachar vía RPC (y si no alcanza stock, agregar igualmente como partida sin bloquear mostrador)
         let dispatchedViaRpc = false;
         if (item.tipo === "INSUMO" && item.insumo_id) {
           const valeRes = await this.despacharValeConPin({
@@ -265,9 +283,13 @@ export const InsumosKitsService = {
             agregarAOrden: false,
           });
           dispatchedViaRpc = valeRes.success;
+          if (!valeRes.success) {
+            stockWarnings.push(`${item.descripcion}: ${valeRes.error || "stock insuficiente en almacén"}`);
+          }
         }
 
         const { error } = await supabase.from("orden_servicio_refacciones").insert({
+          empresa_id: params.empresaId,
           orden_servicio_id: params.ordenId,
           nombre: item.descripcion,
           proveedor: dispatchedViaRpc ? "Almacén Interno" : "Kit de Servicio",
@@ -278,11 +300,11 @@ export const InsumosKitsService = {
           estatus_aprobacion: "Aprobado",
           paquete_operacion: params.kit.nombre,
         });
-        if (error) return { success: false, itemsAdded, error: error.message };
+        if (error) return { success: false, itemsAdded, stockWarnings, error: error.message };
         itemsAdded++;
       }
     }
 
-    return { success: true, itemsAdded, error: null };
+    return { success: true, itemsAdded, stockWarnings, error: null };
   },
 };

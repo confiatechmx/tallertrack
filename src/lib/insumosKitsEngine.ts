@@ -156,3 +156,47 @@ export function calculateKitTotals(
 export function validateWarehousePin(pin: string): boolean {
   return /^\d{4,6}$/.test(String(pin || "").trim());
 }
+
+/**
+ * Prorates kit item unit prices when `precioPaqueteSugerido` overrides the sum of items,
+ * ensuring the sum of inserted order items matches the advertised package price.
+ */
+export function prorateKitItemPrices<T extends KitItemLike>(
+  items: T[],
+  precioPaqueteSugerido?: number | null
+): Array<T & { precio_unitario_final: number; subtotal_final: number }> {
+  const list = items || [];
+  const rawTotals = list.map((it) =>
+    round2(Math.max(0.01, Number(it.cantidad) || 1) * Math.max(0, Number(it.precio_unitario) || 0))
+  );
+  const rawSum = round2(rawTotals.reduce((a, b) => a + b, 0));
+  const target =
+    precioPaqueteSugerido != null && Number(precioPaqueteSugerido) > 0
+      ? round2(Number(precioPaqueteSugerido))
+      : rawSum;
+
+  if (list.length === 0 || rawSum <= 0 || Math.abs(target - rawSum) < 0.01) {
+    return list.map((it, idx) => ({
+      ...it,
+      precio_unitario_final: round2(Number(it.precio_unitario) || 0),
+      subtotal_final: rawTotals[idx] ?? 0,
+    }));
+  }
+
+  const ratio = target / rawSum;
+  let runningSum = 0;
+
+  return list.map((it, idx) => {
+    const qty = Math.max(0.01, Number(it.cantidad) || 1);
+    const isLast = idx === list.length - 1;
+    const sub = isLast
+      ? round2(Math.max(0, target - runningSum))
+      : round2(rawTotals[idx] * ratio);
+    runningSum = round2(runningSum + sub);
+    return {
+      ...it,
+      precio_unitario_final: round2(sub / qty),
+      subtotal_final: sub,
+    };
+  });
+}

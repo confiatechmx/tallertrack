@@ -175,6 +175,9 @@ DECLARE
   v_costo_total numeric(12, 2);
   v_subtotal_venta numeric(12, 2);
   v_nuevo_stock numeric(12, 3);
+  v_emp_activo boolean;
+  v_emp_estatus text;
+  v_sub_estatus text;
 BEGIN
   IF p_cantidad IS NULL OR p_cantidad <= 0 THEN
     RAISE EXCEPTION 'La cantidad a despachar debe ser mayor a 0.';
@@ -192,6 +195,16 @@ BEGIN
   v_user_empresa := public.user_empresa_id();
   IF NOT public.is_superadmin() AND (v_user_empresa IS NULL OR v_user_empresa <> v_insumo.empresa_id) THEN
     RAISE EXCEPTION 'Acceso denegado a este insumo.';
+  END IF;
+
+  SELECT e.activo, upper(coalesce(e.estatus_operativo, '')), upper(coalesce(ts.estatus, ''))
+  INTO v_emp_activo, v_emp_estatus, v_sub_estatus
+  FROM public.empresas e
+  LEFT JOIN public.tenant_subscriptions ts ON ts.empresa_id = e.id
+  WHERE e.id = v_insumo.empresa_id;
+
+  IF NOT public.is_superadmin() AND (v_emp_activo IS FALSE OR v_emp_estatus IN ('SUSPENDIDO', 'SOLO_LECTURA') OR v_sub_estatus IN ('SUSPENDIDO', 'SOLO_LECTURA', 'CANCELADA')) THEN
+    RAISE EXCEPTION 'Cuenta en modo Solo Lectura o Suspendida: no se permiten salidas de almacén.';
   END IF;
 
   IF v_insumo.stock_actual < p_cantidad THEN
@@ -236,6 +249,7 @@ BEGIN
 
   IF p_agregar_a_orden IS TRUE AND p_orden_servicio_id IS NOT NULL THEN
     INSERT INTO public.orden_servicio_refacciones (
+      empresa_id,
       orden_servicio_id,
       nombre,
       numero_parte,
@@ -248,6 +262,7 @@ BEGIN
       paquete_operacion
     )
     VALUES (
+      v_insumo.empresa_id,
       p_orden_servicio_id,
       v_insumo.nombre || ' (' || v_insumo.unidad_medida || ')',
       v_insumo.sku,

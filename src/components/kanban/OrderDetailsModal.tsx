@@ -4183,6 +4183,7 @@ export function OrderDetailsModal({
                 empresaId={order.empresa_id || empresa?.id || ""}
                 ordenId={order.id}
                 laborSubtotal={subtotalServicios}
+                existingParts={activeParts}
                 onApplied={async () => {
                   await loadWorkspaceData();
                   onUpdate();

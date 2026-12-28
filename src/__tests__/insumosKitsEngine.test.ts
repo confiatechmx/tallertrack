@@ -4,6 +4,7 @@ import {
   calculateDrumFractions,
   calculateKitTotals,
   validateWarehousePin,
+  prorateKitItemPrices,
 } from "@/lib/insumosKitsEngine";
 
 describe("insumosKitsEngine", () => {
@@ -87,6 +88,20 @@ describe("insumosKitsEngine", () => {
       expect(validateWarehousePin("482910")).toBe(true);
       expect(validateWarehousePin("123")).toBe(false);
       expect(validateWarehousePin("12ab")).toBe(false);
+    });
+  });
+
+  describe("prorateKitItemPrices", () => {
+    it("proportionally adjusts item subtotals to match package override exactly", () => {
+      const items = [
+        { tipo: "SERVICIO", cantidad: 1, precio_unitario: 1000, costo_unitario: 0 },
+        { tipo: "INSUMO", cantidad: 4, precio_unitario: 250, costo_unitario: 120 },
+      ];
+      const prorated = prorateKitItemPrices(items, 1500);
+      const sum = prorated.reduce((a, b) => a + b.subtotal_final, 0);
+      expect(sum).toBe(1500);
+      expect(prorated[0].subtotal_final).toBe(750);
+      expect(prorated[1].subtotal_final).toBe(750);
     });
   });
 });
