@@ -33,7 +33,8 @@ export function detectBayConflict(
 
   for (const c of existingCitas || []) {
     if (candidate.id && c.id === candidate.id) continue;
-    if (c.estado === "Cancelada" || c.estado === "No asistió") continue;
+    const estNorm = String(c.estado || "").trim().toLowerCase();
+    if (estNorm === "cancelada" || estNorm === "no asistió" || estNorm === "no asistio") continue;
     const cBahia = String(c.bahia_rampa || "").trim().toLowerCase();
     if (cBahia !== bahia) continue;
 
@@ -62,7 +63,10 @@ export function isEligibleFor24hReminder(
   nowMs = Date.now()
 ): boolean {
   if (cita.recordatorio_24h_enviado_at) return false;
-  if (cita.estado !== "Programada" && cita.estado !== "Confirmada") return false;
+  const estNorm = String(cita.estado || "").trim().toLowerCase();
+  if (estNorm !== "programada" && estNorm !== "pendiente" && estNorm !== "confirmada") {
+    return false;
+  }
   const target = new Date(cita.fecha_cita).getTime();
   if (Number.isNaN(target)) return false;
   const diffHours = (target - nowMs) / (60 * 60 * 1000);
@@ -89,6 +93,7 @@ export function buildAppointmentReminderText(params: {
         month: "short",
         hour: "2-digit",
         minute: "2-digit",
+        timeZone: "America/Mexico_City",
       });
 
   return (

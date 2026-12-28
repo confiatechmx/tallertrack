@@ -8,6 +8,8 @@ import {
 } from "@/lib/server/tenantGuard";
 import { runRemindersForTenant } from "@/lib/server/remindersRunner";
 
+export const maxDuration = 60;
+
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -62,11 +64,27 @@ export async function GET(req: NextRequest) {
 
     const results = [];
     for (const emp of empresas || []) {
-      const r = await runRemindersForTenant(admin, emp.id, {
-        dryRun: false,
-        dispatchWaba: true,
-      });
-      results.push(r);
+      try {
+        const r = await runRemindersForTenant(admin, emp.id, {
+          dryRun: false,
+          dispatchWaba: true,
+        });
+        results.push(r);
+      } catch (tenantErr: unknown) {
+        const msg =
+          tenantErr instanceof Error ? tenantErr.message : "Error inesperado";
+        console.error(`[CRON reminders] Error en tenant ${emp.id}:`, tenantErr);
+        results.push({
+          empresaId: emp.id,
+          skipped: true,
+          skipReason: msg,
+          mode: "WA_ME_MANUAL" as const,
+          evaluated: 0,
+          enqueued: 0,
+          sentWaba: 0,
+          failedWaba: 0,
+        });
+      }
     }
 
     const totals = results.reduce(
@@ -132,9 +150,9 @@ export async function POST(req: NextRequest) {
     };
 
     const dryRun = body.dryRun === true;
-    if (!dryRun && !isOperationalCashierRole(perfil.rol) && !isTenantAdminRole(perfil.rol)) {
+    if (!isOperationalCashierRole(perfil.rol) && !isTenantAdminRole(perfil.rol)) {
       return NextResponse.json(
-        { error: "Permisos insuficientes para ejecutar recordatorios." },
+        { error: "Permisos insuficientes para ejecutar o consultar recordatorios." },
         { status: 403 }
       );
     }

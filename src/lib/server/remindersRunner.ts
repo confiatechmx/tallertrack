@@ -11,10 +11,7 @@ import {
   type TrabajoDiferidoRecordatorio,
 } from "@/lib/recordatoriosEngine";
 import { assertTenantWritableServer } from "@/lib/server/tenantGuard";
-import {
-  sendMetaWabaTemplateMessage,
-  sendMetaWabaTextMessage,
-} from "@/lib/whatsappDual";
+import { sendMetaWabaTemplateMessage } from "@/lib/whatsappDual";
 
 export interface TenantReminderRunResult {
   empresaId: string;
@@ -43,11 +40,11 @@ function formatVehiculoLabel(v?: {
 /**
  * Ejecuta el motor determinista de recordatorios para un tenant específico.
  * - Respeta assertTenantWritableServer (omite tenants SUSPENDIDO o SOLO_LECTURA).
- * - Deduplica contra `recordatorios_log(empresa_id, dedup_key)`.
- * - Si el tenant tiene Meta WABA conectado y `dispatchWaba = true`, despacha automáticamente
- *   usando plantilla WABA (si configurada) o texto, marcando ENVIADO/FALLIDO.
- * - Si el tenant está en modo Starter (WA_ME_MANUAL), deja los registros en PENDIENTE para
- *   envío 1-clic desde `/mensajes`.
+ * - Consulta deduplicación exclusivamente por `dedup_key` candidatos (sin límite de 1,000 filas).
+ * - Patrón atómico Claim-First: inserta en `recordatorios_log` con ON CONFLICT DO NOTHING
+ *   ANTES de invocar Meta WABA, eliminando race conditions y dobles envíos.
+ * - Solo despacha automáticamente por Meta WABA cuando la regla tiene plantilla aprobada
+ *   (`waba_template_name`), evitando errores #131047 fuera de la ventana de 24h.
  */
 export async function runRemindersForTenant(
   admin: SupabaseClient,
@@ -75,18 +72,17 @@ export async function runRemindersForTenant(
   const [
     { data: empresaRow },
     { data: reglasRows },
-    { data: existingLogs },
     { data: wabaInteg },
     { data: wabaSecret },
   ] = await Promise.all([
-    admin.from("empresas").select("nombre").eq("id", empresaId).maybeSingle(),
+    admin
+      .from("empresas")
+      .select("nombre_comercial")
+      .eq("id", empresaId)
+      .maybeSingle(),
     admin
       .from("recordatorios_reglas")
       .select("*")
-      .eq("empresa_id", empresaId),
-    admin
-      .from("recordatorios_log")
-      .select("dedup_key")
       .eq("empresa_id", empresaId),
     admin
       .from("tenant_integrations")
@@ -102,7 +98,7 @@ export async function runRemindersForTenant(
       .maybeSingle(),
   ]);
 
-  const tallerNombre = String(empresaRow?.nombre || "tu taller");
+  const tallerNombre = String(empresaRow?.nombre_comercial || "tu taller");
   const wabaCfg = (wabaInteg?.config_publica || {}) as { phone_number_id?: string };
   const hasWaba =
     wabaInteg?.estatus === "CONECTADO" &&
@@ -117,12 +113,11 @@ export async function runRemindersForTenant(
       ? (reglasRows as ReglaRecordatorioConfig[])
       : DEFAULT_REMINDER_RULES;
 
-  const existingDedupKeys = new Set<string>(
-    (existingLogs || []).map((r: { dedup_key: string }) => r.dedup_key)
-  );
-
-  // Cargar datos operativos en paralelo
-  const horizonIso = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
+  // Ventana de 18 meses para órdenes cerradas y 26h para citas próximas
+  const lookbackIso = new Date(
+    now.getTime() - 540 * 24 * 60 * 60 * 1000
+  ).toISOString();
+  const horizonIso = new Date(now.getTime() + 26 * 60 * 60 * 1000).toISOString();
 
   const [{ data: ordenesRaw }, { data: diferidosRaw }, { data: citasRaw }] =
     await Promise.all([
@@ -136,9 +131,10 @@ export async function runRemindersForTenant(
            refacciones:orden_servicio_refacciones(nombre)`
         )
         .eq("empresa_id", empresaId)
-        .in("estado", ["Entregado", "Finalizado", "Terminado", "Listo"])
+        .in("estado", ["Entregado", "Listo para Entrega"])
+        .gte("fecha_ingreso", lookbackIso)
         .order("fecha_ingreso", { ascending: false })
-        .limit(500),
+        .limit(2000),
       admin
         .from("trabajos_diferidos")
         .select(
@@ -148,7 +144,7 @@ export async function runRemindersForTenant(
         )
         .eq("empresa_id", empresaId)
         .or("resuelto.is.null,resuelto.eq.false")
-        .limit(300),
+        .limit(500),
       admin
         .from("citas")
         .select(
@@ -160,7 +156,7 @@ export async function runRemindersForTenant(
         .is("recordatorio_24h_enviado_at", null)
         .gte("fecha_cita", now.toISOString())
         .lte("fecha_cita", horizonIso)
-        .limit(200),
+        .limit(300),
     ]);
 
   // Normalizar órdenes
@@ -259,29 +255,49 @@ export async function runRemindersForTenant(
       };
     });
 
-  const candidates: CandidatoRecordatorio[] = [
+  // 1) Evaluar candidatos sin filtrar aún por historial completo (evita truncamiento de 1,000 filas)
+  const rawCandidates: CandidatoRecordatorio[] = [
     ...evaluateServiceReminders({
       ordenes,
       reglas,
       tallerNombre,
       now,
-      existingDedupKeys,
+      existingDedupKeys: new Set(),
     }),
     ...evaluateDeferredWorkReminders({
       diferidos,
       reglas,
       tallerNombre,
       now,
-      existingDedupKeys,
+      existingDedupKeys: new Set(),
     }),
     ...evaluateAppointmentReminders({
       citas,
       reglas,
       tallerNombre,
       now,
-      existingDedupKeys,
+      existingDedupKeys: new Set(),
     }),
   ];
+
+  // 2) Consultar SOLO los dedup_key candidatos en chunks de 200
+  const existingDedupKeys = new Set<string>();
+  const allCandidateKeys = rawCandidates.map((c) => c.dedup_key);
+  for (let i = 0; i < allCandidateKeys.length; i += 200) {
+    const chunk = allCandidateKeys.slice(i, i + 200);
+    const { data: existingChunk } = await admin
+      .from("recordatorios_log")
+      .select("dedup_key")
+      .eq("empresa_id", empresaId)
+      .in("dedup_key", chunk);
+    for (const row of existingChunk || []) {
+      existingDedupKeys.add(String((row as { dedup_key: string }).dedup_key));
+    }
+  }
+
+  const candidates = rawCandidates.filter(
+    (c) => !existingDedupKeys.has(c.dedup_key)
+  );
 
   if (dryRun) {
     return {
@@ -300,70 +316,86 @@ export async function runRemindersForTenant(
   let failedWaba = 0;
 
   for (const cand of candidates) {
-    let estatus: "PENDIENTE" | "ENVIADO" | "FALLIDO" = "PENDIENTE";
-    let externalMessageId: string | null = null;
-    let errorDetalle: string | null = null;
-    let enviadoAt: string | null = null;
+    // Meta WABA exige plantilla aprobada para mensajes proactivos fuera de la ventana 24h.
+    // Si no hay waba_template_name configurado, se deja PENDIENTE para envío 1-clic wa.me.
+    const canAutoSendWaba =
+      hasWaba &&
+      dispatchWaba &&
+      Boolean(cand.waba_template_name) &&
+      Boolean(wabaCfg.phone_number_id) &&
+      Boolean(wabaSecret?.access_token);
 
-    if (hasWaba && dispatchWaba && wabaCfg.phone_number_id && wabaSecret?.access_token) {
-      const sent = cand.waba_template_name
-        ? await sendMetaWabaTemplateMessage({
-            phoneNumberId: wabaCfg.phone_number_id,
-            accessToken: wabaSecret.access_token,
-            toPhone: cand.telefono,
-            templateName: cand.waba_template_name,
-            languageCode: cand.waba_template_lang || "es_MX",
-            bodyParams: cand.waba_body_params,
-          })
-        : await sendMetaWabaTextMessage({
-            phoneNumberId: wabaCfg.phone_number_id,
-            accessToken: wabaSecret.access_token,
-            toPhone: cand.telefono,
-            text: cand.mensaje,
-          });
+    // 3) CLAIM-FIRST atómico: reservar en DB ANTES de llamar a Meta WABA
+    const { data: claimed, error: claimErr } = await admin
+      .from("recordatorios_log")
+      .upsert(
+        {
+          empresa_id: empresaId,
+          regla_id: cand.regla_id,
+          regla_codigo: cand.regla_codigo,
+          cliente_id: cand.cliente_id,
+          vehiculo_id: cand.vehiculo_id,
+          orden_origen_id: cand.orden_origen_id,
+          cita_id: cand.cita_id,
+          trabajo_diferido_id: cand.trabajo_diferido_id,
+          dedup_key: cand.dedup_key,
+          telefono: cand.telefono,
+          mensaje: cand.mensaje,
+          canal: canAutoSendWaba ? "META_WABA_CLOUD" : "WA_ME_MANUAL",
+          estatus: "PENDIENTE",
+        },
+        { onConflict: "empresa_id,dedup_key", ignoreDuplicates: true }
+      )
+      .select("id")
+      .maybeSingle();
 
-      if (sent.ok) {
-        estatus = "ENVIADO";
-        externalMessageId = sent.messageId || null;
-        enviadoAt = new Date().toISOString();
-        sentWaba++;
-      } else {
-        estatus = "FALLIDO";
-        errorDetalle = sent.error || "Error despachando vía Meta WABA";
-        failedWaba++;
-      }
+    // Si ya fue reclamado por otro proceso concurrente o hubo conflicto, jamás reenviar
+    if (claimErr || !claimed?.id) {
+      continue;
     }
 
-    const { error: insertErr } = await admin.from("recordatorios_log").upsert(
-      {
-        empresa_id: empresaId,
-        regla_id: cand.regla_id,
-        regla_codigo: cand.regla_codigo,
-        cliente_id: cand.cliente_id,
-        vehiculo_id: cand.vehiculo_id,
-        orden_origen_id: cand.orden_origen_id,
-        cita_id: cand.cita_id,
-        trabajo_diferido_id: cand.trabajo_diferido_id,
-        dedup_key: cand.dedup_key,
-        telefono: cand.telefono,
-        mensaje: cand.mensaje,
-        canal: mode,
-        estatus,
-        external_message_id: externalMessageId,
-        error_detalle: errorDetalle,
-        enviado_at: enviadoAt,
-      },
-      { onConflict: "empresa_id,dedup_key", ignoreDuplicates: true }
-    );
+    enqueued++;
 
-    if (!insertErr) {
-      enqueued++;
-      if (cand.cita_id && estatus === "ENVIADO") {
+    if (canAutoSendWaba && wabaCfg.phone_number_id && wabaSecret?.access_token && cand.waba_template_name) {
+      const sent = await sendMetaWabaTemplateMessage({
+        phoneNumberId: wabaCfg.phone_number_id,
+        accessToken: wabaSecret.access_token,
+        toPhone: cand.telefono,
+        templateName: cand.waba_template_name,
+        languageCode: cand.waba_template_lang || "es_MX",
+        bodyParams: cand.waba_body_params,
+      });
+
+      if (sent.ok) {
+        const enviadoAt = new Date().toISOString();
         await admin
-          .from("citas")
-          .update({ recordatorio_24h_enviado_at: enviadoAt })
-          .eq("id", cand.cita_id)
+          .from("recordatorios_log")
+          .update({
+            estatus: "ENVIADO",
+            external_message_id: sent.messageId || null,
+            enviado_at: enviadoAt,
+          })
+          .eq("id", claimed.id)
           .eq("empresa_id", empresaId);
+        sentWaba++;
+
+        if (cand.cita_id) {
+          await admin
+            .from("citas")
+            .update({ recordatorio_24h_enviado_at: enviadoAt })
+            .eq("id", cand.cita_id)
+            .eq("empresa_id", empresaId);
+        }
+      } else {
+        await admin
+          .from("recordatorios_log")
+          .update({
+            estatus: "FALLIDO",
+            error_detalle: sent.error || "Error despachando vía Meta WABA",
+          })
+          .eq("id", claimed.id)
+          .eq("empresa_id", empresaId);
+        failedWaba++;
       }
     }
   }

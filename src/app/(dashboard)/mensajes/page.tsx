@@ -33,6 +33,7 @@ export default function MensajesInboxPage() {
   const [newMessage, setNewMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<'INBOX' | 'RECORDATORIOS'>('INBOX');
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Opportunity Modal State
   const [isOppModalOpen, setIsOppModalOpen] = useState(false);
@@ -147,20 +148,30 @@ export default function MensajesInboxPage() {
   };
 
   const simulateIncomingLead = async () => {
+    if (!empresa?.id) return;
     const { data: convData, error: convErr } = await supabase.from('conversaciones_omnicanal').insert({
+      empresa_id: empresa.id,
       canal: 'Facebook',
       estado: 'Abierto',
       identificador_externo: 'simulado_fb_' + Date.now()
     }).select().single();
 
-    if (!convErr && convData) {
-      await supabase.from('mensajes_omnicanal').insert({
-        conversacion_id: convData.id,
-        sentido: 'Entrante',
-        contenido: "¡Hola! Vi su anuncio en Facebook. ¿Cuánto cobran por cambiar balatas de un Versa 2018?"
-      });
-      loadSessions();
+    if (convErr || !convData) {
+      toast.error(convErr?.message || 'No se pudo simular la conversación.');
+      return;
     }
+
+    const { error: msgErr } = await supabase.from('mensajes_omnicanal').insert({
+      empresa_id: empresa.id,
+      conversacion_id: convData.id,
+      sentido: 'Entrante',
+      contenido: "¡Hola! Vi su anuncio en Facebook. ¿Cuánto cobran por cambiar balatas de un Versa 2018?"
+    });
+    if (msgErr) {
+      toast.error(msgErr.message || 'No se pudo insertar el mensaje simulado.');
+      return;
+    }
+    loadSessions();
   };
 
   const getPlatformIcon = (platform: string) => {
@@ -173,17 +184,18 @@ export default function MensajesInboxPage() {
 
   const handleCreateOpportunity = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSession) return;
+    if (!activeSession || !empresa?.id) return;
     
     let clientId = activeSession.cliente_id;
     
     // Si no tiene cliente, lo creamos primero
     if (!clientId) {
       if (!oppName.trim() || !oppPhone.trim()) {
-        alert("Debes ingresar nombre y teléfono para registrar a este nuevo prospecto como cliente.");
+        toast.error("Debes ingresar nombre y teléfono para registrar a este nuevo prospecto como cliente.");
         return;
       }
       const { data: newClient, error: clientErr } = await supabase.from('clientes').insert({
+        empresa_id: empresa.id,
         nombre: oppName,
         telefono: oppPhone,
         correo: '',
@@ -193,18 +205,23 @@ export default function MensajesInboxPage() {
         tags: ['Lead Digital']
       }).select().single();
       
-      if (newClient) {
+      if (newClient && !clientErr) {
         clientId = newClient.id;
         // Vincular conversacion al nuevo cliente
-        await supabase.from('conversaciones_omnicanal').update({ cliente_id: clientId }).eq('id', activeSession.id);
+        await supabase
+          .from('conversaciones_omnicanal')
+          .update({ cliente_id: clientId })
+          .eq('id', activeSession.id)
+          .eq('empresa_id', empresa.id);
       } else {
-        alert("Error creando cliente");
+        toast.error(clientErr?.message || "Error creando cliente");
         return;
       }
     }
     
     // Crear oportunidad
     const { error: oppErr } = await supabase.from('oportunidades_venta').insert({
+      empresa_id: empresa.id,
       cliente_id: clientId,
       monto_estimado: Number(oppAmount) || 0,
       estado: 'nuevo'
@@ -284,6 +301,8 @@ export default function MensajesInboxPage() {
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
               <input 
                 type="text" 
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar chats..." 
                 className="w-full pl-9 pr-3 py-2 bg-white border border-slate-200 rounded-lg text-sm focus:outline-none focus:border-blue-500 transition-colors"
               />
@@ -293,8 +312,24 @@ export default function MensajesInboxPage() {
           <div className="flex-1 overflow-y-auto">
             {loading ? (
               <div className="p-8 text-center text-slate-400"><Loader2 size={24} className="animate-spin mx-auto mb-2" /> Cargando...</div>
-            ) : sessions.length > 0 ? (
-              sessions.map(session => (
+            ) : sessions.filter(s => {
+              const q = searchQuery.trim().toLowerCase();
+              if (!q) return true;
+              return (
+                (s.cliente?.nombre || '').toLowerCase().includes(q) ||
+                (s.cliente?.telefono || '').toLowerCase().includes(q) ||
+                s.canal.toLowerCase().includes(q)
+              );
+            }).length > 0 ? (
+              sessions.filter(s => {
+                const q = searchQuery.trim().toLowerCase();
+                if (!q) return true;
+                return (
+                  (s.cliente?.nombre || '').toLowerCase().includes(q) ||
+                  (s.cliente?.telefono || '').toLowerCase().includes(q) ||
+                  s.canal.toLowerCase().includes(q)
+                );
+              }).map(session => (
                 <div 
                   key={session.id}
                   onClick={() => setActiveSession(session)}

@@ -373,12 +373,12 @@ export function evaluateAppointmentReminders(params: {
   if (!rule || params.citas.length === 0) return [];
 
   const results: CandidatoRecordatorio[] = [];
-  const horizonMs = 24 * 60 * 60 * 1000;
+  const horizonMs = 26 * 60 * 60 * 1000;
 
   for (const cita of params.citas) {
     if (cita.recordatorio_24h_enviado_at) continue;
     const est = String(cita.estatus || "").trim().toLowerCase();
-    if (est !== "pendiente" && est !== "confirmada") continue;
+    if (est !== "programada" && est !== "pendiente" && est !== "confirmada") continue;
 
     const citaTime = new Date(cita.fecha_hora);
     if (Number.isNaN(citaTime.getTime())) continue;
@@ -396,10 +396,12 @@ export function evaluateAppointmentReminders(params: {
       weekday: "short",
       day: "2-digit",
       month: "short",
+      timeZone: "America/Mexico_City",
     });
     const horaStr = citaTime.toLocaleTimeString("es-MX", {
       hour: "2-digit",
       minute: "2-digit",
+      timeZone: "America/Mexico_City",
     });
 
     const mensaje = renderReminderTemplate(rule.plantilla_mensaje, {

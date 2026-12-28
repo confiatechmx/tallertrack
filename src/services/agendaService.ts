@@ -23,10 +23,11 @@ export const AgendaService = {
   async listarCitasRango(
     empresaId: string,
     startIso: string,
-    endIso: string
+    endIso: string,
+    sucursalId?: string | null
   ): Promise<{ data: CitaConRelaciones[]; error: string | null }> {
     const supabase = createClient();
-    const { data, error } = await supabase
+    let query = supabase
       .from("citas")
       .select(
         `*,
@@ -37,8 +38,13 @@ export const AgendaService = {
       )
       .eq("empresa_id", empresaId)
       .gte("fecha_cita", startIso)
-      .lte("fecha_cita", endIso)
-      .order("fecha_cita", { ascending: true });
+      .lte("fecha_cita", endIso);
+
+    if (sucursalId) {
+      query = query.or(`sucursal_id.eq.${sucursalId},sucursal_id.is.null`);
+    }
+
+    const { data, error } = await query.order("fecha_cita", { ascending: true });
 
     if (error) return { data: [], error: error.message };
     return { data: (data as unknown as CitaConRelaciones[]) || [], error: null };
@@ -99,13 +105,26 @@ export const AgendaService = {
   async marcarRecordatorioEnviado(
     empresaId: string,
     citaId: string
-  ): Promise<void> {
+  ): Promise<{ error: string | null }> {
     const supabase = createClient();
-    await supabase
+    const nowIso = new Date().toISOString();
+    const { error } = await supabase
       .from("citas")
-      .update({ recordatorio_24h_enviado_at: new Date().toISOString() })
+      .update({ recordatorio_24h_enviado_at: nowIso })
       .eq("id", citaId)
       .eq("empresa_id", empresaId);
+
+    if (error) return { error: error.message };
+
+    // Sincronizar con recordatorios_log (3B.6) para evitar doble envío desde /mensajes
+    await supabase
+      .from("recordatorios_log")
+      .update({ estatus: "ENVIADO", enviado_at: nowIso })
+      .eq("empresa_id", empresaId)
+      .eq("cita_id", citaId)
+      .eq("estatus", "PENDIENTE");
+
+    return { error: null };
   },
 
   /**
@@ -126,6 +145,13 @@ export const AgendaService = {
     if (params.cita.orden_servicio_id) {
       return { success: false, error: "Esta cita ya tiene una orden de servicio creada." };
     }
+    const estNorm = String(params.cita.estado || "").trim().toLowerCase();
+    if (estNorm === "cancelada" || estNorm === "no asistió" || estNorm === "no asistio" || estNorm === "check-in") {
+      return {
+        success: false,
+        error: `No se puede hacer Check-in de una cita en estado "${params.cita.estado}".`,
+      };
+    }
     if (!params.cita.vehiculo_id) {
       return {
         success: false,
@@ -134,6 +160,28 @@ export const AgendaService = {
     }
 
     const supabase = createClient();
+
+    // Claim atómico para evitar órdenes duplicadas por doble clic o concurrencia
+    const { data: claimed, error: claimErr } = await supabase
+      .from("citas")
+      .update({ estado: "Check-in" })
+      .eq("id", params.cita.id)
+      .eq("empresa_id", params.empresaId)
+      .is("orden_servicio_id", null)
+      .neq("estado", "Check-in")
+      .select("id")
+      .maybeSingle();
+
+    if (claimErr) {
+      return { success: false, error: claimErr.message };
+    }
+    if (!claimed) {
+      return {
+        success: false,
+        error: "Esta cita ya fue procesada por otro usuario. Actualiza la agenda.",
+      };
+    }
+
     const { data: newOrder, error: ordErr } = await supabase
       .from("ordenes_servicio")
       .insert({
@@ -154,9 +202,32 @@ export const AgendaService = {
       .single();
 
     if (ordErr || !newOrder) {
+      // Rollback del claim si falló la creación de la orden
+      await supabase
+        .from("citas")
+        .update({ estado: params.cita.estado })
+        .eq("id", params.cita.id)
+        .eq("empresa_id", params.empresaId);
       return {
         success: false,
         error: ordErr?.message || "No se pudo crear la orden en el tablero.",
+      };
+    }
+
+    // Vincular orden_servicio_id inmediatamente
+    const { error: linkErr } = await supabase
+      .from("citas")
+      .update({
+        estado: "Check-in",
+        orden_servicio_id: newOrder.id,
+      })
+      .eq("id", params.cita.id)
+      .eq("empresa_id", params.empresaId);
+
+    if (linkErr) {
+      return {
+        success: false,
+        error: `Orden #${1000 + Number(newOrder.folio || 0)} creada, pero falló vincularla a la cita: ${linkErr.message}`,
       };
     }
 
@@ -168,15 +239,6 @@ export const AgendaService = {
         kit: params.kitCompleto,
       });
     }
-
-    await supabase
-      .from("citas")
-      .update({
-        estado: "Check-in",
-        orden_servicio_id: newOrder.id,
-      })
-      .eq("id", params.cita.id)
-      .eq("empresa_id", params.empresaId);
 
     auditLogService
       .logCustomEvent({

@@ -150,6 +150,13 @@ export function RecordatoriosPreventivosPanel() {
     if (!empresa?.id) return;
     setSendingId(log.id);
     try {
+      const matchedRule = reglas.find((r) => r.codigo === log.regla_codigo);
+      const vehLabel = log.vehiculo
+        ? `${log.vehiculo.marca} ${log.vehiculo.modelo}${
+            log.vehiculo.anio ? ` ${log.vehiculo.anio}` : ""
+          }`.trim()
+        : "tu vehículo";
+
       const res = await fetch("/api/integrations/whatsapp", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -157,6 +164,13 @@ export function RecordatoriosPreventivosPanel() {
           action: "send_message",
           toPhone: log.telefono,
           text: log.mensaje,
+          ...(matchedRule?.waba_template_name
+            ? {
+                templateName: matchedRule.waba_template_name,
+                templateLang: matchedRule.waba_template_lang || "es_MX",
+                bodyParams: [log.cliente?.nombre || "Cliente", vehLabel],
+              }
+            : {}),
         }),
       });
       const json = await res.json();
@@ -240,9 +254,11 @@ export function RecordatoriosPreventivosPanel() {
     if (!empresa?.id || !draftRule || !isAdmin) return;
     setSavingRuleId(regla.id);
     try {
-      const kmVal = draftRule.km_intervalo.trim()
-        ? Math.max(100, Number(draftRule.km_intervalo))
-        : null;
+      const kmParsed = Number(draftRule.km_intervalo.trim());
+      const kmVal =
+        draftRule.km_intervalo.trim() && Number.isFinite(kmParsed) && kmParsed > 0
+          ? Math.max(100, Math.round(kmParsed))
+          : null;
       await recordatoriosService.updateRegla(empresa.id, regla.id, {
         dias_intervalo: Math.max(1, Number(draftRule.dias_intervalo) || 1),
         km_intervalo: kmVal,
@@ -472,7 +488,7 @@ export function RecordatoriosPreventivosPanel() {
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
               Variables disponibles: {"{cliente}"}, {"{vehiculo}"}, {"{taller}"},{" "}
-              {"{dias}"}, {"{concepto}"}, {"{fecha_cita}"}, {"{hora_cita}"}
+              {"{dias}"}, {"{km}"}, {"{concepto}"}, {"{fecha_cita}"}, {"{hora_cita}"}
             </p>
           </div>
           {!isAdmin && (
