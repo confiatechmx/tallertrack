@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import { CxcFlotillasPanel } from "@/components/caja/CxcFlotillasPanel";
 import {
   AlertCircle,
   Banknote,
@@ -499,6 +500,12 @@ export function CajaCobranzaTab({
           </div>
         </div>
       </div>
+
+      {/* Antigüedad de Saldos CxC — Clientes y Flotillas */}
+      <CxcFlotillasPanel
+        cuentasPorCobrar={cuentasPorCobrar}
+        onLoadOrderInPos={onLoadOrderInPos}
+      />
 
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
         {/* Cuentas por Cobrar */}

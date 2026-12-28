@@ -28,6 +28,7 @@ import {
   ProveedoresDirectorioTab,
   DirectorioSortKey,
 } from "@/components/proveedores/ProveedoresDirectorioTab";
+import { AlertasCxpBanner } from "@/components/proveedores/AlertasCxpBanner";
 import {
   EstadoCuentaTab,
   RangoFechasKey,
@@ -306,6 +307,8 @@ export default function ProveedoresPage() {
 
   return (
     <div className="min-h-screen bg-zinc-50 p-4 md:p-8 space-y-6">
+      <AlertasCxpBanner />
+
       {/* Encabezado y Acciones Rápidas (Dirty Hands UX >= 44px-48px) */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 sm:p-6 rounded-2xl border border-zinc-200 shadow-xs">
         <div>

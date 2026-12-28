@@ -30,6 +30,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ClientForm, ClientFormData } from '@/components/clientes/ClientForm';
 import { VehicleForm } from '@/components/clientes/VehicleForm';
 import { DeleteEntityModal } from '@/components/common/DeleteEntityModal';
+import { ClienteCreditoCard } from '@/components/clientes/ClienteCreditoCard';
 import { ClienteService } from '@/services/clienteService';
 import { toast } from 'sonner';
 
@@ -154,7 +155,10 @@ export default function ClienteDetallePage() {
         notas_internas: cData.notas_internas || null,
         fecha_registro: cData.fecha_registro,
         tags: Array.isArray(cData.tags) ? cData.tags : [],
-      });
+        credito_habilitado: Boolean(cData.credito_habilitado),
+        limite_credito: Number(cData.limite_credito || 0),
+        dias_credito: Number(cData.dias_credito ?? 15),
+      } as any);
 
       // 2. Fetch Vehicles
       const { data: vData, error: vErr } = await supabase
@@ -341,6 +345,16 @@ export default function ClienteDetallePage() {
         
         {/* Left Column: Fixed Identity & Summary Card (4 cols) */}
         <div className="lg:col-span-4 space-y-5">
+          {empresa?.id && (
+            <ClienteCreditoCard
+              empresaId={empresa.id}
+              clienteId={client.id}
+              initialCreditoHabilitado={Boolean((client as any).credito_habilitado)}
+              initialLimiteCredito={Number((client as any).limite_credito || 0)}
+              initialDiasCredito={Number((client as any).dias_credito ?? 15)}
+              onUpdated={() => void fetchClientData()}
+            />
+          )}
           <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs p-6 space-y-6">
             
             {/* Identity Header */}
