@@ -44,6 +44,8 @@ export interface Order {
   paidAmount: number;
   aprobadoClienteNombre?: string | null;
   isExpress?: boolean;
+  esGarantia?: boolean;
+  causaGarantia?: string | null;
   visualPhotoCount?: number;
   dviCounts: {
     rojo: number;
@@ -128,6 +130,11 @@ export const KanbanCard = memo(function KanbanCard({ order, onClick, onDeliverOr
           </div>
 
           <div className="flex items-center gap-1 shrink-0">
+            {order.esGarantia && (
+              <span className="text-[10px] font-bold uppercase tracking-wider bg-purple-100 text-purple-800 px-1.5 py-0.5 rounded border border-purple-200">
+                Garantía
+              </span>
+            )}
             {order.isExpress && (
               <span className="text-[10px] font-semibold uppercase tracking-wider bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded border border-slate-200">
                 Express
