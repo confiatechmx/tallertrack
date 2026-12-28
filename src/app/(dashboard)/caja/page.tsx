@@ -3,6 +3,8 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useTenant } from "@/context/TenantContext";
+import { calcularTotalesOrden } from "@/lib/orderTotals";
+import { getMexicoDateYmd } from "@/lib/dateMx";
 import { ConcurrencyService } from "@/services/concurrencyService";
 import Link from "next/link";
 import QRCode from "qrcode";
@@ -372,34 +374,22 @@ export default function CajaPage() {
 
       if (ordRes.data) {
         const enriched = ordRes.data.map((order: any) => {
-          const srvTotal = (order.orden_servicio_servicios || [])
-            .filter((s: any) => s.estatus_aprobacion !== "Diferido")
-            .reduce(
-              (acc: number, curr: any) => acc + Number(curr.precio_cobrado || 0),
-              0
-            );
-          const refTotal = (order.orden_servicio_refacciones || [])
-            .filter((r: any) => r.estatus_aprobacion !== "Diferido")
-            .reduce(
-              (acc: number, curr: any) =>
-                acc +
-                Number(
-                  curr.subtotal ??
-                    Number(curr.cantidad || 1) * Number(curr.precio_unitario || 0)
-                ),
-              0
-            );
           const cotList = Array.isArray(order.cotizaciones)
             ? order.cotizaciones
             : order.cotizaciones
             ? [order.cotizaciones]
             : [];
-          const llantasTotal = cotList
-            .flatMap((c: any) => c.detalles_cotizacion || [])
-            .filter((l: any) => l.estatus_aprobacion !== "Diferido")
-            .reduce((acc: number, curr: any) => acc + Number(curr.subtotal || 0), 0);
-
-          const granTotal = srvTotal + refTotal + llantasTotal;
+          const llantasItems = cotList.flatMap((c: any) => c.detalles_cotizacion || []);
+          const {
+            serviciosTotal: srvTotal,
+            refaccionesTotal: refTotal,
+            llantasTotal,
+            subtotalBruto: granTotal,
+          } = calcularTotalesOrden({
+            servicios: order.orden_servicio_servicios,
+            refacciones: order.orden_servicio_refacciones,
+            llantas: llantasItems,
+          });
 
           const pagado = (order.pagos_orden || [])
             .filter((p: any) => (p.estatus === "Aprobado" || p.estatus === "COMPLETADO") && !p.deleted_at)
@@ -733,12 +723,24 @@ export default function CajaPage() {
     const amountNum = parseFloat(paymentAmount);
     if (isNaN(amountNum) || amountNum <= 0) return;
 
+    if (saldoSegunMetodo > 0 && amountNum > saldoSegunMetodo + 0.05) {
+      toast.error(
+        `El monto a cobrar ($${amountNum.toFixed(2)}) excede el saldo pendiente ($${saldoSegunMetodo.toFixed(2)}).`
+      );
+      return;
+    }
+
     setIsProcessingPayment(true);
     try {
       if (selectedMethod === "Split") {
         const totalCubierto = splitPayments.reduce((acc, p) => acc + Number(p.monto || 0), 0);
         if (totalCubierto < amountNum - 0.05) {
-          alert(`El total asignado en métodos (${totalCubierto.toFixed(2)}) no cubre el monto a cobrar (${amountNum.toFixed(2)})`);
+          toast.error(`El total asignado en métodos ($${totalCubierto.toFixed(2)}) no cubre el monto a cobrar ($${amountNum.toFixed(2)}).`);
+          setIsProcessingPayment(false);
+          return;
+        }
+        if (totalCubierto > amountNum + 0.05) {
+          toast.error(`Sobrecobro bloqueado: los métodos suman $${totalCubierto.toFixed(2)} pero el cobro es de $${amountNum.toFixed(2)}.`);
           setIsProcessingPayment(false);
           return;
         }
@@ -850,44 +852,39 @@ export default function CajaPage() {
         "b0000000-0000-0000-0000-000000000001";
 
       const f1Operativo = fondos.find((f) => f.tipo === "OPERATIVO") || fondos[0];
-      const { data: newPago, error: pagoErr } = await supabase
-        .from("pagos_orden")
-        .insert({
-          orden_servicio_id: activeOrder.id,
-          sucursal_id: targetSucursalId,
-          monto_total: amountNum,
-          proveedor_pago: dbProvider,
-          metodo_detalle: detalle,
-          referencia: ref,
-          estatus: "Aprobado",
-          comision_pasarela: comisionMonto,
-          comision_monto: comisionMonto,
-          monto_neto: Number(Math.max(0, amountNum - comisionMonto).toFixed(2)),
-          plazo_msi: selectedMethod === "TPV" ? (tpvPlazoMsi ?? metodoPagoConfigObj?.plazo_msi ?? null) : null,
-          tenant_metodo_pago_id: metodoPagoConfigObj?.id || null,
-          descuento_aplicado: null,
-          fecha_pago: new Date().toISOString(),
-          cuenta_bancaria_id: selectedMethod === "SPEI" ? selectedCuentaBancariaId || null : null,
-          caja_turno_id: turnoActivo?.id || null,
-          caja_fondo_id: selectedMethod === "Efectivo" ? f1Operativo?.id || null : null,
-        })
-        .select()
-        .single();
+      const singlePaymentItem = {
+        id: `single-${Date.now()}`,
+        metodo: dbProvider as any,
+        proveedor_pago: dbProvider,
+        monto: amountNum,
+        referencia: ref,
+        detalle,
+        metodo_detalle: detalle,
+        cuenta_bancaria_id: selectedMethod === "SPEI" ? selectedCuentaBancariaId || undefined : undefined,
+        caja_fondo_id: selectedMethod === "Efectivo" ? f1Operativo?.id || undefined : undefined,
+        comision_monto: comisionMonto,
+        monto_neto: Number(Math.max(0, amountNum - comisionMonto).toFixed(2)),
+        plazo_msi: selectedMethod === "TPV" ? (tpvPlazoMsi ?? metodoPagoConfigObj?.plazo_msi ?? 0) : 0,
+        tenant_metodo_pago_id: metodoPagoConfigObj?.id || undefined,
+      };
 
-      if (pagoErr) throw pagoErr;
+      const rpcRes = await MultiPaymentService.registrarPagosOrdenMulti({
+        ordenId: activeOrder.id,
+        empresaId: activeOrder.empresa_id || empresa?.id || null,
+        sucursalId: targetSucursalId,
+        pagos: [singlePaymentItem],
+      });
 
-      const nuevoPagado = activeOrder.pagado + amountNum;
-      const nuevoEstatus =
+      if (!rpcRes.success) {
+        throw new Error(rpcRes.message || "Error al registrar el cobro en base de datos.");
+      }
+
+      const nuevoPagado = Number(rpcRes.nuevo_pagado ?? activeOrder.pagado + amountNum);
+      const nuevoEstatus = rpcRes.estatus_pago || (
         (amountNum >= (saldoSegunMetodo - 0.5) || nuevoPagado >= (activeOrder.granTotal - 0.5))
           ? "Pagado"
-          : "Parcial";
-
-      const ordUpdate: any = { estatus_pago: nuevoEstatus };
-
-      await supabase
-        .from("ordenes_servicio")
-        .update(ordUpdate)
-        .eq("id", activeOrder.id);
+          : "Parcial"
+      );
 
       // Open Thermal Receipt Modal
       setReceiptOrder({
@@ -897,7 +894,13 @@ export default function CajaPage() {
         estatus_pago: nuevoEstatus,
         descuento_efectivo_monto: 0,
       });
-      setReceiptPayment(newPago);
+      setReceiptPayment({
+        monto_total: amountNum,
+        proveedor_pago: dbProvider,
+        metodo_detalle: detalle,
+        referencia: ref,
+        fecha_pago: new Date().toISOString(),
+      });
       setReceiptPayments(undefined);
       setReceiptCashGiven(selectedMethod === "Efectivo" ? cashGivenNum : undefined);
       setReceiptChangeDue(selectedMethod === "Efectivo" ? changeDue : undefined);
@@ -909,53 +912,40 @@ export default function CajaPage() {
       });
 
       await loadData();
-    } catch (err) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error inesperado al registrar el cobro.";
       console.error("Error ejecutando cobro:", err);
+      toast.error("No se pudo registrar el cobro", { description: msg });
     } finally {
       setIsProcessingPayment(false);
     }
   };
 
-  // Handler: Cancelar Pago (Soft Delete)
+  // Handler: Cancelar Pago (RPC atómica con FOR UPDATE y reverso de caja_fondos)
   const handleConfirmarCancelacion = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!cancelPago || !motivoCancelacion.trim()) return;
     setSavingCancel(true);
 
     try {
-      await supabase
-        .from("pagos_orden")
-        .update({
-          deleted_at: new Date().toISOString(),
-          motivo_cancelacion: motivoCancelacion.trim(),
-        })
-        .eq("id", cancelPago.id);
-
-      const ordId = cancelPago.orden_servicio_id;
-      const targetOrder = ordenes.find((o) => o.id === ordId);
-      if (targetOrder) {
-        const remainingPaid = Math.max(
-          0,
-          targetOrder.pagado - Number(cancelPago.monto_total || 0)
-        );
-        const nextStatus =
-          remainingPaid <= 0.01
-            ? "Pendiente"
-            : remainingPaid >= targetOrder.granTotal - 0.5
-            ? "Pagado"
-            : "Parcial";
-
-        await supabase
-          .from("ordenes_servicio")
-          .update({ estatus_pago: nextStatus })
-          .eq("id", ordId);
+      const { data: rpcData, error: rpcErr } = await supabase.rpc("fn_anular_pago_orden", {
+        p_pago_id: cancelPago.id,
+        p_motivo: motivoCancelacion.trim(),
+      });
+      if (rpcErr) throw rpcErr;
+      const resObj = rpcData as { success?: boolean; message?: string } | null;
+      if (resObj && resObj.success === false) {
+        throw new Error(resObj.message || "No se pudo anular el pago.");
       }
 
+      toast.success("Pago anulado y saldo recalculado correctamente.");
       setCancelPago(null);
       setMotivoCancelacion("");
       await loadData();
-    } catch (err) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Error cancelando pago.";
       console.error("Error cancelando pago:", err);
+      toast.error("Error al anular pago", { description: msg });
     } finally {
       setSavingCancel(false);
     }
@@ -1034,9 +1024,9 @@ export default function CajaPage() {
               estatus_pago: "PAGADO",
               monto_pagado: montoNum,
               monto_saldo_pendiente: 0,
-              fecha_compra: today.toISOString().split("T")[0],
+              fecha_compra: getMexicoDateYmd(today),
               meses_garantia: movForm.mesesGarantia || 1,
-              fecha_vencimiento_garantia: fechaVencGarantia.toISOString().split("T")[0],
+              fecha_vencimiento_garantia: getMexicoDateYmd(fechaVencGarantia),
               estatus_garantia: "VIGENTE",
               evidencia_url: evidenciaUrl,
               evidencia_storage_path: storagePath,

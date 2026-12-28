@@ -164,12 +164,16 @@ export default function ReportesPage() {
         .eq("rol", "Mecánico")
         .eq("activo", true);
 
-      // 5. Fetch Gastos Operativos reales (filtrados por sucursal si aplica, sin duplicar Pago Proveedor/COGS)
+      // 5. Fetch Gastos Operativos reales (excluyendo liquidaciones de comisiones para evitar doble conteo en P&L)
       let egresosQuery = supabase
         .from("caja_movimientos")
-        .select("id, sucursal_id, monto, tipo, categoria, created_at")
-        .in("tipo", ["Gasto / Insumos", "EGRESO"]);
+        .select("id, sucursal_id, monto, tipo, categoria, concepto, created_at")
+        .in("tipo", ["Gasto / Insumos", "EGRESO"])
+        .not("concepto", "ilike", "Liquidación comisiones%");
 
+      if (empresa?.id) {
+        egresosQuery = egresosQuery.eq("empresa_id", empresa.id);
+      }
       if (selectedBranchId !== "all") {
         egresosQuery = egresosQuery.eq("sucursal_id", selectedBranchId);
       }

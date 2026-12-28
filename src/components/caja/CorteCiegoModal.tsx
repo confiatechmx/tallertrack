@@ -58,19 +58,18 @@ export function CorteCiegoModal({
   const fondoReserva = fondos.find((f) => f.tipo === "RESERVA") || fondos[1];
 
   const [step, setStep] = useState<StepType>("DENOMINACIONES");
-  const [loadingResumen, setLoadingResumen] = useState(true);
+  const [conteoConfirmado, setConteoConfirmado] = useState(false);
+  const [loadingResumen, setLoadingResumen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Theoretical calculated shift data
+  // Theoretical calculated shift data (solo se revela tras bloquear el conteo físico)
   const [resumenTeorico, setResumenTeorico] = useState<ResumenTurnoTeorico | null>(null);
 
   // Step 1: Blind Denominations for Fondo 1 (Operativo)
   const [denomF1, setDenomF1] = useState<DenominacionesConteo>({ ...DENOMINACIONES_BASE });
-  // Total declared Fondo 2 (Reserva)
-  const [montoF2Declarado, setMontoF2Declarado] = useState<string>(
-    String(fondoReserva?.saldo_actual || turnoActivo.monto_apertura_fondo2 || 8500)
-  );
+  // Total declared Fondo 2 (Reserva) — inicia vacío para Arqueo Ciego real
+  const [montoF2Declarado, setMontoF2Declarado] = useState<string>("");
 
   // Step 3: Justification for discrepancy
   const [justificacion, setJustificacion] = useState("");
@@ -79,19 +78,33 @@ export function CorteCiegoModal({
   const [fondoSiguiente, setFondoSiguiente] = useState<string>(String(turnoActivo.monto_apertura_fondo1 || fondoOperativo?.saldo_minimo_alerta || 400));
   const [remesaRetirada, setRemesaRetirada] = useState<string>("0");
 
-  // Load theoretical shift data on open
+  // Reiniciar estado ciego cada vez que se abre el modal (NO calcular teórico todavía)
   useEffect(() => {
     if (!isOpen) return;
-    setLoadingResumen(true);
-    CajaTurnoService.calcularResumenTeorico(turnoActivo, fondos, cuentasBancarias)
-      .then((data) => {
+    setStep("DENOMINACIONES");
+    setConteoConfirmado(false);
+    setResumenTeorico(null);
+    setDenomF1({ ...DENOMINACIONES_BASE });
+    setMontoF2Declarado("");
+    setErrorMsg(null);
+  }, [isOpen, turnoActivo.id]);
+
+  // Revelar teórico y bloquear edición del conteo físico
+  const handleConfirmarConteoYRevelar = async (nextStep: "BANCOS_TPV" | "COMPARATIVA" = "COMPARATIVA") => {
+    setConteoConfirmado(true);
+    setStep(nextStep);
+    if (!resumenTeorico) {
+      setLoadingResumen(true);
+      try {
+        const data = await CajaTurnoService.calcularResumenTeorico(turnoActivo, fondos, cuentasBancarias);
         setResumenTeorico(data);
-      })
-      .catch((err) => {
+      } catch (err) {
         console.error("Error al calcular resumen teórico:", err);
-      })
-      .finally(() => setLoadingResumen(false));
-  }, [isOpen, turnoActivo, fondos, cuentasBancarias]);
+      } finally {
+        setLoadingResumen(false);
+      }
+    }
+  };
 
   if (!isOpen) return null;
 
@@ -116,6 +129,7 @@ export function CorteCiegoModal({
   };
 
   const handleDenomChange = (field: keyof DenominacionesConteo, value: string) => {
+    if (conteoConfirmado) return;
     const num = field === "centavos" ? parseFloat(value) || 0 : parseInt(value, 10) || 0;
     setDenomF1((prev) => ({
       ...prev,
@@ -207,24 +221,32 @@ export function CorteCiegoModal({
           </button>
         </div>
 
-        {/* Step Indicator Tabs */}
+        {/* Step Indicator Tabs (Arqueo Ciego estricto) */}
         <div className="bg-slate-50 border-b border-slate-200 px-6 py-2.5 flex items-center justify-between text-xs font-bold overflow-x-auto gap-2">
           <button
-            onClick={() => setStep("DENOMINACIONES")}
+            type="button"
+            disabled={conteoConfirmado}
+            onClick={() => !conteoConfirmado && setStep("DENOMINACIONES")}
             className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${
               step === "DENOMINACIONES"
                 ? "bg-slate-900 text-white"
+                : conteoConfirmado
+                ? "text-slate-400 cursor-not-allowed"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
-            <Calculator size={14} /> 1. Conteo Ciego
+            <Calculator size={14} /> 1. Conteo Ciego {conteoConfirmado ? "🔒" : ""}
           </button>
           <ChevronRight size={14} className="text-slate-300 shrink-0" />
           <button
-            onClick={() => setStep("BANCOS_TPV")}
+            type="button"
+            disabled={!conteoConfirmado}
+            onClick={() => conteoConfirmado && setStep("BANCOS_TPV")}
             className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${
               step === "BANCOS_TPV"
                 ? "bg-slate-900 text-white"
+                : !conteoConfirmado
+                ? "text-slate-400 cursor-not-allowed"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -232,10 +254,14 @@ export function CorteCiegoModal({
           </button>
           <ChevronRight size={14} className="text-slate-300 shrink-0" />
           <button
-            onClick={() => setStep("COMPARATIVA")}
+            type="button"
+            disabled={!conteoConfirmado}
+            onClick={() => conteoConfirmado && setStep("COMPARATIVA")}
             className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${
               step === "COMPARATIVA"
                 ? "bg-slate-900 text-white"
+                : !conteoConfirmado
+                ? "text-slate-400 cursor-not-allowed"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -243,10 +269,14 @@ export function CorteCiegoModal({
           </button>
           <ChevronRight size={14} className="text-slate-300 shrink-0" />
           <button
-            onClick={() => setStep("REMESA")}
+            type="button"
+            disabled={!conteoConfirmado}
+            onClick={() => conteoConfirmado && handleGoToRemesa()}
             className={`px-3 py-1.5 rounded-lg transition-colors flex items-center gap-1.5 ${
               step === "REMESA"
                 ? "bg-slate-900 text-white"
+                : !conteoConfirmado
+                ? "text-slate-400 cursor-not-allowed"
                 : "text-slate-600 hover:text-slate-900"
             }`}
           >
@@ -827,23 +857,16 @@ export function CorteCiegoModal({
             {step === "DENOMINACIONES" && (
               <button
                 type="button"
-                onClick={() => setStep("BANCOS_TPV")}
+                onClick={() => void handleConfirmarConteoYRevelar("BANCOS_TPV")}
                 className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 active:scale-95 text-white rounded-xl text-xs font-bold flex items-center gap-2 shadow-xs transition-all"
               >
-                <span>Revisar Cuentas Bancarias & TPVs</span>
+                <span>Bloquear Conteo Físico y Continuar</span>
                 <ArrowRight size={14} />
               </button>
             )}
 
             {step === "BANCOS_TPV" && (
               <>
-                <button
-                  type="button"
-                  onClick={() => setStep("DENOMINACIONES")}
-                  className="px-4 py-2 text-xs font-bold text-slate-600 hover:text-slate-800"
-                >
-                  Regresar
-                </button>
                 <button
                   type="button"
                   onClick={() => setStep("COMPARATIVA")}

@@ -53,6 +53,7 @@ export const ComisionesService = {
           .eq("empresa_id", empresaId)
           .eq("estatus_pago", "Pagado")
           .neq("estado", "Cancelado")
+          .or("es_garantia.eq.false,causa_garantia.eq.NO_PROCEDE")
           .gte("fecha_ingreso", startIso)
           .lte("fecha_ingreso", endIso),
         supabase
@@ -72,7 +73,8 @@ export const ComisionesService = {
           .eq("empresa_id", empresaId),
       ]);
 
-      if (empRes.error) return { data: [], error: empRes.error.message };
+      const queryErr = empRes.error || ordRes.error || garRes.error || settledRes.error;
+      if (queryErr) return { data: [], error: queryErr.message };
 
       const alreadySettledServiceIds = new Set<string>();
       const alreadySettledGarantiaOrderIds = new Set<string>();
@@ -287,25 +289,25 @@ export const ComisionesService = {
         .select("id")
         .eq("empresa_id", params.empresaId)
         .eq("estado", "ABIERTO");
+      let fondoQuery = supabase
+        .from("caja_fondos")
+        .select("id")
+        .eq("empresa_id", params.empresaId)
+        .eq("tipo", "OPERATIVO");
       if (params.sucursalId) {
         turnoQuery = turnoQuery.eq("sucursal_id", params.sucursalId);
+        fondoQuery = fondoQuery.eq("sucursal_id", params.sucursalId);
       }
       const [{ data: turnoAbierto }, { data: fondoF1 }] = await Promise.all([
         turnoQuery.order("fecha_apertura", { ascending: false }).limit(1).maybeSingle(),
-        supabase
-          .from("caja_fondos")
-          .select("id")
-          .eq("empresa_id", params.empresaId)
-          .eq("tipo", "OPERATIVO")
-          .limit(1)
-          .maybeSingle(),
+        fondoQuery.limit(1).maybeSingle(),
       ]);
 
       const movRes = await ConcurrencyService.registrarMovimientoCaja({
         sucursalId: params.sucursalId || null,
         cajaTurnoId: turnoAbierto?.id || undefined,
         cajaFondoId: fondoF1?.id || undefined,
-        tipo: "Gasto / Insumos",
+        tipo: "Retiro Administrativo",
         concepto: `Liquidación comisiones ${params.empleadoNombre} (${params.periodoInicio} a ${params.periodoFin})`,
         monto: params.calculo.totalNetoPagar,
         metodo: "Efectivo",
@@ -313,7 +315,14 @@ export const ComisionesService = {
         idempotencyKey: `liq_comision_${liq.id}`,
       });
 
-      if (movRes.success && movRes.id) {
+      if (!movRes.success) {
+        return {
+          liquidacion: liq,
+          error: `Liquidación guardada, pero falló el egreso en Caja Chica: ${movRes.message || "Error de caja"}. Regístralo manualmente para cuadrar Corte Z.`,
+        };
+      }
+
+      if (movRes.id) {
         await supabase
           .from("liquidaciones_comisiones")
           .update({ caja_movimiento_id: movRes.id })

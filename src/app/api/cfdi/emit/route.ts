@@ -11,6 +11,7 @@ import {
   SAT_PRODUCT_KEYS,
 } from "@/lib/facturapi";
 import { emitTallerTrackPulse } from "@/lib/pulse";
+import { getMexicoDateYmd, getMexicoYearMonth } from "@/lib/dateMx";
 import {
   assertTenantWritableServer,
   getFacturapiSecretKey,
@@ -262,10 +263,9 @@ export async function POST(req: NextRequest) {
         ];
       }
     } else {
-      // Factura Global: agrupa ÚNICAMENTE órdenes PAGADAS y NO CANCELADAS del mes sin factura individual ni global previa
-      const monthStart = new Date();
-      monthStart.setDate(1);
-      monthStart.setHours(0, 0, 0, 0);
+      // Factura Global: agrupa ÚNICAMENTE órdenes PAGADAS y NO CANCELADAS del mes (en hora MX) sin factura individual ni global previa
+      const { monthStartIso } = getMexicoYearMonth();
+      const monthStart = new Date(monthStartIso);
 
       const [{ data: ordenesMes }, { data: facturadas }] = await Promise.all([
         admin
@@ -351,7 +351,7 @@ export async function POST(req: NextRequest) {
     const idempotencyKey =
       tipo === "INDIVIDUAL" && ordenIdToLink
         ? `tt_cfdi_${perfil.empresa_id}_${ordenIdToLink}`
-        : `tt_cfdi_global_${perfil.empresa_id}_${new Date().toISOString().slice(0, 10)}`;
+        : `tt_cfdi_global_${perfil.empresa_id}_${getMexicoDateYmd()}`;
 
     const invoice = await facturapiRequest<{
       id: string;

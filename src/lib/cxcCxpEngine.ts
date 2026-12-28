@@ -1,3 +1,5 @@
+import { parseDateOnlyLocal } from "@/lib/dateMx";
+
 export type AgingBucket = "VIGENTE" | "POR_VENCER" | "VENCIDO_1_15" | "VENCIDO_MAS_15";
 
 export interface CxcOrderInput {
@@ -199,10 +201,11 @@ export function computeCxpAlerts(
     totalDeudaCxP += saldo;
 
     if (!c.fechaLimitePago) continue;
-    const dueMs = new Date(c.fechaLimitePago).getTime();
-    if (Number.isNaN(dueMs)) continue;
+    const dueDate = parseDateOnlyLocal(c.fechaLimitePago);
+    const dueEndMs = dueDate.getTime() + (DAY_MS - 1);
+    if (Number.isNaN(dueEndMs)) continue;
 
-    const diasParaVencer = Math.ceil((dueMs - nowMs) / DAY_MS);
+    const diasParaVencer = Math.floor((dueEndMs - nowMs) / DAY_MS);
 
     if (diasParaVencer < 0) {
       montoVencido += saldo;
