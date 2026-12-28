@@ -464,8 +464,8 @@ export default function AgendaPage() {
                             ) : (
                               <button
                                 type="button"
-                                onClick={() => router.push("/tablero")}
-                                className="min-h-[40px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 text-xs font-bold text-emerald-800 cursor-pointer"
+                                onClick={() => router.push(`/tablero?ordenId=${c.orden_servicio_id}`)}
+                                className="min-h-[48px] lg:min-h-[40px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-50 border border-emerald-200 px-3 text-xs font-bold text-emerald-800 cursor-pointer"
                               >
                                 <CheckCircle2 className="h-3.5 w-3.5" /> Ver en Tablero
                               </button>

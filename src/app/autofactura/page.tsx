@@ -149,7 +149,7 @@ function AutofacturaContent() {
             </p>
             <h1 className="text-lg font-extrabold text-slate-900 mt-0.5">{data.taller.nombre}</h1>
             <p className="text-xs text-slate-500 font-mono mt-1">
-              Nota #{data.orden.folio} · Total ${data.orden.total.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN
+              Orden #{1000 + Number(data.orden.folio || 0)} · Total ${data.orden.total.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN
             </p>
           </div>
           <div

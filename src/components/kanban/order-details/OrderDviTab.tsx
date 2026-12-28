@@ -162,7 +162,7 @@ export function OrderDviTab({
                   Inspección Digital Multipunto (DVI Persistente)
                 </h3>
                 <p className="text-[11px] text-slate-500">
-                  Los cambios se reflejan en tiempo real en el Portal del Cliente (`/orden/{orderId.slice(0, 8)}`).
+                  Lo que registres aquí podrá verlo el cliente en su liga de cotización digital.
                 </p>
               </div>
               <div className="flex items-center gap-2 flex-wrap">
@@ -472,6 +472,7 @@ export function OrderDviTab({
                   value={recGasolina}
                   onChange={(val) => setRecGasolina(val)}
                   options={[
+                    { value: "No Aplica", label: "No Aplica", dotColor: "bg-slate-400" },
                     { value: "Vacío", label: "Vacío", dotColor: "bg-rose-500" },
                     { value: "1/4", label: "1/4", dotColor: "bg-amber-500" },
                     { value: "1/2", label: "1/2", dotColor: "bg-blue-500" },

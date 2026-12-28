@@ -804,10 +804,14 @@ export function TicketCierreModal({
               {sucursal?.nombre || sucursalNombre} • Centro de Servicio y Alineación
             </p>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[9.5px] text-slate-500 mt-1">
-              <span>
-                RFC: <strong className="text-slate-700 font-mono">{empresa?.rfc || "COV2201019A1"}</strong>
-              </span>
-              <span>•</span>
+              {empresa?.rfc && (
+                <>
+                  <span>
+                    RFC: <strong className="text-slate-700 font-mono">{empresa.rfc}</strong>
+                  </span>
+                  <span>•</span>
+                </>
+              )}
               <span>
                 Turno: <strong className="text-slate-700 font-mono">#{cierreData.turno_id ? String(cierreData.turno_id).substring(0, 8).toUpperCase() : "Z-ACTIVO"}</strong>
               </span>
