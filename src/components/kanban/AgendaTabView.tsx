@@ -89,7 +89,14 @@ export function AgendaTabView({
     Array<{ id: string; nombre: string; telefono: string | null }>
   >([]);
   const [vehiculos, setVehiculos] = useState<
-    Array<{ id: string; cliente_id: string; marca: string; modelo: string; placas: string | null }>
+    Array<{
+      id: string;
+      cliente_id: string;
+      marca: string;
+      modelo: string;
+      anio: number | null;
+      placas: string | null;
+    }>
   >([]);
   const [mecanicos, setMecanicos] = useState<Array<{ id: string; nombre: string }>>([]);
   const [kits, setKits] = useState<KitConItems[]>([]);
@@ -116,6 +123,7 @@ export function AgendaTabView({
   const [quickClientPhone, setQuickClientPhone] = useState("");
   const [quickVehMarca, setQuickVehMarca] = useState("");
   const [quickVehModelo, setQuickVehModelo] = useState("");
+  const [quickVehAnio, setQuickVehAnio] = useState("");
   const [quickVehPlacas, setQuickVehPlacas] = useState("");
   const [savingQuickClient, setSavingQuickClient] = useState(false);
 
@@ -151,7 +159,7 @@ export function AgendaTabView({
           .limit(300),
         supabase
           .from("vehiculos")
-          .select("id, cliente_id, marca, modelo, placas")
+          .select("id, cliente_id, marca, modelo, anio, placas")
           .eq("empresa_id", empresa.id)
           .order("marca", { ascending: true })
           .limit(500),
@@ -175,6 +183,7 @@ export function AgendaTabView({
           cliente_id: string;
           marca: string;
           modelo: string;
+          anio: number | null;
           placas: string | null;
         }>
       );
@@ -234,7 +243,17 @@ export function AgendaTabView({
       }
 
       let createdVehId = "";
-      if (quickVehMarca.trim() || quickVehModelo.trim() || quickVehPlacas.trim()) {
+      if (
+        quickVehMarca.trim() ||
+        quickVehModelo.trim() ||
+        quickVehAnio.trim() ||
+        quickVehPlacas.trim()
+      ) {
+        const parsedAnio = quickVehAnio.trim() ? Number(quickVehAnio.trim()) : null;
+        const validAnio =
+          parsedAnio && Number.isFinite(parsedAnio) && parsedAnio >= 1950 && parsedAnio <= 2035
+            ? parsedAnio
+            : null;
         const { data: newVeh, error: vehErr } = await supabase
           .from("vehiculos")
           .insert({
@@ -242,9 +261,10 @@ export function AgendaTabView({
             cliente_id: newClient.id,
             marca: quickVehMarca.trim() || "Por definir",
             modelo: quickVehModelo.trim() || "General",
+            anio: validAnio,
             placas: quickVehPlacas.trim().toUpperCase() || null,
           })
-          .select("id, cliente_id, marca, modelo, placas")
+          .select("id, cliente_id, marca, modelo, anio, placas")
           .single();
 
         if (!vehErr && newVeh) {
@@ -263,6 +283,7 @@ export function AgendaTabView({
       setQuickClientPhone("");
       setQuickVehMarca("");
       setQuickVehModelo("");
+      setQuickVehAnio("");
       setQuickVehPlacas("");
       toast.success(`Cliente "${newClient.nombre}" creado y seleccionado.`);
     } finally {
@@ -777,6 +798,7 @@ export function AgendaTabView({
                     searchPlaceholder="Escribe nombre o teléfono..."
                     emptyMessage="No se encontró el cliente"
                     variant="touch"
+                    className="w-full"
                     triggerClassName="w-full"
                     actionFooter={
                       <button
@@ -811,7 +833,7 @@ export function AgendaTabView({
                         className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
                       />
                     </div>
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <input
                         type="text"
                         value={quickVehMarca}
@@ -827,11 +849,20 @@ export function AgendaTabView({
                         className="w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
                       />
                       <input
+                        type="number"
+                        min={1950}
+                        max={2035}
+                        value={quickVehAnio}
+                        onChange={(e) => setQuickVehAnio(e.target.value)}
+                        placeholder="Año (opc.)"
+                        className="w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-mono placeholder:font-sans"
+                      />
+                      <input
                         type="text"
                         value={quickVehPlacas}
                         onChange={(e) => setQuickVehPlacas(e.target.value)}
                         placeholder="Placas (opc.)"
-                        className="w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs uppercase font-mono"
+                        className="w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs uppercase font-mono placeholder:normal-case placeholder:font-sans"
                       />
                     </div>
                     <div className="flex justify-end gap-2 pt-1">
@@ -856,27 +887,32 @@ export function AgendaTabView({
                 )}
               </div>
 
-              {/* Vehículo */}
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Vehículo (opcional)
-                </label>
-                <CustomSelect
-                  value={vehiculoId}
-                  onChange={setVehiculoId}
-                  disabled={!clienteId}
-                  options={[
-                    { value: "", label: "Por confirmar al llegar" },
-                    ...vehiculosDelCliente.map((v) => ({
-                      value: v.id,
-                      label: `${v.marca} ${v.modelo}${v.placas ? ` · ${v.placas}` : ""}`,
-                    })),
-                  ]}
-                  placeholder="Por confirmar al llegar"
-                  variant="touch"
-                  triggerClassName="w-full"
-                />
-              </div>
+              {/* Vehículo (oculto mientras se captura cliente nuevo para no mostrar autos de otro cliente) */}
+              {!creatingQuickClient && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Vehículo (opcional)
+                  </label>
+                  <CustomSelect
+                    value={vehiculoId}
+                    onChange={setVehiculoId}
+                    disabled={!clienteId}
+                    options={[
+                      { value: "", label: "Por confirmar al llegar" },
+                      ...vehiculosDelCliente.map((v) => ({
+                        value: v.id,
+                        label: `${v.marca} ${v.modelo}${v.anio ? ` ${v.anio}` : ""}${
+                          v.placas ? ` · ${v.placas}` : ""
+                        }`,
+                      })),
+                    ]}
+                    placeholder="Por confirmar al llegar"
+                    variant="touch"
+                    className="w-full"
+                    triggerClassName="w-full"
+                  />
+                </div>
+              )}
 
               {/* Fecha, Hora y Duración con identidad TallerTrack */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -891,6 +927,7 @@ export function AgendaTabView({
                     }}
                     clearable={false}
                     variant="touch"
+                    className="w-full"
                     triggerClassName="w-full"
                     ariaLabel="Fecha de la cita"
                   />
@@ -906,6 +943,7 @@ export function AgendaTabView({
                     placeholder="Hora..."
                     searchPlaceholder="Ej. 9:30 o 14:00..."
                     variant="touch"
+                    className="w-full"
                     triggerClassName="w-full font-mono"
                     ariaLabel="Hora de la cita"
                   />
@@ -925,6 +963,7 @@ export function AgendaTabView({
                       { value: "180", label: "3 hrs" },
                     ]}
                     variant="touch"
+                    className="w-full"
                     triggerClassName="w-full"
                   />
                 </div>
@@ -959,6 +998,7 @@ export function AgendaTabView({
                       ...bahias.map((b) => ({ value: b, label: b })),
                     ]}
                     variant="touch"
+                    className="w-full"
                     triggerClassName="w-full"
                   />
                 </div>
@@ -974,6 +1014,7 @@ export function AgendaTabView({
                       ...mecanicos.map((m) => ({ value: m.id, label: m.nombre })),
                     ]}
                     variant="touch"
+                    className="w-full"
                     triggerClassName="w-full"
                   />
                 </div>
@@ -1010,6 +1051,7 @@ export function AgendaTabView({
                       })),
                     ]}
                     variant="touch"
+                    className="w-full"
                     triggerClassName="w-full"
                   />
                   <p className="mt-1 text-[11px] text-slate-500">
