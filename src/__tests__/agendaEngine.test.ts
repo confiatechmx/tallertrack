@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   detectBayConflict,
   isEligibleFor24hReminder,
+  isPendingAppointmentForKanban,
   buildAppointmentReminderText,
 } from "@/lib/agendaEngine";
 
@@ -93,5 +94,14 @@ describe("agendaEngine", () => {
     expect(msg).toContain("Juan Pérez");
     expect(msg).toContain("Afinación Mayor");
     expect(msg).toContain("Rampa 1");
+  });
+
+  it("identifies pending appointments to show in Kanban Column 1", () => {
+    expect(isPendingAppointmentForKanban({ estado: "Programada", orden_servicio_id: null })).toBe(true);
+    expect(isPendingAppointmentForKanban({ estado: "Confirmada", orden_servicio_id: null })).toBe(true);
+    expect(isPendingAppointmentForKanban({ estado: "Pendiente", orden_servicio_id: null })).toBe(true);
+    expect(isPendingAppointmentForKanban({ estado: "Check-in", orden_servicio_id: null })).toBe(false);
+    expect(isPendingAppointmentForKanban({ estado: "Cancelada", orden_servicio_id: null })).toBe(false);
+    expect(isPendingAppointmentForKanban({ estado: "Programada", orden_servicio_id: "ord-1" })).toBe(false);
   });
 });

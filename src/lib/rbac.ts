@@ -53,7 +53,6 @@ const ROUTE_ALLOWED_ROLES: Array<{ prefix: string; roles: NormalizedRole[] }> = 
   { prefix: "/clientes", roles: ["SUPERADMIN", "ADMIN", "CAJERO", "ASESOR"] },
   { prefix: "/mensajes", roles: ["SUPERADMIN", "ADMIN", "CAJERO", "ASESOR"] },
   { prefix: "/tablero", roles: ["SUPERADMIN", "ADMIN", "CAJERO", "ASESOR", "MECANICO"] },
-  { prefix: "/agenda", roles: ["SUPERADMIN", "ADMIN", "CAJERO", "ASESOR", "MECANICO"] },
   { prefix: "/inventario", roles: ["SUPERADMIN", "ADMIN", "CAJERO", "ASESOR", "MECANICO"] },
   { prefix: "/servicios", roles: ["SUPERADMIN", "ADMIN", "CAJERO", "ASESOR", "MECANICO"] },
 ];

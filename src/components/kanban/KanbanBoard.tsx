@@ -19,11 +19,13 @@ import {
 import { arrayMove, sortableKeyboardCoordinates } from "@dnd-kit/sortable";
 import { KanbanColumn } from "./KanbanColumn";
 import { KanbanCard, Order, OrderPriority } from "./KanbanCard";
+import { AgendaTabView } from "./AgendaTabView";
 import {
   Search,
   Plus,
   LayoutGrid,
   List,
+  CalendarDays,
   Wrench,
   Banknote,
   Building2,
@@ -38,6 +40,10 @@ import { supabase } from "@/lib/supabase";
 import { useTenant } from "@/context/TenantContext";
 import { localDB } from "@/lib/offline/db";
 import { offlineSyncService, isNetworkError } from "@/services/offlineSyncService";
+import { AgendaService, type CitaConRelaciones } from "@/services/agendaService";
+import { InsumosKitsService } from "@/services/insumosKitsService";
+import { isPendingAppointmentForKanban } from "@/lib/agendaEngine";
+import { getMexicoDateYmd, toMexicoDayBoundsIso } from "@/lib/dateMx";
 import dynamic from "next/dynamic";
 import { Modal } from "../ui/Modal";
 import { ErrorBoundary } from "../common/ErrorBoundary";
@@ -72,7 +78,7 @@ const OrderDetailsModal = dynamic(
 );
 
 const defaultColumns = [
-  { id: "Citas del Día", title: "Citas del Día", color: "#64748B" },
+  { id: "Citas del Día", title: "Citas de Hoy", color: "#64748B" },
   { id: "En Inspección", title: "En Inspección (DVI)", color: "#D97706" },
   { id: "En Rampa", title: "En Rampa (Trabajando)", color: "#2563EB" },
   { id: "Listo para Entrega", title: "Listo para Entrega", color: "#059669" },
@@ -110,7 +116,10 @@ export function KanbanBoard() {
   const [loading, setLoading] = useState(true);
 
   // Filters & View Mode
-  const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
+  const [viewMode, setViewMode] = useState<"kanban" | "list" | "agenda">("kanban");
+  const [citasHoy, setCitasHoy] = useState<CitaConRelaciones[]>([]);
+  const [checkingInCitaId, setCheckingInCitaId] = useState<string | null>(null);
+  const [openNewCitaSignal, setOpenNewCitaSignal] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [selectedMechanicFilter, setSelectedMechanicFilter] = useState<string>("ALL");
@@ -372,9 +381,67 @@ export function KanbanBoard() {
     setLoading(false);
   }, [empresa?.id, sucursales]);
 
+  const fetchTodayCitas = useCallback(async () => {
+    if (!empresa?.id) return;
+    const todayYmd = getMexicoDateYmd();
+    const { startIso, endIso } = toMexicoDayBoundsIso(todayYmd);
+    const res = await AgendaService.listarCitasRango(
+      empresa.id,
+      startIso,
+      endIso,
+      sucursalActiva?.id || null
+    );
+    if (!res.error) {
+      setCitasHoy(res.data.filter((c) => isPendingAppointmentForKanban(c)));
+    }
+  }, [empresa?.id, sucursalActiva?.id]);
+
+  const handleCheckInAppointment = useCallback(
+    async (cita: CitaConRelaciones) => {
+      if (!empresa?.id || checkingInCitaId) return;
+      setCheckingInCitaId(cita.id);
+      try {
+        let kitFull = null;
+        if (cita.kit_servicio_id) {
+          const kitsRes = await InsumosKitsService.listarKits(empresa.id);
+          kitFull = kitsRes.data.find((k) => k.id === cita.kit_servicio_id) || null;
+        }
+        const res = await AgendaService.checkInCitaAOrden({
+          empresaId: empresa.id,
+          sucursalId: sucursalActiva?.id || null,
+          cita,
+          kitCompleto: kitFull,
+        });
+        if (!res.success) {
+          toast.error(res.error || "No se pudo recibir el vehículo.");
+          return;
+        }
+        toast.success(
+          `Vehículo recibido: Orden #${1000 + Number(res.ordenFolio || 0)} en Inspección.`,
+          res.ordenId
+            ? {
+                action: {
+                  label: "Abrir orden",
+                  onClick: () => setSelectedOrderId(res.ordenId!),
+                },
+              }
+            : undefined
+        );
+        await Promise.all([fetchOrders(false), fetchTodayCitas()]);
+      } finally {
+        setCheckingInCitaId(null);
+      }
+    },
+    [empresa?.id, sucursalActiva?.id, checkingInCitaId, fetchOrders, fetchTodayCitas]
+  );
+
   useEffect(() => {
     fetchOrders(true);
   }, [fetchOrders]);
+
+  useEffect(() => {
+    void fetchTodayCitas();
+  }, [fetchTodayCitas]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, {
@@ -693,6 +760,20 @@ export function KanbanBoard() {
     return map;
   }, [columns, filteredOrders]);
 
+  const filteredCitasHoy = useMemo(() => {
+    if (!deferredSearchQuery.trim()) return citasHoy;
+    const q = deferredSearchQuery.toLowerCase();
+    return citasHoy.filter((c) => {
+      const nombre = (c.cliente?.nombre || "").toLowerCase();
+      const vehiculo = c.vehiculo
+        ? `${c.vehiculo.marca} ${c.vehiculo.modelo} ${c.vehiculo.placas || ""}`.toLowerCase()
+        : "";
+      const motivo = (c.motivo || "").toLowerCase();
+      const bahia = (c.bahia_rampa || "").toLowerCase();
+      return nombre.includes(q) || vehiculo.includes(q) || motivo.includes(q) || bahia.includes(q);
+    });
+  }, [citasHoy, deferredSearchQuery]);
+
   const totalValorEnPiso = useMemo(
     () => filteredOrders.reduce((acc, o) => acc + (o.totalAmount || 0), 0),
     [filteredOrders]
@@ -755,6 +836,18 @@ export function KanbanBoard() {
             <button
               type="button"
               onClick={() => {
+                setViewMode("agenda");
+                setOpenNewCitaSignal((n) => n + 1);
+              }}
+              className="flex items-center justify-center gap-1.5 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300 px-3.5 py-2 rounded-md text-xs font-bold transition-colors shadow-2xs cursor-pointer"
+            >
+              <CalendarDays size={14} className="text-blue-600" />
+              Agendar Cita
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
                 setInitialClientId(null);
                 setInitialVehicleId(null);
                 setInitialDiferidoId(null);
@@ -770,86 +863,99 @@ export function KanbanBoard() {
 
         {/* Dense Filter Bar + View Toggle */}
         <div className="flex flex-col sm:flex-row flex-wrap sm:items-center justify-between gap-2 bg-white p-2.5 rounded-lg border border-slate-200 shadow-2xs">
-          <div className="flex flex-wrap items-center gap-2 flex-1">
-            {/* Search */}
-            <div className="relative w-full sm:w-64">
-              <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none">
-                <Search size={13} className="text-slate-400" />
+          {viewMode !== "agenda" ? (
+            <div className="flex flex-wrap items-center gap-2 flex-1">
+              {/* Search */}
+              <div className="relative w-full sm:w-64">
+                <div className="absolute inset-y-0 left-0 pl-2.5 flex items-center pointer-events-none">
+                  <Search size={13} className="text-slate-400" />
+                </div>
+                <input
+                  type="text"
+                  placeholder="Buscar auto, placa, cliente o folio..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="block w-full pl-8 pr-3 h-8 border border-slate-300 rounded-md bg-slate-50/60 text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 text-xs transition-all"
+                />
               </div>
-              <input
-                type="text"
-                placeholder="Buscar auto, placa, cliente o folio..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="block w-full pl-8 pr-3 h-8 border border-slate-300 rounded-md bg-slate-50/60 text-slate-900 placeholder-slate-400 focus:outline-none focus:bg-white focus:border-blue-600 text-xs transition-all"
-              />
+
+              {/* Mechanic Filter */}
+              <div className="flex items-center gap-1.5">
+                <Wrench size={13} className="text-slate-400 hidden sm:block" />
+                <Combobox
+                  value={selectedMechanicFilter}
+                  onChange={(val) => setSelectedMechanicFilter(val)}
+                  options={[
+                    { value: "ALL", label: "Técnicos: Todos" },
+                    { value: "UNASSIGNED", label: "Sin Técnico Asignado" },
+                    ...mechanics.map((m) => ({
+                      value: m.id,
+                      label: m.nombre,
+                    })),
+                  ]}
+                  placeholder="Técnicos: Todos"
+                  searchPlaceholder="Buscar mecánico..."
+                  variant="compact"
+                  triggerClassName="h-8 text-xs font-medium bg-white border-slate-300 text-slate-700"
+                />
+              </div>
+
+              {/* Payment Filter */}
+              <div className="flex items-center gap-1.5">
+                <Banknote size={13} className="text-slate-400 hidden sm:block" />
+                <CustomSelect
+                  value={selectedPaymentFilter}
+                  onChange={(val) => setSelectedPaymentFilter(val)}
+                  options={[
+                    { value: "ALL", label: "Cobranza: Todos" },
+                    { value: "Pendiente", label: "Pago Pendiente", dotColor: "bg-rose-500" },
+                    { value: "Parcial", label: "Pago Parcial", dotColor: "bg-amber-500" },
+                    { value: "Pagado", label: "Pagado", dotColor: "bg-emerald-500" },
+                  ]}
+                  variant="compact"
+                  triggerClassName="h-8 text-xs font-medium bg-white border-slate-300 text-slate-700"
+                />
+              </div>
+
+              {/* Lifecycle Stage Filter */}
+              <div className="flex items-center gap-1.5">
+                <CustomSelect
+                  value={selectedEtapaFilter}
+                  onChange={(val) => setSelectedEtapaFilter(val)}
+                  options={[
+                    { value: "ACTIVAS", label: "En Taller (Activas)", dotColor: "bg-blue-600" },
+                    { value: "ALL", label: "Todas (Incluye Cerradas)" },
+                    { value: "Entregado", label: "Histórico: Entregadas", dotColor: "bg-emerald-500" },
+                    { value: "Cancelado", label: "Histórico: Canceladas", dotColor: "bg-rose-500" },
+                  ]}
+                  variant="compact"
+                  triggerClassName="h-8 text-xs font-bold bg-white border-slate-300 text-slate-700"
+                />
+              </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  fetchOrders(true);
+                  void fetchTodayCitas();
+                }}
+                title="Actualizar tablero"
+                className="h-8 px-2.5 rounded-md border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
+              >
+                <RefreshCw size={13} />
+              </button>
             </div>
-
-            {/* Mechanic Filter */}
-            <div className="flex items-center gap-1.5">
-              <Wrench size={13} className="text-slate-400 hidden sm:block" />
-              <Combobox
-                value={selectedMechanicFilter}
-                onChange={(val) => setSelectedMechanicFilter(val)}
-                options={[
-                  { value: "ALL", label: "Técnicos: Todos" },
-                  { value: "UNASSIGNED", label: "Sin Técnico Asignado" },
-                  ...mechanics.map((m) => ({
-                    value: m.id,
-                    label: m.nombre,
-                  })),
-                ]}
-                placeholder="Técnicos: Todos"
-                searchPlaceholder="Buscar mecánico..."
-                variant="compact"
-                triggerClassName="h-8 text-xs font-medium bg-white border-slate-300 text-slate-700"
-              />
+          ) : (
+            <div className="flex items-center gap-2 text-xs text-slate-600 font-medium">
+              <CalendarDays size={15} className="text-blue-600" />
+              <span>
+                Calendario de citas — Las citas de hoy aparecen automáticamente en la columna{" "}
+                <strong className="text-slate-900">Citas de Hoy</strong> del Kanban.
+              </span>
             </div>
+          )}
 
-            {/* Payment Filter */}
-            <div className="flex items-center gap-1.5">
-              <Banknote size={13} className="text-slate-400 hidden sm:block" />
-              <CustomSelect
-                value={selectedPaymentFilter}
-                onChange={(val) => setSelectedPaymentFilter(val)}
-                options={[
-                  { value: "ALL", label: "Cobranza: Todos" },
-                  { value: "Pendiente", label: "Pago Pendiente", dotColor: "bg-rose-500" },
-                  { value: "Parcial", label: "Pago Parcial", dotColor: "bg-amber-500" },
-                  { value: "Pagado", label: "Pagado", dotColor: "bg-emerald-500" },
-                ]}
-                variant="compact"
-                triggerClassName="h-8 text-xs font-medium bg-white border-slate-300 text-slate-700"
-              />
-            </div>
-
-            {/* Lifecycle Stage Filter */}
-            <div className="flex items-center gap-1.5">
-              <CustomSelect
-                value={selectedEtapaFilter}
-                onChange={(val) => setSelectedEtapaFilter(val)}
-                options={[
-                  { value: "ACTIVAS", label: "En Taller (Activas)", dotColor: "bg-blue-600" },
-                  { value: "ALL", label: "Todas (Incluye Cerradas)" },
-                  { value: "Entregado", label: "Histórico: Entregadas", dotColor: "bg-emerald-500" },
-                  { value: "Cancelado", label: "Histórico: Canceladas", dotColor: "bg-rose-500" },
-                ]}
-                variant="compact"
-                triggerClassName="h-8 text-xs font-bold bg-white border-slate-300 text-slate-700"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={() => fetchOrders(true)}
-              title="Actualizar tablero"
-              className="h-8 px-2.5 rounded-md border border-slate-200 text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors cursor-pointer"
-            >
-              <RefreshCw size={13} />
-            </button>
-          </div>
-
-          {/* View Mode Toggle: Kanban vs Lista Compacta */}
+          {/* View Mode Toggle: Kanban vs Lista Compacta vs Agenda */}
           <div className="flex items-center bg-slate-100 p-0.5 rounded-md border border-slate-200 self-end sm:self-auto">
             <button
               type="button"
@@ -873,7 +979,24 @@ export function KanbanBoard() {
               }`}
             >
               <List size={13} />
-              Lista Compacta
+              Lista
+            </button>
+            <button
+              type="button"
+              onClick={() => setViewMode("agenda")}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-bold transition-all cursor-pointer ${
+                viewMode === "agenda"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              <CalendarDays size={13} />
+              Agenda
+              {citasHoy.length > 0 && (
+                <span className="ml-0.5 rounded-full bg-blue-600 text-white text-[10px] font-black px-1.5 py-0.2 tabular-nums">
+                  {citasHoy.length}
+                </span>
+              )}
             </button>
           </div>
         </div>
@@ -907,8 +1030,13 @@ export function KanbanBoard() {
                     title={col.title}
                     accentColor={col.color}
                     orders={ordersByColumn[col.id] || []}
+                    pendingAppointments={col.id === "Citas del Día" ? filteredCitasHoy : []}
+                    checkingInCitaId={checkingInCitaId}
                     onCardClick={handleCardClick}
                     onDeliverOrder={handleDeliverOrder}
+                    onCheckInAppointment={
+                      col.id === "Citas del Día" ? handleCheckInAppointment : undefined
+                    }
                   />
                 </div>
               ))}
@@ -919,6 +1047,15 @@ export function KanbanBoard() {
             </DragOverlay>
           </DndContext>
         </div>
+      ) : viewMode === "agenda" ? (
+        <AgendaTabView
+          onOpenOrder={(orderId) => setSelectedOrderId(orderId)}
+          onDataChanged={() => {
+            fetchOrders(false);
+            void fetchTodayCitas();
+          }}
+          externalOpenDrawerSignal={openNewCitaSignal}
+        />
       ) : (
         /* LISTA COMPACTA (SHOPMONKEY TABLE VIEW) */
         <div className="flex-1 bg-white border border-slate-200 rounded-lg shadow-2xs overflow-hidden flex flex-col">

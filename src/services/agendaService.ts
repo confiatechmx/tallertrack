@@ -187,7 +187,7 @@ export const AgendaService = {
         bahia_rampa: params.cita.bahia_rampa || null,
         kilometraje_ingreso: Number(params.cita.vehiculo?.kilometraje_actual || 0),
         nivel_gasolina: "No Aplica",
-        estado: "Citas del Día",
+        estado: "En Inspección",
         estatus_pago: "Pendiente",
         problema_reportado: params.cita.motivo,
         notas_recepcion: params.cita.notas || null,

@@ -51,6 +51,18 @@ export function detectBayConflict(
 }
 
 /**
+ * Determines whether an appointment should appear as "Por llegar" in Kanban Column 1.
+ */
+export function isPendingAppointmentForKanban(cita: {
+  estado?: string | null;
+  orden_servicio_id?: string | null;
+}): boolean {
+  if (cita.orden_servicio_id) return false;
+  const estNorm = String(cita.estado || "").trim().toLowerCase();
+  return estNorm === "programada" || estNorm === "pendiente" || estNorm === "confirmada";
+}
+
+/**
  * Determines whether a scheduled appointment is within the 24-hour WhatsApp reminder window
  * and has not been reminded yet.
  */

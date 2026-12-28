@@ -15,7 +15,6 @@ describe("rbac — Matriz de permisos por rol en Dashboard", () => {
 
   it("Mecánico solo accede a piso y catálogos operativos (sin caja, reportes, auditoría ni configuración)", () => {
     expect(canRoleAccessPath("Mecánico", "/tablero")).toBe(true);
-    expect(canRoleAccessPath("Mecánico", "/agenda")).toBe(true);
     expect(canRoleAccessPath("Mecánico", "/inventario")).toBe(true);
     expect(canRoleAccessPath("Mecánico", "/servicios")).toBe(true);
 
