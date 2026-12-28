@@ -1565,6 +1565,79 @@ export type Database = {
           },
         ]
       }
+      inventario_insumos: {
+        Row: {
+          activo: boolean
+          categoria: string
+          contenido_envase: number
+          costo_unitario: number
+          created_at: string
+          empresa_id: string
+          id: string
+          nombre: string
+          precio_venta: number
+          sku: string | null
+          stock_actual: number
+          stock_minimo: number
+          sucursal_id: string | null
+          ubicacion: string | null
+          unidad_medida: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activo?: boolean
+          categoria?: string
+          contenido_envase?: number
+          costo_unitario?: number
+          created_at?: string
+          empresa_id: string
+          id?: string
+          nombre: string
+          precio_venta?: number
+          sku?: string | null
+          stock_actual?: number
+          stock_minimo?: number
+          sucursal_id?: string | null
+          ubicacion?: string | null
+          unidad_medida?: string
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          categoria?: string
+          contenido_envase?: number
+          costo_unitario?: number
+          created_at?: string
+          empresa_id?: string
+          id?: string
+          nombre?: string
+          precio_venta?: number
+          sku?: string | null
+          stock_actual?: number
+          stock_minimo?: number
+          sucursal_id?: string | null
+          ubicacion?: string | null
+          unidad_medida?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventario_insumos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventario_insumos_sucursal_id_fkey"
+            columns: ["sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       inventario_llantas_base: {
         Row: {
           ancho: number
@@ -1634,6 +1707,126 @@ export type Database = {
             columns: ["sucursal_id"]
             isOneToOne: false
             referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kit_servicio_items: {
+        Row: {
+          cantidad: number
+          costo_unitario: number
+          descripcion: string
+          empresa_id: string
+          id: string
+          insumo_id: string | null
+          kit_id: string
+          orden: number
+          precio_unitario: number
+          servicio_id: string | null
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          cantidad?: number
+          costo_unitario?: number
+          descripcion: string
+          empresa_id: string
+          id?: string
+          insumo_id?: string | null
+          kit_id: string
+          orden?: number
+          precio_unitario?: number
+          servicio_id?: string | null
+          tipo: string
+        }
+        Update: {
+          cantidad?: number
+          costo_unitario?: number
+          descripcion?: string
+          empresa_id?: string
+          id?: string
+          insumo_id?: string | null
+          kit_id?: string
+          orden?: number
+          precio_unitario?: number
+          servicio_id?: string | null
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kit_servicio_items_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kit_servicio_items_insumo_id_fkey"
+            columns: ["insumo_id"]
+            isOneToOne: false
+            referencedRelation: "inventario_insumos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kit_servicio_items_kit_id_fkey"
+            columns: ["kit_id"]
+            isOneToOne: false
+            referencedRelation: "kits_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kit_servicio_items_servicio_id_fkey"
+            columns: ["servicio_id"]
+            isOneToOne: false
+            referencedRelation: "servicios_taller"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kits_servicio: {
+        Row: {
+          activo: boolean
+          categoria: string
+          created_at: string
+          descripcion: string | null
+          empresa_id: string
+          id: string
+          nombre: string
+          precio_paquete_sugerido: number | null
+          tiempo_estimado_horas: number
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          activo?: boolean
+          categoria?: string
+          created_at?: string
+          descripcion?: string | null
+          empresa_id: string
+          id?: string
+          nombre: string
+          precio_paquete_sugerido?: number | null
+          tiempo_estimado_horas?: number
+          updated_at?: string
+        }
+        Update: {
+          activo?: boolean
+          categoria?: string
+          created_at?: string
+          descripcion?: string | null
+          empresa_id?: string
+          id?: string
+          nombre?: string
+          precio_paquete_sugerido?: number | null
+          tiempo_estimado_horas?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kits_servicio_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
             referencedColumns: ["id"]
           },
         ]
@@ -3326,6 +3519,10 @@ export type Database = {
           profeco_garantia_km: number
           profeco_rpca_numero: string | null
           recibo_pie_pagina: string | null
+          shop_supplies_enabled: boolean
+          shop_supplies_label: string
+          shop_supplies_max_mxn: number
+          shop_supplies_pct: number
           tolerancia_arqueo_mxn: number
           updated_at: string
           whatsapp_plantilla_cotizacion: string | null
@@ -3344,6 +3541,10 @@ export type Database = {
           profeco_garantia_km?: number
           profeco_rpca_numero?: string | null
           recibo_pie_pagina?: string | null
+          shop_supplies_enabled?: boolean
+          shop_supplies_label?: string
+          shop_supplies_max_mxn?: number
+          shop_supplies_pct?: number
           tolerancia_arqueo_mxn?: number
           updated_at?: string
           whatsapp_plantilla_cotizacion?: string | null
@@ -3361,6 +3562,10 @@ export type Database = {
           profeco_garantia_km?: number
           profeco_rpca_numero?: string | null
           recibo_pie_pagina?: string | null
+          shop_supplies_enabled?: boolean
+          shop_supplies_label?: string
+          shop_supplies_max_mxn?: number
+          shop_supplies_pct?: number
           tolerancia_arqueo_mxn?: number
           updated_at?: string
           whatsapp_plantilla_cotizacion?: string | null
@@ -3568,6 +3773,95 @@ export type Database = {
           },
         ]
       }
+      vales_almacen_insumos: {
+        Row: {
+          cantidad: number
+          costo_total: number
+          created_at: string
+          created_by: string | null
+          empresa_id: string
+          id: string
+          insumo_id: string
+          mecanico_id: string | null
+          notas: string | null
+          orden_servicio_id: string | null
+          pin_verificado: boolean
+          sucursal_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          cantidad: number
+          costo_total?: number
+          created_at?: string
+          created_by?: string | null
+          empresa_id: string
+          id?: string
+          insumo_id: string
+          mecanico_id?: string | null
+          notas?: string | null
+          orden_servicio_id?: string | null
+          pin_verificado?: boolean
+          sucursal_id?: string | null
+        }
+        Update: {
+          cantidad?: number
+          costo_total?: number
+          created_at?: string
+          created_by?: string | null
+          empresa_id?: string
+          id?: string
+          insumo_id?: string
+          mecanico_id?: string | null
+          notas?: string | null
+          orden_servicio_id?: string | null
+          pin_verificado?: boolean
+          sucursal_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "vales_almacen_insumos_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "perfiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vales_almacen_insumos_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vales_almacen_insumos_insumo_id_fkey"
+            columns: ["insumo_id"]
+            isOneToOne: false
+            referencedRelation: "inventario_insumos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vales_almacen_insumos_mecanico_id_fkey"
+            columns: ["mecanico_id"]
+            isOneToOne: false
+            referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vales_almacen_insumos_orden_servicio_id_fkey"
+            columns: ["orden_servicio_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "vales_almacen_insumos_sucursal_id_fkey"
+            columns: ["sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       vehiculos: {
         Row: {
           anio: number | null
@@ -3766,6 +4060,18 @@ export type Database = {
         Returns: Json
       }
       fn_descontar_stock_orden: { Args: { p_items: Json }; Returns: Json }
+      fn_despachar_vale_insumo: {
+        Args: {
+          p_agregar_a_orden?: boolean
+          p_cantidad: number
+          p_insumo_id: string
+          p_mecanico_id?: string
+          p_notas?: string
+          p_orden_servicio_id?: string
+          p_pin_verificado?: boolean
+        }
+        Returns: Json
+      }
       fn_get_public_tenant_branding: {
         Args: { p_domain?: string; p_subdomain?: string }
         Returns: {

@@ -28,6 +28,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Combobox } from "@/components/ui/Combobox";
 import { TireForm, TireRecord } from "@/components/inventario/TireForm";
 import { LlanteroProTools } from "@/components/inventario/LlanteroProTools";
+import { InsumosGranelPanel } from "@/components/inventario/InsumosGranelPanel";
 import { BulkImportModal } from "@/components/onboarding/BulkImportModal";
 import { matchesNormalizedTireQuery } from "@/lib/llanteroPro";
 import { toast } from "sonner";
@@ -416,7 +417,10 @@ function InventarioContent() {
 
       {/* VIEW 0: HERRAMIENTAS LLANTERO PRO */}
       {activeView === 'PRO_TOOLS' && (
-        <LlanteroProTools inventory={inventory} onRefresh={fetchInventory} />
+        <div className="space-y-6">
+          <LlanteroProTools inventory={inventory} onRefresh={fetchInventory} />
+          <InsumosGranelPanel />
+        </div>
       )}
 
       {/* VIEW 1: SELECTOR VISUAL 3-TIER */}
