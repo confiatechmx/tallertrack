@@ -18,6 +18,7 @@ import {
   BuyoutReturnDrawer,
   type BuyoutReturnTarget,
 } from "./order-details/BuyoutReturnDrawer";
+import { ApplyKitAndSuppliesBar } from "./order-details/ApplyKitAndSuppliesBar";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import {
   ENABLE_PROMO_AND_CARD_DIFF_PRICING,
@@ -4176,6 +4177,18 @@ export function OrderDetailsModal({
             <div className="lg:col-span-8 space-y-5">
               {/* Alerta de Erosión de Margen en Refacciones / Buyouts */}
               <OrderBuyoutMarginBanner parts={activeParts} />
+
+              {/* Kits de Servicio (1 clic) y Cargo Configurable Shop Supplies */}
+              <ApplyKitAndSuppliesBar
+                empresaId={order.empresa_id || empresa?.id || ""}
+                ordenId={order.id}
+                laborSubtotal={subtotalServicios}
+                existingParts={activeParts}
+                onApplied={async () => {
+                  await loadWorkspaceData();
+                  onUpdate();
+                }}
+              />
               {/* Alert Banner for Historical Unresolved Deferred Works from Previous Visits */}
               {historicalDeferredWorks.length > 0 && (
                 <div className="bg-amber-50/90 border border-amber-300 rounded-lg p-3.5 shadow-2xs">

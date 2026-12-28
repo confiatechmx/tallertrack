@@ -46,6 +46,10 @@ export function TenantAutogestionConfig({ empresaId }: TenantAutogestionConfigPr
           whatsapp_plantilla_cotizacion: s.whatsapp_plantilla_cotizacion,
           whatsapp_plantilla_orden_lista: s.whatsapp_plantilla_orden_lista,
           onboarding_completado: s.onboarding_completado,
+          shop_supplies_enabled: s.shop_supplies_enabled,
+          shop_supplies_pct: s.shop_supplies_pct,
+          shop_supplies_max_mxn: s.shop_supplies_max_mxn,
+          shop_supplies_label: s.shop_supplies_label,
         });
       })
       .finally(() => {
@@ -227,6 +231,86 @@ export function TenantAutogestionConfig({ empresaId }: TenantAutogestionConfigPr
             </span>
           </div>
         </label>
+      </div>
+
+      {/* 3B.1: Shop Supplies (Cargo configurable de insumos menores de taller) */}
+      <div className="space-y-3 pt-2 border-t border-slate-100">
+        <label className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50/40 p-3 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={form.shop_supplies_enabled}
+            onChange={(e) =>
+              setForm((prev) => ({ ...prev, shop_supplies_enabled: e.target.checked }))
+            }
+            className="mt-0.5 h-4 w-4 accent-[#1C3EFF]"
+          />
+          <div>
+            <span className="text-xs font-bold text-slate-900 block">
+              Cargo de Insumos de Taller (Shop Supplies)
+            </span>
+            <span className="text-[11px] text-slate-600">
+              Habilita un botón de 1 clic en cada orden para cobrar un % automático sobre mano de obra (trapos, limpiadores, tornillería menor, grasa) con tope máximo.
+            </span>
+          </div>
+        </label>
+
+        {form.shop_supplies_enabled && (
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pl-1">
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Porcentaje sobre Mano de Obra (%)
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={30}
+                step={0.5}
+                value={form.shop_supplies_pct}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    shop_supplies_pct: Math.max(0, Number(e.target.value) || 0),
+                  }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Tope Máximo por Orden (MXN)
+              </label>
+              <input
+                type="number"
+                min={0}
+                step={10}
+                value={form.shop_supplies_max_mxn}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    shop_supplies_max_mxn: Math.max(0, Number(e.target.value) || 0),
+                  }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono"
+              />
+            </div>
+            <div>
+              <label className="text-xs font-semibold text-slate-700 block mb-1">
+                Concepto en Recibo / Orden
+              </label>
+              <input
+                type="text"
+                value={form.shop_supplies_label}
+                onChange={(e) =>
+                  setForm((prev) => ({
+                    ...prev,
+                    shop_supplies_label: e.target.value,
+                  }))
+                }
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-xs"
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 4. Cumplimiento PROFECO NOM-174-SCFI */}

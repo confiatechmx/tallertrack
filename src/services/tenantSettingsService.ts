@@ -19,6 +19,10 @@ export interface TenantSettings {
   whatsapp_plantilla_cotizacion: string | null;
   whatsapp_plantilla_orden_lista: string | null;
   onboarding_completado: boolean;
+  shop_supplies_enabled: boolean;
+  shop_supplies_pct: number;
+  shop_supplies_max_mxn: number;
+  shop_supplies_label: string;
   updated_at?: string;
 }
 
@@ -36,6 +40,10 @@ export const DEFAULT_TENANT_SETTINGS: Omit<TenantSettings, "empresa_id"> = {
   whatsapp_plantilla_cotizacion: null,
   whatsapp_plantilla_orden_lista: null,
   onboarding_completado: false,
+  shop_supplies_enabled: false,
+  shop_supplies_pct: 5,
+  shop_supplies_max_mxn: 250,
+  shop_supplies_label: "Insumos de taller (Shop Supplies)",
 };
 
 export const BUSINESS_PROFILE_META: Record<
@@ -92,6 +100,10 @@ export const tenantSettingsService = {
       whatsapp_plantilla_cotizacion: (row.whatsapp_plantilla_cotizacion as string) || null,
       whatsapp_plantilla_orden_lista: (row.whatsapp_plantilla_orden_lista as string) || null,
       onboarding_completado: Boolean(row.onboarding_completado),
+      shop_supplies_enabled: Boolean(row.shop_supplies_enabled),
+      shop_supplies_pct: Number(row.shop_supplies_pct ?? DEFAULT_TENANT_SETTINGS.shop_supplies_pct),
+      shop_supplies_max_mxn: Number(row.shop_supplies_max_mxn ?? DEFAULT_TENANT_SETTINGS.shop_supplies_max_mxn),
+      shop_supplies_label: (row.shop_supplies_label as string) || DEFAULT_TENANT_SETTINGS.shop_supplies_label,
       updated_at: row.updated_at as string | undefined,
     };
   },

@@ -9,6 +9,7 @@ import {
   Service,
   SERVICE_CATEGORIES,
 } from "@/components/servicios/ServiceForm";
+import { KitsServicioPanel } from "@/components/servicios/KitsServicioPanel";
 
 function SkeletonRow() {
   return (
@@ -361,6 +362,9 @@ export default function ServiciosPage() {
           </table>
         </div>
       </div>
+
+      {/* Kits de Servicio (Canned Jobs) */}
+      <KitsServicioPanel />
 
       {/* Modal for New/Edit Service */}
       <Modal
