@@ -1831,6 +1831,178 @@ export type Database = {
           },
         ]
       }
+      liquidacion_comision_items: {
+        Row: {
+          created_at: string
+          descripcion: string
+          empresa_id: string
+          id: string
+          liquidacion_id: string
+          monto_base: number
+          monto_comision: number
+          orden_servicio_id: string | null
+          orden_servicio_servicio_id: string | null
+          porcentaje: number
+          tipo: string
+        }
+        ComputedFields: never
+        Insert: {
+          created_at?: string
+          descripcion: string
+          empresa_id: string
+          id?: string
+          liquidacion_id: string
+          monto_base?: number
+          monto_comision?: number
+          orden_servicio_id?: string | null
+          orden_servicio_servicio_id?: string | null
+          porcentaje?: number
+          tipo: string
+        }
+        Update: {
+          created_at?: string
+          descripcion?: string
+          empresa_id?: string
+          id?: string
+          liquidacion_id?: string
+          monto_base?: number
+          monto_comision?: number
+          orden_servicio_id?: string | null
+          orden_servicio_servicio_id?: string | null
+          porcentaje?: number
+          tipo?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liquidacion_comision_items_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquidacion_comision_items_liquidacion_id_fkey"
+            columns: ["liquidacion_id"]
+            isOneToOne: false
+            referencedRelation: "liquidaciones_comisiones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquidacion_comision_items_orden_servicio_id_fkey"
+            columns: ["orden_servicio_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquidacion_comision_items_orden_servicio_servicio_id_fkey"
+            columns: ["orden_servicio_servicio_id"]
+            isOneToOne: false
+            referencedRelation: "orden_servicio_servicios"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      liquidaciones_comisiones: {
+        Row: {
+          caja_movimiento_id: string | null
+          created_at: string
+          created_by: string | null
+          empleado_id: string
+          empleado_nombre: string
+          empresa_id: string
+          estatus: string
+          id: string
+          metodo_pago: string
+          notas: string | null
+          periodo_fin: string
+          periodo_inicio: string
+          sucursal_id: string | null
+          total_bonos_extra: number
+          total_comision_bruta: number
+          total_descuentos_garantia: number
+          total_mano_obra: number
+          total_neto_pagar: number
+        }
+        ComputedFields: never
+        Insert: {
+          caja_movimiento_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          empleado_id: string
+          empleado_nombre: string
+          empresa_id: string
+          estatus?: string
+          id?: string
+          metodo_pago?: string
+          notas?: string | null
+          periodo_fin: string
+          periodo_inicio: string
+          sucursal_id?: string | null
+          total_bonos_extra?: number
+          total_comision_bruta?: number
+          total_descuentos_garantia?: number
+          total_mano_obra?: number
+          total_neto_pagar?: number
+        }
+        Update: {
+          caja_movimiento_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          empleado_id?: string
+          empleado_nombre?: string
+          empresa_id?: string
+          estatus?: string
+          id?: string
+          metodo_pago?: string
+          notas?: string | null
+          periodo_fin?: string
+          periodo_inicio?: string
+          sucursal_id?: string | null
+          total_bonos_extra?: number
+          total_comision_bruta?: number
+          total_descuentos_garantia?: number
+          total_mano_obra?: number
+          total_neto_pagar?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "liquidaciones_comisiones_caja_movimiento_id_fkey"
+            columns: ["caja_movimiento_id"]
+            isOneToOne: false
+            referencedRelation: "caja_movimientos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquidaciones_comisiones_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "perfiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquidaciones_comisiones_empleado_id_fkey"
+            columns: ["empleado_id"]
+            isOneToOne: false
+            referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquidaciones_comisiones_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "liquidaciones_comisiones_sucursal_id_fkey"
+            columns: ["sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       mensajes_crm: {
         Row: {
           contenido: string
