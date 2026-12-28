@@ -24,8 +24,29 @@ import {
   getDefaultWeeklyPeriod,
 } from "@/lib/comisionesEngine";
 
+const ADMIN_ROLES = new Set([
+  "admin",
+  "administrador",
+  "owner",
+  "dueño",
+  "dueno",
+  "gerente",
+  "superadmin",
+  "super_admin",
+]);
+
+function escapeHtml(value: string | null | undefined): string {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function LiquidacionSemanalPanel() {
   const { empresa, sucursalActiva, perfil } = useTenant();
+  const isAdmin = ADMIN_ROLES.has(String(perfil?.rol || "").trim().toLowerCase());
   const defaultPeriod = getDefaultWeeklyPeriod();
 
   const [periodoInicio, setPeriodoInicio] = useState(defaultPeriod.inicio);
@@ -114,10 +135,14 @@ export function LiquidacionSemanalPanel() {
   const handlePrintRecibo = (liq: LiquidacionComision) => {
     const win = window.open("", "_blank", "width=420,height=650");
     if (!win) return;
+    const safeEmpresa = escapeHtml(empresa?.nombre_comercial || "TallerTrack");
+    const safeEmpleado = escapeHtml(liq.empleado_nombre);
+    const safeMetodo = escapeHtml(liq.metodo_pago);
+    const safeNotas = liq.notas ? escapeHtml(liq.notas) : "";
     win.document.write(`
       <html>
         <head>
-          <title>Recibo de Comisiones - ${liq.empleado_nombre}</title>
+          <title>Recibo de Comisiones - ${safeEmpleado}</title>
           <style>
             body { font-family: Arial, sans-serif; padding: 20px; color: #0f172a; font-size: 13px; }
             h2 { margin: 0 0 4px 0; font-size: 16px; }
@@ -128,16 +153,16 @@ export function LiquidacionSemanalPanel() {
           </style>
         </head>
         <body>
-          <h2>${empresa?.nombre_comercial || "TallerTrack"} — Recibo de Comisiones</h2>
-          <div class="muted">Periodo: ${liq.periodo_inicio} a ${liq.periodo_fin} · Pago: ${liq.metodo_pago}</div>
-          <div class="row"><span>Técnico / Asesor:</span><strong>${liq.empleado_nombre}</strong></div>
+          <h2>${safeEmpresa} — Recibo de Comisiones</h2>
+          <div class="muted">Periodo: ${escapeHtml(liq.periodo_inicio)} a ${escapeHtml(liq.periodo_fin)} · Pago: ${safeMetodo}</div>
+          <div class="row"><span>Técnico / Asesor:</span><strong>${safeEmpleado}</strong></div>
           <div class="row"><span>Mano de Obra Generada:</span><span>$${Number(liq.total_mano_obra).toLocaleString("es-MX", { minimumFractionDigits: 2 })}</span></div>
           <div class="row"><span>Comisión Bruta:</span><span>$${Number(liq.total_comision_bruta).toLocaleString("es-MX", { minimumFractionDigits: 2 })}</span></div>
           <div class="row"><span>Ajustes por Garantías:</span><span>-$${Number(liq.total_descuentos_garantia).toLocaleString("es-MX", { minimumFractionDigits: 2 })}</span></div>
           <div class="row"><span>Bonos Extra:</span><span>+$${Number(liq.total_bonos_extra).toLocaleString("es-MX", { minimumFractionDigits: 2 })}</span></div>
           <div class="row total"><span>NETO PAGADO:</span><span>$${Number(liq.total_neto_pagar).toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN</span></div>
-          ${liq.notas ? `<p style="font-size:11px;margin-top:12px;">Notas: ${liq.notas}</p>` : ""}
-          <div class="sign">Firma de Conformidad — ${liq.empleado_nombre}</div>
+          ${safeNotas ? `<p style="font-size:11px;margin-top:12px;">Notas: ${safeNotas}</p>` : ""}
+          <div class="sign">Firma de Conformidad — ${safeEmpleado}</div>
         </body>
       </html>
     `);
@@ -247,21 +272,33 @@ export function LiquidacionSemanalPanel() {
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      disabled={!hasPending}
-                      onClick={() => {
-                        setTargetEmp(emp);
-                        setBonoExtra("0");
-                        setMetodoPago("EFECTIVO_CAJA");
-                        setRegistrarEnCaja(true);
-                        setNotas("");
-                      }}
-                      className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold disabled:opacity-40 cursor-pointer active:scale-95 transition-colors"
-                    >
-                      <Banknote className="h-4 w-4" />
-                      {hasPending ? "Liquidar Periodo" : "Sin saldo pendiente ✓"}
-                    </button>
+                    {c.saldoPendienteArrastre > 0 && (
+                      <p className="text-[11px] font-semibold text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                        Aviso: descuentos por garantías exceden la comisión por ${c.saldoPendienteArrastre.toLocaleString("es-MX", { minimumFractionDigits: 2 })} MXN.
+                      </p>
+                    )}
+
+                    {isAdmin ? (
+                      <button
+                        type="button"
+                        disabled={!hasPending}
+                        onClick={() => {
+                          setTargetEmp(emp);
+                          setBonoExtra("0");
+                          setMetodoPago("EFECTIVO_CAJA");
+                          setRegistrarEnCaja(true);
+                          setNotas("");
+                        }}
+                        className="min-h-[44px] w-full inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 hover:bg-emerald-600 text-white text-xs font-bold disabled:opacity-40 cursor-pointer active:scale-95 transition-colors"
+                      >
+                        <Banknote className="h-4 w-4" />
+                        {hasPending ? "Liquidar Periodo" : "Sin saldo pendiente ✓"}
+                      </button>
+                    ) : (
+                      <div className="min-h-[40px] w-full rounded-xl border border-slate-200 bg-slate-50 px-3 flex items-center justify-center text-[11px] font-semibold text-slate-500">
+                        Solo administradores pueden liquidar nómina
+                      </div>
+                    )}
                   </div>
                 );
               })}

@@ -3,7 +3,19 @@
 import React, { useState } from "react";
 import { Building2, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
+import { useTenant } from "@/context/TenantContext";
 import { CxcCxpService } from "@/services/cxcCxpService";
+
+const ADMIN_ROLES = new Set([
+  "admin",
+  "administrador",
+  "owner",
+  "dueño",
+  "dueno",
+  "gerente",
+  "superadmin",
+  "super_admin",
+]);
 
 interface ClienteCreditoCardProps {
   empresaId: string;
@@ -22,6 +34,8 @@ export function ClienteCreditoCard({
   initialDiasCredito = 15,
   onUpdated,
 }: ClienteCreditoCardProps) {
+  const { perfil } = useTenant();
+  const isAdmin = ADMIN_ROLES.has(String(perfil?.rol || "").trim().toLowerCase());
   const [habilitado, setHabilitado] = useState(Boolean(initialCreditoHabilitado));
   const [limite, setLimite] = useState(String(initialLimiteCredito || 0));
   const [dias, setDias] = useState(String(initialDiasCredito || 15));
@@ -48,6 +62,24 @@ export function ClienteCreditoCard({
       setSaving(false);
     }
   };
+
+  if (!isAdmin) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-1.5">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-4 w-4 text-indigo-600" />
+          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900">
+            Línea de Crédito / Flotilla (CxC)
+          </h3>
+        </div>
+        <p className="text-xs text-slate-600">
+          {habilitado
+            ? `Crédito activo: límite $${Number(limite || 0).toLocaleString("es-MX")} MXN a ${dias} días.`
+            : "Sin línea de crédito habilitada (pago de contado)."}
+        </p>
+      </div>
+    );
+  }
 
   return (
     <form

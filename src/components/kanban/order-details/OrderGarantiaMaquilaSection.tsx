@@ -79,6 +79,7 @@ export function OrderGarantiaMaquilaSection({
   const [fechaPromesa, setFechaPromesa] = useState("");
   const [notasMaq, setNotasMaq] = useState("");
   const [savingMaquila, setSavingMaquila] = useState(false);
+  const [chargingMaquilaId, setChargingMaquilaId] = useState<string | null>(null);
 
   const loadSectionData = async () => {
     if (!empresaId || !order?.id) return;
@@ -117,6 +118,8 @@ export function OrderGarantiaMaquilaSection({
         ordenOrigenFolio: order.folio,
         vehiculoId: order.vehiculo_id,
         clienteId: order.cliente_id || order.vehiculos?.cliente_id || null,
+        kilometrajeIngreso: Number(order.kilometraje_ingreso || order.vehiculos?.kilometraje_actual || 0),
+        nivelGasolina: order.nivel_gasolina || "No Aplica",
         causa,
         mecanicoResponsableId: mecanicoRespId || null,
         descuentoComisionMxn: Number(descuentoComision) || 0,
@@ -196,17 +199,23 @@ export function OrderGarantiaMaquilaSection({
   };
 
   const handleChargeMaquilaToOrder = async (m: OrdenMaquila) => {
-    const res = await GarantiasMaquilaService.cargarMaquilaAOrden({
-      empresaId,
-      maquila: m,
-    });
-    if (!res.success) {
-      toast.error(res.error || "No se pudo cargar a la orden.");
-      return;
+    if (chargingMaquilaId) return;
+    setChargingMaquilaId(m.id);
+    try {
+      const res = await GarantiasMaquilaService.cargarMaquilaAOrden({
+        empresaId,
+        maquila: m,
+      });
+      if (!res.success) {
+        toast.error(res.error || "No se pudo cargar a la orden.");
+        return;
+      }
+      toast.success(`Maquila "${m.pieza_descripcion}" cargada a la cotización.`);
+      await loadSectionData();
+      await onRefreshOrder();
+    } finally {
+      setChargingMaquilaId(null);
     }
-    toast.success(`Maquila "${m.pieza_descripcion}" cargada a la cotización.`);
-    await loadSectionData();
-    await onRefreshOrder();
   };
 
   return (
@@ -336,10 +345,16 @@ export function OrderGarantiaMaquilaSection({
                     {!m.cargado_a_orden && Number(m.precio_cliente) > 0 ? (
                       <button
                         type="button"
+                        disabled={chargingMaquilaId === m.id}
                         onClick={() => void handleChargeMaquilaToOrder(m)}
-                        className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-2.5 text-[11px] font-bold text-emerald-800 cursor-pointer"
+                        className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 px-2.5 text-[11px] font-bold text-emerald-800 disabled:opacity-50 cursor-pointer"
                       >
-                        <Plus className="h-3 w-3" /> Cargar a Orden
+                        {chargingMaquilaId === m.id ? (
+                          <Loader2 className="h-3 w-3 animate-spin" />
+                        ) : (
+                          <Plus className="h-3 w-3" />
+                        )}{" "}
+                        Cargar a Orden
                       </button>
                     ) : m.cargado_a_orden ? (
                       <span className="inline-flex items-center gap-1 text-[10px] font-bold text-emerald-700">

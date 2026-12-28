@@ -7,6 +7,15 @@ import {
   type PendingServiceCommissionItem,
 } from "@/lib/comisionesEngine";
 import { auditLogService } from "@/services/auditLogService";
+import { ConcurrencyService } from "@/services/concurrencyService";
+
+function toLocalDayBounds(inicioYmd: string, finYmd: string): { startIso: string; endIso: string } {
+  const [sy, sm, sd] = inicioYmd.split("-").map(Number);
+  const [ey, em, ed] = finYmd.split("-").map(Number);
+  const start = new Date(sy, (sm || 1) - 1, sd || 1, 0, 0, 0, 0);
+  const end = new Date(ey, (em || 1) - 1, ed || 1, 23, 59, 59, 999);
+  return { startIso: start.toISOString(), endIso: end.toISOString() };
+}
 
 export type LiquidacionComision = Database["public"]["Tables"]["liquidaciones_comisiones"]["Row"];
 
@@ -26,8 +35,7 @@ export const ComisionesService = {
   ): Promise<{ data: EmpleadoLiquidacionResumen[]; error: string | null }> {
     try {
       const supabase = createClient();
-      const startIso = `${periodoInicio}T00:00:00.000Z`;
-      const endIso = `${periodoFin}T23:59:59.999Z`;
+      const { startIso, endIso } = toLocalDayBounds(periodoInicio, periodoFin);
 
       const [empRes, ordRes, garRes, settledRes] = await Promise.all([
         supabase
@@ -39,10 +47,11 @@ export const ComisionesService = {
         supabase
           .from("ordenes_servicio")
           .select(
-            `id, folio, mecanico_id, estado, fecha_ingreso,
+            `id, folio, mecanico_id, estado, estatus_pago, fecha_ingreso,
              orden_servicio_servicios ( id, cantidad, precio_cobrado, comision_porcentaje, concepto_personalizado, mecanico_id, es_cortesia, estatus_aprobacion, servicios_taller ( nombre ) )`
           )
           .eq("empresa_id", empresaId)
+          .eq("estatus_pago", "Pagado")
           .neq("estado", "Cancelado")
           .gte("fecha_ingreso", startIso)
           .lte("fecha_ingreso", endIso),
@@ -180,52 +189,7 @@ export const ComisionesService = {
       return { liquidacion: null, error: "No hay partidas pendientes por liquidar." };
     }
 
-    // 1. Si paga desde Efectivo Caja Chica, registrar egreso en el turno abierto (Corte Z)
-    let cajaMovimientoId: string | null = null;
-    if (
-      params.metodoPago === "EFECTIVO_CAJA" &&
-      params.registrarEnCajaChica &&
-      params.calculo.totalNetoPagar > 0
-    ) {
-      let turnoQuery = supabase
-        .from("caja_turnos")
-        .select("id")
-        .eq("empresa_id", params.empresaId)
-        .eq("estado", "ABIERTO");
-      if (params.sucursalId) {
-        turnoQuery = turnoQuery.eq("sucursal_id", params.sucursalId);
-      }
-      const { data: turnoAbierto } = await turnoQuery
-        .order("fecha_apertura", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      const { data: movData, error: movErr } = await supabase
-        .from("caja_movimientos")
-        .insert({
-          empresa_id: params.empresaId,
-          sucursal_id: params.sucursalId || null,
-          caja_turno_id: turnoAbierto?.id || null,
-          tipo: "Gasto / Insumos",
-          monto: params.calculo.totalNetoPagar,
-          metodo: "Efectivo",
-          categoria: "Nómina / Comisiones",
-          concepto: `Liquidación comisiones ${params.empleadoNombre} (${params.periodoInicio} a ${params.periodoFin})`,
-          responsable: params.empleadoNombre,
-        })
-        .select("id")
-        .single();
-
-      if (movErr) {
-        return {
-          liquidacion: null,
-          error: `No se pudo registrar el egreso en Caja Chica: ${movErr.message}`,
-        };
-      }
-      cajaMovimientoId = movData?.id || null;
-    }
-
-    // 2. Insertar encabezado de liquidación
+    // 1. Insertar encabezado de liquidación PRIMERO (protegido por RLS is_tenant_admin; evita egresos huérfanos en caja)
     const { data: liq, error: liqErr } = await supabase
       .from("liquidaciones_comisiones")
       .insert({
@@ -241,7 +205,7 @@ export const ComisionesService = {
         total_bonos_extra: params.calculo.totalBonosExtra,
         total_neto_pagar: params.calculo.totalNetoPagar,
         metodo_pago: params.metodoPago,
-        caja_movimiento_id: cajaMovimientoId,
+        caja_movimiento_id: null,
         estatus: "PAGADA",
         notas: params.notas?.trim() || null,
         created_by: params.usuarioId || null,
@@ -252,11 +216,11 @@ export const ComisionesService = {
     if (liqErr || !liq) {
       return {
         liquidacion: null,
-        error: liqErr?.message || "No se pudo guardar la liquidación.",
+        error: liqErr?.message || "No se pudo guardar la liquidación (verifica permisos de administrador).",
       };
     }
 
-    // 3. Insertar detalle de partidas (protegido por índices UNIQUE parciales contra doble pago)
+    // 2. Insertar detalle de partidas (protegido por índices UNIQUE parciales contra doble pago)
     const itemsPayload: Database["public"]["Tables"]["liquidacion_comision_items"]["Insert"][] = [
       ...params.calculo.serviciosIncluidos.map((s) => ({
         empresa_id: params.empresaId,
@@ -301,11 +265,7 @@ export const ComisionesService = {
         .from("liquidacion_comision_items")
         .insert(itemsPayload);
       if (itemsErr) {
-        // Rollback compensatorio para evitar pagos o salidas de caja huérfanas
         await supabase.from("liquidaciones_comisiones").delete().eq("id", liq.id);
-        if (cajaMovimientoId) {
-          await supabase.from("caja_movimientos").delete().eq("id", cajaMovimientoId);
-        }
         return {
           liquidacion: null,
           error:
@@ -313,6 +273,51 @@ export const ComisionesService = {
               ? "Alguna de estas partidas ya fue liquidada previamente."
               : itemsErr.message,
         };
+      }
+    }
+
+    // 3. Si paga desde Efectivo Caja Chica, registrar egreso atómico en Fondo Operativo F1 (actualiza caja_fondos y Corte Z)
+    if (
+      params.metodoPago === "EFECTIVO_CAJA" &&
+      params.registrarEnCajaChica &&
+      params.calculo.totalNetoPagar > 0
+    ) {
+      let turnoQuery = supabase
+        .from("caja_turnos")
+        .select("id")
+        .eq("empresa_id", params.empresaId)
+        .eq("estado", "ABIERTO");
+      if (params.sucursalId) {
+        turnoQuery = turnoQuery.eq("sucursal_id", params.sucursalId);
+      }
+      const [{ data: turnoAbierto }, { data: fondoF1 }] = await Promise.all([
+        turnoQuery.order("fecha_apertura", { ascending: false }).limit(1).maybeSingle(),
+        supabase
+          .from("caja_fondos")
+          .select("id")
+          .eq("empresa_id", params.empresaId)
+          .eq("tipo", "OPERATIVO")
+          .limit(1)
+          .maybeSingle(),
+      ]);
+
+      const movRes = await ConcurrencyService.registrarMovimientoCaja({
+        sucursalId: params.sucursalId || null,
+        cajaTurnoId: turnoAbierto?.id || undefined,
+        cajaFondoId: fondoF1?.id || undefined,
+        tipo: "Gasto / Insumos",
+        concepto: `Liquidación comisiones ${params.empleadoNombre} (${params.periodoInicio} a ${params.periodoFin})`,
+        monto: params.calculo.totalNetoPagar,
+        metodo: "Efectivo",
+        responsable: params.empleadoNombre,
+        idempotencyKey: `liq_comision_${liq.id}`,
+      });
+
+      if (movRes.success && movRes.id) {
+        await supabase
+          .from("liquidaciones_comisiones")
+          .update({ caja_movimiento_id: movRes.id })
+          .eq("id", liq.id);
       }
     }
 

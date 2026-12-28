@@ -33,7 +33,9 @@ export function CxcFlotillasPanel({
   }, [empresa?.id]);
 
   const aging = useMemo(() => {
-    const inputs: CxcOrderInput[] = (cuentasPorCobrar || []).map((c: any) => {
+    const inputs: CxcOrderInput[] = (cuentasPorCobrar || [])
+      .filter((c: any) => c.estado !== "Cancelado")
+      .map((c: any) => {
       const cli = c.vehiculos?.clientes;
       const cid = cli?.id || c.cliente_id || `anon-${c.id}`;
       const credit = creditMap.get(cid);
