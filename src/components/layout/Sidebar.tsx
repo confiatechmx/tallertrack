@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Kanban,
+  CalendarDays,
   Package2,
   Contact,
   Wrench,
@@ -38,6 +39,7 @@ export function Sidebar() {
   // 1. Operación Diaria (Workflow Central)
   const operationItems = [
     { href: "/tablero", label: "Tablero", icon: Kanban },
+    { href: "/agenda", label: "Agenda & Bahías", icon: CalendarDays },
     { href: "/caja", label: "Caja POS", icon: Receipt },
     { href: "/clientes", label: "Clientes", icon: Contact },
     { href: "/resumen", label: "Resumen", icon: LayoutDashboard },

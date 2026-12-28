@@ -531,29 +531,59 @@ export type Database = {
       }
       citas: {
         Row: {
+          bahia_rampa: string | null
           cliente_id: string | null
           creado_en: string
+          duracion_minutos: number
+          empresa_id: string | null
           estado: string
           fecha_cita: string
           id: string
+          kit_servicio_id: string | null
+          mecanico_id: string | null
           motivo: string
+          notas: string | null
+          orden_servicio_id: string | null
+          recordatorio_24h_enviado_at: string | null
+          sucursal_id: string | null
+          vehiculo_id: string | null
         }
         ComputedFields: never
         Insert: {
+          bahia_rampa?: string | null
           cliente_id?: string | null
           creado_en?: string
+          duracion_minutos?: number
+          empresa_id?: string | null
           estado?: string
           fecha_cita: string
           id?: string
+          kit_servicio_id?: string | null
+          mecanico_id?: string | null
           motivo: string
+          notas?: string | null
+          orden_servicio_id?: string | null
+          recordatorio_24h_enviado_at?: string | null
+          sucursal_id?: string | null
+          vehiculo_id?: string | null
         }
         Update: {
+          bahia_rampa?: string | null
           cliente_id?: string | null
           creado_en?: string
+          duracion_minutos?: number
+          empresa_id?: string | null
           estado?: string
           fecha_cita?: string
           id?: string
+          kit_servicio_id?: string | null
+          mecanico_id?: string | null
           motivo?: string
+          notas?: string | null
+          orden_servicio_id?: string | null
+          recordatorio_24h_enviado_at?: string | null
+          sucursal_id?: string | null
+          vehiculo_id?: string | null
         }
         Relationships: [
           {
@@ -561,6 +591,48 @@ export type Database = {
             columns: ["cliente_id"]
             isOneToOne: false
             referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "citas_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "citas_kit_servicio_id_fkey"
+            columns: ["kit_servicio_id"]
+            isOneToOne: false
+            referencedRelation: "kits_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "citas_mecanico_id_fkey"
+            columns: ["mecanico_id"]
+            isOneToOne: false
+            referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "citas_orden_servicio_id_fkey"
+            columns: ["orden_servicio_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "citas_sucursal_id_fkey"
+            columns: ["sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "citas_vehiculo_id_fkey"
+            columns: ["vehiculo_id"]
+            isOneToOne: false
+            referencedRelation: "vehiculos"
             referencedColumns: ["id"]
           },
         ]
