@@ -503,7 +503,7 @@ export function TenantMetodosPagoConfig({ empresaId, sucursalId }: TenantMetodos
 
       {/* ─── MODAL AUTOGESTIONABLE: NUEVA / EDITAR CUENTA BANCARIA ─── */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
           <div className="bg-white rounded-xl shadow-xl border border-slate-200 max-w-lg w-full overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -903,7 +903,7 @@ export function TenantMetodosPagoConfig({ empresaId, sucursalId }: TenantMetodos
     
       {/* ─── MODAL EDITAR FONDO DE CAJA ─── */}
       {isFondoModalOpen && editingFondo && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60">
           <div className="bg-white rounded-2xl max-w-md w-full shadow-2xl border border-slate-100 overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-4 bg-slate-900 text-white flex items-center justify-between">
               <div className="flex items-center gap-2.5">

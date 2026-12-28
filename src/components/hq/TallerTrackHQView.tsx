@@ -847,7 +847,7 @@ export default function TallerTrackHQView() {
 
       {/* Dialogo Confirmación Kill-Switch */}
       {empresaParaSuspender && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl max-w-md w-full p-6 text-slate-100 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3">
               <div
@@ -918,7 +918,7 @@ export default function TallerTrackHQView() {
 
       {/* Diálogo Confirmación Limpiar Base de Datos por Tenant */}
       {empresaParaLimpiar && (
-        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4 animate-in fade-in">
           <div className="bg-slate-900 border border-rose-900/50 rounded-2xl max-w-md w-full p-6 text-slate-100 space-y-4 shadow-2xl">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-rose-500/15 border border-rose-500/30 text-rose-400">

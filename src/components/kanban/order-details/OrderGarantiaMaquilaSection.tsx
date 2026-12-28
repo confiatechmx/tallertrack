@@ -372,7 +372,7 @@ export function OrderGarantiaMaquilaSection({
       {/* Slide-over Drawer 1: Abrir Orden de Garantía / Comeback */}
       {garantiaOpen && (
         <div
-          className="fixed inset-0 z-[80] flex justify-end bg-slate-950/50 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[80] flex justify-end bg-slate-950/50"
           onClick={(e) => {
             if (e.target === e.currentTarget && !savingGarantia) setGarantiaOpen(false);
           }}
@@ -526,7 +526,7 @@ export function OrderGarantiaMaquilaSection({
       {/* Slide-over Drawer 2: Enviar Pieza a Maquila Externa */}
       {maquilaOpen && (
         <div
-          className="fixed inset-0 z-[80] flex justify-end bg-slate-950/50 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[80] flex justify-end bg-slate-950/50"
           onClick={(e) => {
             if (e.target === e.currentTarget && !savingMaquila) setMaquilaOpen(false);
           }}

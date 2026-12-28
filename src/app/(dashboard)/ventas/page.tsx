@@ -368,7 +368,7 @@ export default function VentasPipelinePage() {
 
       {/* Modal: Nuevo Prospecto Manual */}
       {isManualModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <form 
             onSubmit={handleCreateManualOpp}
             className="bg-white rounded-xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-4"
@@ -444,7 +444,7 @@ export default function VentasPipelinePage() {
 
       {/* Modal: Convertir a Ganado / Crear Orden de Taller */}
       {isGanadoModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-slate-950/60 flex items-center justify-center p-4">
           <form 
             onSubmit={handleConfirmGanado}
             className="bg-white rounded-xl max-w-md w-full p-5 border border-slate-200 shadow-2xl space-y-4"

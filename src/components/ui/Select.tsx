@@ -171,9 +171,16 @@ export function CustomSelect<T extends string | number = string>({
     }
   }, [align]);
 
+  const toggleOpen = useCallback(() => {
+    if (disabled) return;
+    if (!isOpen) {
+      updateMenuPosition();
+    }
+    setIsOpen((prev) => !prev);
+  }, [disabled, isOpen, updateMenuPosition]);
+
   useEffect(() => {
     if (!isOpen) return;
-    updateMenuPosition();
 
     const selectedFilteredIdx = filteredOptions.findIndex(
       (opt) => opt.value === value && !opt.disabled
@@ -402,7 +409,10 @@ export function CustomSelect<T extends string | number = string>({
               {emptyMessage}
             </div>
           ) : (
-            filteredOptions.map((option, idx) => {
+            (searchable && !searchQuery.trim() && filteredOptions.length > 80
+              ? filteredOptions.slice(0, 80)
+              : filteredOptions
+            ).map((option, idx) => {
               const isSelected = option.value === value;
               const isActive = idx === activeIndex;
               const showGroupHeader = Boolean(option.group && option.group !== lastGroup);
@@ -485,6 +495,17 @@ export function CustomSelect<T extends string | number = string>({
               );
             })
           )}
+          {searchable && !searchQuery.trim() && filteredOptions.length > 80 && (
+            <div
+              className={`px-3 py-1.5 text-center text-[10px] font-medium border-t ${
+                isDark
+                  ? "text-slate-400 border-slate-800"
+                  : "text-zinc-400 border-zinc-100"
+              }`}
+            >
+              Mostrando 80 de {filteredOptions.length} — escribe para filtrar
+            </div>
+          )}
         </div>
 
         {actionFooter && (
@@ -516,7 +537,7 @@ export function CustomSelect<T extends string | number = string>({
         ref={triggerRef}
         type="button"
         disabled={disabled}
-        onClick={() => !disabled && setIsOpen((prev) => !prev)}
+        onClick={toggleOpen}
         title={title}
         aria-label={ariaLabel || title}
         aria-haspopup="listbox"

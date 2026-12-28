@@ -543,7 +543,7 @@ export function InsumosGranelPanel() {
       {/* Slide-over Drawer: Emitir Vale de Almacén con PIN */}
       {valeTarget && (
         <div
-          className="fixed inset-0 z-[80] flex justify-end bg-slate-950/50 backdrop-blur-[2px]"
+          className="fixed inset-0 z-[80] flex justify-end bg-slate-950/50"
           onClick={(e) => {
             if (e.target === e.currentTarget && !dispatching) setValeTarget(null);
           }}

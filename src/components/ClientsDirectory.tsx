@@ -496,7 +496,7 @@ export default function ClientsDirectory() {
 
       {/* Edit Modal */}
       {isEditModalOpen && selectedCliente && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4">
           <div className="bg-card rounded-lg shadow-sm border border-slate-200 w-full max-w-md overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             <div className="flex items-center justify-between p-4 border-b border-slate-200 bg-slate-50">
               <h3 className="text-lg font-semibold text-slate-900 flex items-center gap-2">

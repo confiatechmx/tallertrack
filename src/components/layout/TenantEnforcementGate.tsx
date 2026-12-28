@@ -87,7 +87,7 @@ export function TenantEnforcementGate({ children }: { children: React.ReactNode 
   return (
     <>
       {showGraceBanner && (
-        <div className="bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 py-2.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="bg-white/95 border-b border-slate-200 px-4 py-2.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-amber-500 shrink-0" />
             <span>
@@ -108,7 +108,7 @@ export function TenantEnforcementGate({ children }: { children: React.ReactNode 
       )}
 
       {showReadOnlyBanner && (
-        <div className="bg-white/95 backdrop-blur-sm border-b border-slate-200 px-4 py-2.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden">
+        <div className="bg-white/95 border-b border-slate-200 px-4 py-2.5 text-xs text-slate-700 flex flex-wrap items-center justify-between gap-3 print:hidden">
           <div className="flex items-center gap-2.5">
             <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />
             <span>

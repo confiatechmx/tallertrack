@@ -108,7 +108,7 @@ export default function HqMfaGuardBanner() {
       </button>
 
       {showPanel && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/95 backdrop-blur-md">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/95">
           <div className="bg-slate-900 border border-slate-800 rounded-2xl w-full max-w-sm p-6 space-y-4 text-slate-100 shadow-2xl">
             <div className="flex items-center gap-2.5">
               <KeyRound className="h-5 w-5 text-amber-400" />

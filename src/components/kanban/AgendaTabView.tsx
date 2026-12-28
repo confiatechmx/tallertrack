@@ -198,6 +198,17 @@ export function AgendaTabView({
     void loadData();
   }, [loadData]);
 
+  const clienteOptions = useMemo(
+    () =>
+      clientes.map((c) => ({
+        value: c.id,
+        label: c.nombre,
+        description: c.telefono || undefined,
+        keywords: `${c.nombre} ${c.telefono || ""}`,
+      })),
+    [clientes]
+  );
+
   const vehiculosDelCliente = useMemo(
     () => vehiculos.filter((v) => v.cliente_id === clienteId),
     [vehiculos, clienteId]
@@ -743,7 +754,7 @@ export function AgendaTabView({
 
       {/* Slide-over Drawer: Agendar Cita */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50 backdrop-blur-[1px]">
+        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/50">
           <div className="w-full max-w-lg bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
             <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
               <div>
@@ -788,12 +799,7 @@ export function AgendaTabView({
                       setClienteId(val);
                       setVehiculoId("");
                     }}
-                    options={clientes.map((c) => ({
-                      value: c.id,
-                      label: c.nombre,
-                      description: c.telefono || undefined,
-                      keywords: `${c.nombre} ${c.telefono || ""}`,
-                    }))}
+                    options={clienteOptions}
                     placeholder="Buscar cliente por nombre o teléfono..."
                     searchPlaceholder="Escribe nombre o teléfono..."
                     emptyMessage="No se encontró el cliente"

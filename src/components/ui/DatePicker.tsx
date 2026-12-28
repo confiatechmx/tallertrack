@@ -162,13 +162,19 @@ export function DatePicker({
     }
   }, [align]);
 
+  const toggleOpen = useCallback(() => {
+    if (disabled) return;
+    if (!isOpen) {
+      updatePopoverPosition();
+      const parsed = parseLocalYmd(value) || parseLocalYmd(todayYmd)!;
+      setViewYear(parsed.year);
+      setViewMonth(parsed.month);
+    }
+    setIsOpen((prev) => !prev);
+  }, [disabled, isOpen, updatePopoverPosition, value, todayYmd]);
+
   useEffect(() => {
     if (!isOpen) return;
-    updatePopoverPosition();
-
-    const parsed = parseLocalYmd(value) || parseLocalYmd(todayYmd)!;
-    setViewYear(parsed.year);
-    setViewMonth(parsed.month);
 
     const handleClickOutside = (event: MouseEvent) => {
       const target = event.target as Node;
@@ -260,7 +266,7 @@ export function DatePicker({
         ref={triggerRef}
         type="button"
         disabled={disabled}
-        onClick={() => !disabled && setIsOpen((prev) => !prev)}
+        onClick={toggleOpen}
         aria-label={ariaLabel || placeholder}
         aria-haspopup="dialog"
         aria-expanded={isOpen}

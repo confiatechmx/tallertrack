@@ -403,7 +403,7 @@ export default function MensajesInboxPage() {
               {/* Chat Messages */}
               <div className="flex-1 overflow-y-auto p-6 flex flex-col gap-3">
                 <div className="text-center mb-6">
-                  <span className="bg-white/80 backdrop-blur border border-slate-200 px-3 py-1 rounded-full text-[10px] font-bold text-slate-500 uppercase tracking-wider">
+                  <span className="bg-white/80 border border-slate-200 px-3 py-1 rounded-full text-[10px] font-bold text-slate-500 uppercase tracking-wider">
                     Hoy
                   </span>
                 </div>
@@ -465,7 +465,7 @@ export default function MensajesInboxPage() {
 
       {/* Modal Crear Oportunidad */}
       {isOppModalOpen && activeSession && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
             <h2 className="text-xl font-bold text-slate-900 mb-1">Convertir en Oportunidad</h2>
             <p className="text-sm text-slate-500 mb-6">Manda este prospecto directo a tu Pipeline de Ventas.</p>

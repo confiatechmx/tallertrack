@@ -336,7 +336,7 @@ export default function TireSearch({ onAddTire, adminMode = false }: TireSearchP
             <div className="hidden md:block overflow-x-auto w-full border-0">
               <table className="w-full border-collapse text-left min-w-[700px]">
             <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 sticky top-0 backdrop-blur-[2px] z-10">
+              <tr className="bg-slate-50 border-b border-slate-200 sticky top-0 z-10">
                 <th className="py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Especificación</th>
                 <th className="py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider">Detalles</th>
                 <th className="py-3 px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider text-right">Stock</th>

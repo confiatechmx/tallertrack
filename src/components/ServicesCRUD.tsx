@@ -211,7 +211,7 @@ export default function ServicesCRUD() {
 
       {/* Modal CRUD: Service Add / Edit */}
       {isModalOpen && (
-        <div className="fixed inset-0 z-50 bg-charcoal/30 backdrop-blur-sm flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-charcoal/30 flex items-center justify-center p-4">
           <div className="bg-white border border-hairline rounded-lg w-full max-w-md p-5 shadow-lg relative animate-in fade-in zoom-in-95 duration-200 flex flex-col gap-4">
             <button 
               onClick={() => setIsModalOpen(false)}

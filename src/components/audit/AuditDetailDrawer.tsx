@@ -49,7 +49,7 @@ export const AuditDetailDrawer: React.FC<AuditDetailDrawerProps> = ({
   });
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 animate-in fade-in duration-200">
       <div className="w-full max-w-xl bg-white h-full flex flex-col shadow-2xl border-l border-slate-200 animate-in slide-in-from-right duration-300">
         {/* Header */}
         <div className="p-5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">

@@ -38,7 +38,7 @@ export default function SuspendedTenantView({ empresa, onLogout }: SuspendedTena
       <div className="absolute -top-40 -left-40 w-96 h-96 bg-red-600/10 rounded-full blur-3xl pointer-events-none" />
       <div className="absolute -bottom-40 -right-40 w-96 h-96 bg-rose-600/10 rounded-full blur-3xl pointer-events-none" />
 
-      <div className="max-w-md w-full bg-slate-900 border border-red-500/30 rounded-3xl p-8 shadow-2xl backdrop-blur-md relative z-10 text-center space-y-6">
+      <div className="max-w-md w-full bg-slate-900 border border-red-500/30 rounded-3xl p-8 shadow-2xl relative z-10 text-center space-y-6">
         <div className="w-16 h-16 bg-red-500/10 border border-red-500/30 text-red-500 rounded-2xl flex items-center justify-center mx-auto shadow-inner">
           <AlertOctagon className="h-8 w-8 animate-bounce" />
         </div>

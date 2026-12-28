@@ -203,7 +203,7 @@ export default function ServiciosPage() {
       <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex-1 flex flex-col">
         <div className="overflow-x-auto flex-1 dense-scrollbar">
           <table className="w-full text-left border-collapse">
-            <thead className="sticky top-0 bg-slate-50/95 backdrop-blur-xs z-10 border-b border-slate-200">
+            <thead className="sticky top-0 bg-slate-50/95 z-10 border-b border-slate-200">
               <tr>
                 <th className="px-5 py-3 text-[11px] tracking-wider text-slate-500 font-bold uppercase w-32">
                   Código SKU

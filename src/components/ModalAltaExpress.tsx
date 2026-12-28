@@ -114,7 +114,7 @@ export default function ModalAltaExpress({ isOpen, onClose, onSuccess }: ModalAl
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4">
       <div className="bg-white border border-slate-200 rounded-xl w-full max-w-lg p-6 shadow-xl relative animate-in fade-in zoom-in-95 duration-200 flex flex-col gap-5 font-sans text-sm text-slate-900 max-h-[92vh] overflow-y-auto">
         {/* Header */}
         <button

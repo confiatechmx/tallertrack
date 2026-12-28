@@ -299,7 +299,7 @@ export function Sidebar() {
       {isMobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-[100] flex flex-col justify-end">
           <div
-            className="absolute inset-0 bg-slate-950/60 backdrop-blur-xs"
+            className="absolute inset-0 bg-slate-950/60"
             onClick={() => setIsMobileMenuOpen(false)}
           />
           <div className="bg-white w-full rounded-t-2xl p-5 relative max-h-[85vh] overflow-y-auto shadow-2xl">
