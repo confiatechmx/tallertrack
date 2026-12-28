@@ -2,8 +2,9 @@
 
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
-import { Search, Send, MessageSquare, Plus, User, MoreVertical, Phone, Loader2, Globe, Camera } from "lucide-react";
+import { Search, Send, MessageSquare, Plus, User, MoreVertical, Phone, Loader2, Globe, Camera, BellRing } from "lucide-react";
 import { CustomSelect } from "@/components/ui/Select";
+import { RecordatoriosPreventivosPanel } from "@/components/mensajes/RecordatoriosPreventivosPanel";
 import { useTenant } from "@/context/TenantContext";
 import { createClient } from "@/lib/supabase/client";
 
@@ -31,6 +32,7 @@ export default function MensajesInboxPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [newMessage, setNewMessage] = useState("");
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'INBOX' | 'RECORDATORIOS'>('INBOX');
 
   // Opportunity Modal State
   const [isOppModalOpen, setIsOppModalOpen] = useState(false);
@@ -228,18 +230,51 @@ export default function MensajesInboxPage() {
     <div className="h-full flex flex-col relative animate-in fade-in duration-300">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 gap-3 sm:gap-0">
         <div>
-          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Inbox Omnicanal</h1>
-          <p className="text-sm font-light text-slate-500 mt-1">Centraliza tus mensajes de WhatsApp y Redes Sociales.</p>
+          <h1 className="text-2xl font-bold text-slate-900 tracking-tight">Mensajes y Recordatorios</h1>
+          <p className="text-sm font-light text-slate-500 mt-1">Centraliza WhatsApp, Redes Sociales y recordatorios preventivos deterministas.</p>
         </div>
-        <button 
-          onClick={simulateIncomingLead}
-          className="bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 px-4 py-2 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-sm w-full sm:w-auto"
-        >
-          <Globe size={14} />
-          Simular Lead de Facebook
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex bg-slate-100 p-1 rounded-xl border border-slate-200">
+            <button
+              onClick={() => setActiveTab('INBOX')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                activeTab === 'INBOX'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <MessageSquare size={14} />
+              Inbox Omnicanal
+            </button>
+            <button
+              onClick={() => setActiveTab('RECORDATORIOS')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
+                activeTab === 'RECORDATORIOS'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <BellRing size={14} />
+              Recordatorios Preventivos
+            </button>
+          </div>
+          {activeTab === 'INBOX' && (
+            <button 
+              onClick={simulateIncomingLead}
+              className="bg-blue-50 text-blue-600 border border-blue-200 hover:bg-blue-100 px-4 py-2 rounded-lg text-xs font-bold transition-colors flex items-center justify-center gap-2 shadow-sm"
+            >
+              <Globe size={14} />
+              Simular Lead
+            </button>
+          )}
+        </div>
       </div>
 
+      {activeTab === 'RECORDATORIOS' ? (
+        <div className="flex-1 overflow-y-auto">
+          <RecordatoriosPreventivosPanel />
+        </div>
+      ) : (
       <div className="flex-1 bg-white border border-slate-200 rounded-2xl shadow-sm flex overflow-hidden">
         
         {/* Left Panel: Chat List */}
@@ -391,6 +426,7 @@ export default function MensajesInboxPage() {
         </div>
 
       </div>
+      )}
 
       {/* Modal Crear Oportunidad */}
       {isOppModalOpen && activeSession && (

@@ -3197,6 +3197,180 @@ export type Database = {
           },
         ]
       }
+      recordatorios_log: {
+        Row: {
+          canal: string
+          cita_id: string | null
+          cliente_id: string
+          created_at: string
+          dedup_key: string
+          empresa_id: string
+          enviado_at: string | null
+          error_detalle: string | null
+          estatus: string
+          external_message_id: string | null
+          id: string
+          mensaje: string
+          orden_origen_id: string | null
+          regla_codigo: string
+          regla_id: string | null
+          telefono: string
+          trabajo_diferido_id: string | null
+          vehiculo_id: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          canal: string
+          cita_id?: string | null
+          cliente_id: string
+          created_at?: string
+          dedup_key: string
+          empresa_id: string
+          enviado_at?: string | null
+          error_detalle?: string | null
+          estatus?: string
+          external_message_id?: string | null
+          id?: string
+          mensaje: string
+          orden_origen_id?: string | null
+          regla_codigo: string
+          regla_id?: string | null
+          telefono: string
+          trabajo_diferido_id?: string | null
+          vehiculo_id?: string | null
+        }
+        Update: {
+          canal?: string
+          cita_id?: string | null
+          cliente_id?: string
+          created_at?: string
+          dedup_key?: string
+          empresa_id?: string
+          enviado_at?: string | null
+          error_detalle?: string | null
+          estatus?: string
+          external_message_id?: string | null
+          id?: string
+          mensaje?: string
+          orden_origen_id?: string | null
+          regla_codigo?: string
+          regla_id?: string | null
+          telefono?: string
+          trabajo_diferido_id?: string | null
+          vehiculo_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recordatorios_log_cita_id_fkey"
+            columns: ["cita_id"]
+            isOneToOne: false
+            referencedRelation: "citas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recordatorios_log_cliente_id_fkey"
+            columns: ["cliente_id"]
+            isOneToOne: false
+            referencedRelation: "clientes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recordatorios_log_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recordatorios_log_orden_origen_id_fkey"
+            columns: ["orden_origen_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recordatorios_log_regla_id_fkey"
+            columns: ["regla_id"]
+            isOneToOne: false
+            referencedRelation: "recordatorios_reglas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recordatorios_log_trabajo_diferido_id_fkey"
+            columns: ["trabajo_diferido_id"]
+            isOneToOne: false
+            referencedRelation: "trabajos_diferidos"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "recordatorios_log_vehiculo_id_fkey"
+            columns: ["vehiculo_id"]
+            isOneToOne: false
+            referencedRelation: "vehiculos"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      recordatorios_reglas: {
+        Row: {
+          activa: boolean
+          codigo: string
+          created_at: string
+          dias_intervalo: number
+          empresa_id: string
+          id: string
+          km_intervalo: number | null
+          nombre: string
+          palabras_clave: string[]
+          plantilla_mensaje: string
+          tipo: string
+          updated_at: string
+          waba_template_lang: string
+          waba_template_name: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          activa?: boolean
+          codigo: string
+          created_at?: string
+          dias_intervalo?: number
+          empresa_id: string
+          id?: string
+          km_intervalo?: number | null
+          nombre: string
+          palabras_clave?: string[]
+          plantilla_mensaje: string
+          tipo: string
+          updated_at?: string
+          waba_template_lang?: string
+          waba_template_name?: string | null
+        }
+        Update: {
+          activa?: boolean
+          codigo?: string
+          created_at?: string
+          dias_intervalo?: number
+          empresa_id?: string
+          id?: string
+          km_intervalo?: number | null
+          nombre?: string
+          palabras_clave?: string[]
+          plantilla_mensaje?: string
+          tipo?: string
+          updated_at?: string
+          waba_template_lang?: string
+          waba_template_name?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "recordatorios_reglas_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       reglas_automatizacion: {
         Row: {
           activa: boolean
