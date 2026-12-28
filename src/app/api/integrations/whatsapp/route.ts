@@ -2,8 +2,16 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { isBillingAdminRole } from "@/lib/stripe";
-import { buildWaMeUrl, sendMetaWabaTextMessage } from "@/lib/whatsappDual";
-import { assertTenantWritableServer } from "@/lib/server/tenantGuard";
+import {
+  buildWaMeUrl,
+  sendMetaWabaTemplateMessage,
+  sendMetaWabaTextMessage,
+} from "@/lib/whatsappDual";
+import {
+  assertTenantWritableServer,
+  isOperationalCashierRole,
+  isTenantAdminRole,
+} from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -92,6 +100,9 @@ export async function POST(req: NextRequest) {
       accessToken?: string;
       toPhone?: string;
       text?: string;
+      templateName?: string;
+      templateLang?: string;
+      bodyParams?: string[];
     };
 
     const action = body.action || "save_config";
@@ -106,10 +117,26 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === "send_message") {
+      if (!isOperationalCashierRole(perfil.rol) && !isTenantAdminRole(perfil.rol)) {
+        return NextResponse.json(
+          { error: "Permisos insuficientes para enviar mensajes de WhatsApp." },
+          { status: 403 }
+        );
+      }
+
       const toPhone = String(body.toPhone || "").trim();
       const text = String(body.text || "").trim();
-      if (!toPhone || !text) {
-        return NextResponse.json({ error: "Teléfono y mensaje son obligatorios." }, { status: 400 });
+      const templateName = String(body.templateName || "").trim();
+      const templateLang = String(body.templateLang || "es_MX").trim();
+      const bodyParams = Array.isArray(body.bodyParams)
+        ? body.bodyParams.map((p) => String(p ?? ""))
+        : undefined;
+
+      if (!toPhone || (!text && !templateName)) {
+        return NextResponse.json(
+          { error: "Teléfono y mensaje (o plantilla WABA) son obligatorios." },
+          { status: 400 }
+        );
       }
 
       const [{ data: integ }, { data: secretRow }] = await Promise.all([
@@ -129,12 +156,21 @@ export async function POST(req: NextRequest) {
 
       const cfg = (integ?.config_publica || {}) as { phone_number_id?: string };
       if (integ?.estatus === "CONECTADO" && cfg.phone_number_id && secretRow?.access_token) {
-        const sent = await sendMetaWabaTextMessage({
-          phoneNumberId: cfg.phone_number_id,
-          accessToken: secretRow.access_token,
-          toPhone,
-          text,
-        });
+        const sent = templateName
+          ? await sendMetaWabaTemplateMessage({
+              phoneNumberId: cfg.phone_number_id,
+              accessToken: secretRow.access_token,
+              toPhone,
+              templateName,
+              languageCode: templateLang,
+              bodyParams,
+            })
+          : await sendMetaWabaTextMessage({
+              phoneNumberId: cfg.phone_number_id,
+              accessToken: secretRow.access_token,
+              toPhone,
+              text,
+            });
         if (!sent.ok) {
           return NextResponse.json(
             {

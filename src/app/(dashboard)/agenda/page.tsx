@@ -77,7 +77,12 @@ export default function AgendaPage() {
 
       const supabase = createClient();
       const [citasRes, estRes, cliRes, vehRes, mecRes, kitsRes] = await Promise.all([
-        AgendaService.listarCitasRango(empresa.id, start.toISOString(), end.toISOString()),
+        AgendaService.listarCitasRango(
+          empresa.id,
+          start.toISOString(),
+          end.toISOString(),
+          sucursalActiva?.id || null
+        ),
         TenantEstacionesService.obtenerEstaciones(empresa.id),
         supabase
           .from("clientes")
@@ -88,6 +93,7 @@ export default function AgendaPage() {
         supabase
           .from("vehiculos")
           .select("id, cliente_id, marca, modelo, placas")
+          .eq("empresa_id", empresa.id)
           .order("marca", { ascending: true })
           .limit(500),
         supabase
@@ -114,7 +120,7 @@ export default function AgendaPage() {
 
   useEffect(() => {
     void loadData();
-  }, [empresa?.id, selectedDate, viewRange]);
+  }, [empresa?.id, sucursalActiva?.id, selectedDate, viewRange]);
 
   const vehiculosDelCliente = useMemo(
     () => vehiculos.filter((v) => v.cliente_id === clienteId),
@@ -227,23 +233,41 @@ export default function AgendaPage() {
         body: JSON.stringify({ action: "send_message", toPhone: phone, text }),
       });
       const json = await res.json();
-      if (json.mode === "META_WABA_CLOUD" && json.sent) {
-        toast.success("Recordatorio 24h enviado vía WhatsApp Cloud API.");
-      } else if (json.waMeUrl) {
-        window.open(json.waMeUrl, "_blank", "noopener,noreferrer");
-      } else {
-        const clean = phone.replace(/\D/g, "");
-        window.open(
-          `https://wa.me/${clean.startsWith("52") ? clean : `52${clean}`}?text=${encodeURIComponent(text)}`,
-          "_blank",
-          "noopener,noreferrer"
-        );
+      if (res.status === 403) {
+        toast.error(json.error || "No tienes permiso o tu cuenta está en modo Solo Lectura.");
+        return;
       }
-      await AgendaService.marcarRecordatorioEnviado(empresa.id, cita.id);
+      if (res.ok && json.ok && json.mode === "META_WABA_CLOUD") {
+        toast.success("Recordatorio 24h enviado vía WhatsApp Cloud API.");
+      } else if (res.ok && json.waMeUrl) {
+        window.open(json.waMeUrl, "_blank", "noopener,noreferrer");
+        toast.success("WhatsApp abierto para enviar recordatorio 24h.");
+      } else if (json.fallbackWaMeUrl) {
+        window.open(json.fallbackWaMeUrl, "_blank", "noopener,noreferrer");
+        toast.info("Meta WABA falló; se abrió WhatsApp manual como respaldo.");
+      } else {
+        toast.error(json.error || "No se pudo enviar el recordatorio.");
+        return;
+      }
+      const markRes = await AgendaService.marcarRecordatorioEnviado(empresa.id, cita.id);
+      if (markRes.error) {
+        toast.error(markRes.error);
+      }
       await loadData();
     } catch {
       toast.error("No se pudo enviar el recordatorio.");
     }
+  };
+
+  const handleUpdateCitaStatus = async (cita: CitaConRelaciones, nuevoEstado: "Confirmada" | "Cancelada") => {
+    if (!empresa?.id) return;
+    const res = await AgendaService.actualizarEstadoCita(empresa.id, cita.id, nuevoEstado);
+    if (!res.success) {
+      toast.error(res.error || "No se pudo actualizar la cita.");
+      return;
+    }
+    toast.success(nuevoEstado === "Confirmada" ? "Cita confirmada." : "Cita cancelada.");
+    await loadData();
   };
 
   const groupedByBahia = useMemo(() => {
@@ -462,6 +486,28 @@ export default function AgendaPage() {
                               >
                                 <MessageCircle className="h-3.5 w-3.5" />
                                 {c.recordatorio_24h_enviado_at ? "Recordado ✓" : "WA 24h"}
+                              </button>
+                            )}
+
+                            {!c.orden_servicio_id && c.estado !== "Confirmada" && (
+                              <button
+                                type="button"
+                                onClick={() => void handleUpdateCitaStatus(c, "Confirmada")}
+                                className="min-h-[40px] inline-flex items-center rounded-lg border border-blue-200 bg-blue-50 hover:bg-blue-100 px-2.5 text-xs font-bold text-blue-700 cursor-pointer"
+                                title="Confirmar asistencia"
+                              >
+                                Confirmar
+                              </button>
+                            )}
+
+                            {!c.orden_servicio_id && (
+                              <button
+                                type="button"
+                                onClick={() => void handleUpdateCitaStatus(c, "Cancelada")}
+                                className="min-h-[40px] inline-flex items-center rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 px-2.5 text-xs font-bold text-rose-700 cursor-pointer"
+                                title="Cancelar cita"
+                              >
+                                Cancelar
                               </button>
                             )}
                           </div>
