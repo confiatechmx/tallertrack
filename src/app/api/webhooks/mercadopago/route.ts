@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient as createAdminClient } from "@supabase/supabase-js";
 import { emitTallerTrackPulse } from "@/lib/pulse";
+import { getTenantIntegrationSecret } from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -47,6 +48,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ ok: false, error: "Missing x-signature components" }, { status: 400 });
   }
 
+  // Protección anti-replay: ventana máxima ±5 minutos
+  const tsNum = Number(ts);
+  const tsMs = tsNum > 1e12 ? tsNum : tsNum * 1000;
+  if (!Number.isFinite(tsMs) || Math.abs(Date.now() - tsMs) > 5 * 60 * 1000) {
+    return NextResponse.json({ ok: false, error: "Stale webhook timestamp" }, { status: 401 });
+  }
+
   const manifest = `id:${dataId};request-id:${xRequestId};ts:${ts};`;
   const expected = crypto.createHmac("sha256", secret).update(manifest).digest("hex");
 
@@ -77,14 +85,8 @@ export async function POST(req: NextRequest) {
   const statusUpper = String(body.data?.status || body.action || "").toUpperCase();
 
   let reconciledOrderId: string | null = null;
-  const isApproved =
-    statusUpper.includes("FINISHED") ||
-    statusUpper.includes("APPROVED") ||
-    statusUpper.includes("PAYMENT.CREATED") ||
-    statusUpper.includes("PAYMENT.UPDATED");
-
-  // Conciliación idempotente cuando el evento incluye referencia a una orden TallerTrack (`tt_<uuid>` o `<uuid>`)
-  if (isApproved && mpRefId && extRef) {
+  // Solo conciliar cuando el evento incluye referencia a una orden TallerTrack (`TT-<uuid>` o `<uuid>`)
+  if (mpRefId && extRef) {
     const uuidMatch = extRef.match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i);
     const ordenId = uuidMatch ? uuidMatch[0] : null;
     const admin = getAdminSupabase();
@@ -97,30 +99,67 @@ export async function POST(req: NextRequest) {
         .maybeSingle();
 
       if (orden) {
-        const { data: existingPago } = await admin
-          .from("pagos_orden")
-          .select("id")
-          .eq("orden_servicio_id", orden.id)
-          .eq("referencia_externa", mpRefId)
-          .is("deleted_at", null)
-          .maybeSingle();
+        // Verificar estado y monto REAL contra la API de Mercado Pago usando el token cifrado del tenant
+        let verifiedApproved = statusUpper === "FINISHED" || statusUpper === "APPROVED";
+        let amountMxn = 0;
 
-        const rawAmount = Number(body.data?.amount || 0);
-        const amountMxn = rawAmount > 0 ? (rawAmount >= 100 && Number.isInteger(rawAmount) ? rawAmount / 100 : rawAmount) : 0;
+        try {
+          const mpToken = await getTenantIntegrationSecret(admin, orden.empresa_id, "MERCADO_PAGO_POINT");
+          if (mpToken) {
+            const mpRes = await fetch(`https://api.mercadopago.com/v1/payments/${encodeURIComponent(mpRefId)}`, {
+              headers: { Authorization: `Bearer ${mpToken}` },
+              signal: AbortSignal.timeout(10_000),
+            });
+            if (mpRes.ok) {
+              const mpPayment = (await mpRes.json()) as {
+                status?: string;
+                transaction_amount?: number;
+              };
+              verifiedApproved = String(mpPayment.status || "").toLowerCase() === "approved";
+              amountMxn = Number(mpPayment.transaction_amount || 0);
+            }
+          }
+        } catch (mpErr) {
+          console.error("[webhooks/mercadopago] Error verificando pago en API MP:", mpErr);
+        }
 
-        if (!existingPago && amountMxn > 0) {
-          await admin.from("pagos_orden").insert({
-            empresa_id: orden.empresa_id,
-            sucursal_id: orden.sucursal_id,
-            orden_servicio_id: orden.id,
-            monto_total: amountMxn,
-            proveedor_pago: "Mercado Pago",
-            metodo_detalle: "Terminal Mercado Pago Point",
-            referencia_externa: mpRefId,
-            estatus: "Aprobado",
-            fecha_pago: new Date().toISOString(),
-          });
-          reconciledOrderId = orden.id;
+        if (verifiedApproved && amountMxn > 0) {
+          const { data: existingPago } = await admin
+            .from("pagos_orden")
+            .select("id")
+            .eq("empresa_id", orden.empresa_id)
+            .eq("external_transaction_id", mpRefId)
+            .is("deleted_at", null)
+            .maybeSingle();
+
+          if (!existingPago) {
+            const { data: rpcRes, error: rpcErr } = await admin.rpc("fn_registrar_pagos_orden_multi", {
+              p_orden_id: orden.id,
+              p_sucursal_id: orden.sucursal_id,
+              p_pagos: [
+                {
+                  metodo: "Mercado Pago",
+                  proveedor_pago: "Mercado Pago",
+                  monto_total: amountMxn,
+                  metodo_detalle: "Terminal Mercado Pago Point",
+                  referencia: mpRefId,
+                },
+              ],
+            });
+            if (rpcErr || !(rpcRes as { success?: boolean } | null)?.success) {
+              console.error("[webhooks/mercadopago] Error registrando pago conciliado:", rpcErr || rpcRes);
+              return NextResponse.json({ ok: false, error: "Reconciliation failed" }, { status: 500 });
+            }
+            // Guardar external_transaction_id para idempotencia estricta
+            await admin
+              .from("pagos_orden")
+              .update({ external_transaction_id: mpRefId })
+              .eq("orden_servicio_id", orden.id)
+              .eq("referencia", mpRefId)
+              .is("external_transaction_id", null);
+
+            reconciledOrderId = orden.id;
+          }
         }
       }
     }

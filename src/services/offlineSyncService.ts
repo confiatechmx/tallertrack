@@ -251,7 +251,7 @@ class OfflineSyncService {
       case "ACTUALIZAR_ESTADO_ORDEN": {
         const { orden_id, nuevo_estado, notas } = payload;
         const updateData: any = { estado: nuevo_estado };
-        if (notas) updateData.notas = notas;
+        if (notas) updateData.notas_recepcion = notas;
 
         const { error } = await supabase
           .from("ordenes_servicio")
@@ -353,36 +353,40 @@ class OfflineSyncService {
       const supabase = createClient();
 
       // 1. Catálogo de refacciones y llantas
-      const { data: llantas } = await supabase
+      const { data: llantas, error: llantasErr } = await supabase
         .from("inventario_llantas_base")
-        .select("id, empresa_id, nombre, marca, medida, codigo_sat, precio_venta, precio_lista, stock_actual, updated_at")
+        .select("id, empresa_id, modelo_llanta, marca, ancho, perfil, rin, precio_venta, stock_actual")
         .eq("empresa_id", empresaId)
         .limit(300);
+
+      if (llantasErr) console.warn("[OfflineSync] Error precache inventario_llantas_base:", llantasErr.message);
 
       if (llantas && llantas.length > 0) {
         await localDB.productos.bulkPut(
           llantas.map((l: any) => ({
             id: l.id,
             empresa_id: l.empresa_id,
-            nombre: l.nombre,
+            nombre: `${l.marca || ""} ${l.modelo_llanta || ""}`.trim() || "Neumático",
             marca: l.marca,
-            medida: l.medida,
-            codigo_sat: l.codigo_sat,
+            medida: l.ancho && l.perfil && l.rin ? `${l.ancho}/${l.perfil}R${l.rin}` : "",
+            codigo_sat: "25172504",
             tipo: "llanta",
             precio_venta: Number(l.precio_venta || 0),
-            precio_lista: Number(l.precio_lista || 0),
+            precio_lista: Number(l.precio_venta || 0),
             stock_actual: Number(l.stock_actual || 0),
-            updated_at: l.updated_at || new Date().toISOString(),
+            updated_at: new Date().toISOString(),
           }))
         );
       }
 
       // 2. Servicios de taller
-      const { data: servicios } = await supabase
+      const { data: servicios, error: servErr } = await supabase
         .from("servicios_taller")
-        .select("id, empresa_id, nombre, categoria, precio_sugerido, updated_at")
+        .select("id, empresa_id, nombre, categoria, precio, created_at")
         .eq("empresa_id", empresaId)
         .limit(200);
+
+      if (servErr) console.warn("[OfflineSync] Error precache servicios_taller:", servErr.message);
 
       if (servicios && servicios.length > 0) {
         await localDB.servicios.bulkPut(
@@ -391,22 +395,34 @@ class OfflineSyncService {
             empresa_id: s.empresa_id,
             nombre: s.nombre,
             categoria: s.categoria,
-            precio_sugerido: Number(s.precio_sugerido || 0),
-            updated_at: s.updated_at || new Date().toISOString(),
+            precio_sugerido: Number(s.precio || 0),
+            updated_at: s.created_at || new Date().toISOString(),
           }))
         );
       }
 
-      // 3. Clientes y Vehículos recientes
-      const { data: clientes } = await supabase
+      // 3. Clientes recientes
+      const { data: clientes, error: cliErr } = await supabase
         .from("clientes")
-        .select("id, empresa_id, nombre, telefono, email, rfc, updated_at")
+        .select("id, empresa_id, nombre, telefono, correo, rfc, fecha_registro")
         .eq("empresa_id", empresaId)
-        .order("updated_at", { ascending: false })
+        .order("fecha_registro", { ascending: false })
         .limit(200);
 
+      if (cliErr) console.warn("[OfflineSync] Error precache clientes:", cliErr.message);
+
       if (clientes && clientes.length > 0) {
-        await localDB.clientes.bulkPut(clientes);
+        await localDB.clientes.bulkPut(
+          clientes.map((c: any) => ({
+            id: c.id,
+            empresa_id: c.empresa_id,
+            nombre: c.nombre,
+            telefono: c.telefono,
+            email: c.correo,
+            rfc: c.rfc,
+            updated_at: c.fecha_registro || new Date().toISOString(),
+          }))
+        );
       }
 
       // 4. Órdenes activas del día / semana con refacciones, servicios y pagos completos
@@ -419,10 +435,7 @@ class OfflineSyncService {
           folio,
           estado,
           sub_estado,
-          total,
-          saldo_pendiente,
-          pagado,
-          notas,
+          estatus_pago,
           notas_recepcion,
           problema_reportado,
           diagnostico_tecnico,
@@ -446,7 +459,7 @@ class OfflineSyncService {
             id, monto_total, proveedor_pago, metodo_detalle, referencia, estatus, fecha_pago, deleted_at
           ),
           inspecciones_dvi (
-            id, orden_servicio_id, item_key, categoria, severidad, notas
+            id, orden_servicio_id, punto_inspeccion, categoria, severidad, observaciones
           )
         `)
         .eq("empresa_id", empresaId)
@@ -458,7 +471,8 @@ class OfflineSyncService {
         queryOrdenes = queryOrdenes.eq("sucursal_id", sucursalId);
       }
 
-      const { data: ordenes } = await queryOrdenes;
+      const { data: ordenes, error: ordErr } = await queryOrdenes;
+      if (ordErr) console.warn("[OfflineSync] Error precache ordenes_servicio:", ordErr.message);
 
       if (ordenes && ordenes.length > 0) {
         const cachedOrdenes: CachedOrdenActiva[] = ordenes.map((o: any) => {

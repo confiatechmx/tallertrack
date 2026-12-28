@@ -35,8 +35,16 @@ async function releaseExistingSchedule(
     if (sched.status === "not_started" || sched.status === "active") {
       await stripe.subscriptionSchedules.release(scheduleId);
     }
-  } catch {
-    // Si ya fue liberado o no existe en Stripe, continuar sin bloquear
+  } catch (err: unknown) {
+    const stripeErr = err as { code?: string; statusCode?: number; message?: string };
+    if (
+      stripeErr?.code === "resource_missing" ||
+      stripeErr?.statusCode === 404 ||
+      /already.*(released|canceled|completed)/i.test(String(stripeErr?.message || ""))
+    ) {
+      return;
+    }
+    throw err;
   }
 }
 

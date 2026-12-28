@@ -33,14 +33,16 @@ export function InlineCfdiEmitPanel({
   const [razonSocial, setRazonSocial] = useState(defaultNombre);
   const [regimenFiscal, setRegimenFiscal] = useState("616");
   const [codigoPostal, setCodigoPostal] = useState(defaultCp);
-  const [usoCfdi, setUsoCfdi] = useState("G03");
+  const [usoCfdi, setUsoCfdi] = useState("S01");
   const [email, setEmail] = useState(defaultEmail);
   const [submitting, setSubmitting] = useState(false);
   const [factura, setFactura] = useState<EmittedFactura | null>(null);
 
   const handleEmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rfc.trim() || rfc.trim().length < 12 || !razonSocial.trim() || codigoPostal.trim().length !== 5) {
+    const cleanRfc = rfc.trim().toUpperCase();
+    const isGenericRfc = cleanRfc === "XAXX010101000";
+    if (!cleanRfc || cleanRfc.length < 12 || !razonSocial.trim() || (!isGenericRfc && codigoPostal.trim().length !== 5)) {
       toast.error("Completa RFC (12-13 caracteres), Razón Social y CP (5 dígitos).");
       return;
     }

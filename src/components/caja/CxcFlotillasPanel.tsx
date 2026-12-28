@@ -75,10 +75,10 @@ export function CxcFlotillasPanel({
         body: JSON.stringify({ action: "send_message", toPhone: telefono, text }),
       });
       const json = await res.json();
-      if (json.mode === "META_WABA_CLOUD" && json.sent) {
+      if (res.ok && json.ok && json.mode === "META_WABA_CLOUD") {
         toast.success("Recordatorio de cobranza enviado por WhatsApp Cloud API.");
-      } else if (json.waMeUrl) {
-        window.open(json.waMeUrl, "_blank", "noopener,noreferrer");
+      } else if (json.waMeUrl || json.fallbackWaMeUrl) {
+        window.open(json.waMeUrl || json.fallbackWaMeUrl, "_blank", "noopener,noreferrer");
       } else {
         const clean = telefono.replace(/\D/g, "");
         window.open(

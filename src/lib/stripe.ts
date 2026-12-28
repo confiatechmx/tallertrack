@@ -108,6 +108,8 @@ export function getStripe(): Stripe | null {
   if (!cachedStripe) {
     cachedStripe = new Stripe(secretKey.trim(), {
       typescript: true,
+      timeout: 15_000,
+      maxNetworkRetries: 1,
     });
   }
   return cachedStripe;

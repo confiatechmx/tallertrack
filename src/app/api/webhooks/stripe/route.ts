@@ -205,22 +205,32 @@ export async function POST(req: NextRequest) {
 
           if (subRow?.empresa_id) {
             empresaIdForLog = subRow.empresa_id;
-            const periodEnd = invoice.period_end
-              ? new Date(invoice.period_end * 1000).toISOString()
+            // Elegir la línea positiva de suscripción (evitar líneas negativas de crédito por prorrateo)
+            const lines = invoice.lines?.data || [];
+            const positiveLine =
+              lines.find((l) => (l.amount ?? 0) > 0 && l.period?.end) ||
+              lines[lines.length - 1];
+            const periodEndSec = positiveLine?.period?.end || invoice.period_end;
+            const periodEnd = periodEndSec
+              ? new Date(periodEndSec * 1000).toISOString()
               : null;
 
-            const linePricing = invoice.lines?.data?.[0]?.pricing?.price_details?.price;
+            const linePricing = positiveLine?.pricing?.price_details?.price;
             const priceId = typeof linePricing === "string" ? linePricing : null;
+            const unitAmt =
+              typeof positiveLine?.pricing?.unit_amount_decimal === "string"
+                ? Math.round(Number(positiveLine.pricing.unit_amount_decimal))
+                : undefined;
             const resolved = resolvePlanFromPrice({
               priceId,
-              unitAmount: invoice.amount_paid,
+              unitAmount: unitAmt ?? undefined,
             });
 
-            await admin
+            const { error: subUpdErr } = await admin
               .from("tenant_subscriptions")
               .update({
                 estatus: "ACTIVO",
-                periodo_actual_fin: periodEnd,
+                ...(periodEnd ? { periodo_actual_fin: periodEnd } : {}),
                 ...(resolved.plan ? { plan: resolved.plan } : {}),
                 ...(resolved.interval ? { intervalo: resolved.interval } : {}),
                 ...(resolved.plan && resolved.interval
@@ -230,11 +240,12 @@ export async function POST(req: NextRequest) {
                 updated_at: new Date().toISOString(),
               })
               .eq("empresa_id", subRow.empresa_id);
+            if (subUpdErr) throw subUpdErr;
 
             await syncEmpresaMetadata(admin, subRow.empresa_id, {
               ...(resolved.plan ? { plan: resolved.plan } : {}),
               estatus: "ACTIVO",
-              vigencia_hasta: periodEnd,
+              ...(periodEnd ? { vigencia_hasta: periodEnd } : {}),
               gracia_hasta: null,
             });
           }
@@ -325,10 +336,15 @@ export async function POST(req: NextRequest) {
 
           if (subRow?.empresa_id) {
             empresaIdForLog = subRow.empresa_id;
-            let mappedStatus: SubscriptionStatus = "ACTIVO";
-            if (sub.status === "past_due" || sub.status === "unpaid") mappedStatus = "GRACIA";
-            if (sub.status === "canceled") mappedStatus = "SOLO_LECTURA";
-            if (sub.status === "trialing") mappedStatus = "TRIAL";
+            let mappedStatus: SubscriptionStatus = "SOLO_LECTURA";
+            if (sub.status === "active") mappedStatus = "ACTIVO";
+            else if (sub.status === "trialing") mappedStatus = "TRIAL";
+            else if (sub.status === "past_due" || sub.status === "unpaid" || sub.status === "incomplete") {
+              mappedStatus = "GRACIA";
+            } else {
+              // canceled | incomplete_expired | paused
+              mappedStatus = "SOLO_LECTURA";
+            }
 
             const item = sub.items?.data?.[0];
             const resolved = resolvePlanFromPrice({

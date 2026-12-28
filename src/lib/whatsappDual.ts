@@ -48,6 +48,7 @@ export async function sendMetaWabaTextMessage(params: {
           type: "text",
           text: { body: params.text.trim().slice(0, 4096) },
         }),
+        signal: AbortSignal.timeout(8_000),
       }
     );
 
@@ -126,6 +127,7 @@ export async function sendMetaWabaTemplateMessage(params: {
             ...(components ? { components } : {}),
           },
         }),
+        signal: AbortSignal.timeout(8_000),
       }
     );
 
