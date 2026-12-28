@@ -48,7 +48,7 @@ export async function assertTenantWritableServer(
   const [{ data: emp }, { data: sub }] = await Promise.all([
     admin
       .from("empresas")
-      .select("activo, estatus_operativo")
+      .select("activo, custom_metadata")
       .eq("id", empresaId)
       .maybeSingle(),
     admin
@@ -66,10 +66,16 @@ export async function assertTenantWritableServer(
     };
   }
 
-  const estatusOp = String(emp.estatus_operativo || "").toUpperCase();
+  const meta = (emp.custom_metadata || {}) as { suscripcion?: { estatus?: string } };
+  const estatusMeta = String(meta?.suscripcion?.estatus || "").toUpperCase();
   const estatusSub = String(sub?.estatus || "").toUpperCase();
 
-  if (estatusOp === "SUSPENDIDO" || estatusSub === "SUSPENDIDO" || estatusSub === "CANCELADA") {
+  if (
+    estatusMeta === "SUSPENDIDO" ||
+    estatusSub === "SUSPENDIDO" ||
+    estatusSub === "CANCELADO" ||
+    estatusSub === "CANCELADA"
+  ) {
     return {
       ok: false,
       status: 403,
@@ -77,7 +83,7 @@ export async function assertTenantWritableServer(
     };
   }
 
-  if (estatusOp === "SOLO_LECTURA" || estatusSub === "SOLO_LECTURA") {
+  if (estatusMeta === "SOLO_LECTURA" || estatusSub === "SOLO_LECTURA") {
     return {
       ok: false,
       status: 403,

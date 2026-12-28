@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useTenant } from "@/context/TenantContext";
 import { ActivationChecklistCard } from "@/components/onboarding/ActivationChecklistCard";
+import { AlertasCxpBanner } from "@/components/proveedores/AlertasCxpBanner";
 import Link from "next/link";
 import {
   Activity,
@@ -376,6 +377,8 @@ export default function DashboardPage() {
 
       {/* Checklist de Activación In-App (<48h) — auto-oculta al 100% */}
       <ActivationChecklistCard />
+
+      <AlertasCxpBanner compact />
 
       {/* 6 High-Density Operational KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">

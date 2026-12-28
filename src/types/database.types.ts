@@ -568,12 +568,15 @@ export type Database = {
       clientes: {
         Row: {
           correo: string | null
+          credito_habilitado: boolean
+          dias_credito: number
           empresa: string | null
           empresa_id: string
           es_sistema: boolean
           fecha_registro: string
           fuente_adquisicion: string | null
           id: string
+          limite_credito: number
           nombre: string
           notas_internas: string | null
           rfc: string | null
@@ -583,12 +586,15 @@ export type Database = {
         ComputedFields: never
         Insert: {
           correo?: string | null
+          credito_habilitado?: boolean
+          dias_credito?: number
           empresa?: string | null
           empresa_id?: string
           es_sistema?: boolean
           fecha_registro?: string
           fuente_adquisicion?: string | null
           id?: string
+          limite_credito?: number
           nombre: string
           notas_internas?: string | null
           rfc?: string | null
@@ -597,12 +603,15 @@ export type Database = {
         }
         Update: {
           correo?: string | null
+          credito_habilitado?: boolean
+          dias_credito?: number
           empresa?: string | null
           empresa_id?: string
           es_sistema?: boolean
           fecha_registro?: string
           fuente_adquisicion?: string | null
           id?: string
+          limite_credito?: number
           nombre?: string
           notas_internas?: string | null
           rfc?: string | null

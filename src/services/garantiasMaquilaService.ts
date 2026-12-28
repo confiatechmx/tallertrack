@@ -27,6 +27,8 @@ export const GarantiasMaquilaService = {
     ordenOrigenFolio?: number;
     vehiculoId: string;
     clienteId?: string | null;
+    kilometrajeIngreso?: number | null;
+    nivelGasolina?: string | null;
     causa: CausaGarantia;
     mecanicoResponsableId?: string | null;
     descuentoComisionMxn?: number;
@@ -48,6 +50,8 @@ export const GarantiasMaquilaService = {
         sucursal_id: params.sucursalId || null,
         vehiculo_id: params.vehiculoId,
         cliente_id: params.clienteId || null,
+        kilometraje_ingreso: Math.max(0, Math.round(Number(params.kilometrajeIngreso) || 0)),
+        nivel_gasolina: params.nivelGasolina?.trim() || "No Aplica",
         estado: "Citas del Día",
         estatus_pago: policy.estatusPagoInicial,
         es_garantia: true,
@@ -210,6 +214,22 @@ export const GarantiasMaquilaService = {
       return { success: false, error: "Esta maquila ya fue cargada a la cotización de la orden." };
     }
     const supabase = createClient();
+
+    // Claim atómico contra doble clic / concurrencia
+    const { data: claimed, error: claimErr } = await supabase
+      .from("ordenes_maquila_externa")
+      .update({ cargado_a_orden: true, updated_at: new Date().toISOString() })
+      .eq("id", params.maquila.id)
+      .eq("empresa_id", params.empresaId)
+      .eq("cargado_a_orden", false)
+      .select("id")
+      .maybeSingle();
+
+    if (claimErr) return { success: false, error: claimErr.message };
+    if (!claimed) {
+      return { success: false, error: "Esta maquila ya fue cargada previamente a la orden." };
+    }
+
     const { error: refErr } = await supabase.from("orden_servicio_refacciones").insert({
       empresa_id: params.empresaId,
       orden_servicio_id: params.maquila.orden_servicio_id,
@@ -223,13 +243,15 @@ export const GarantiasMaquilaService = {
       paquete_operacion: "Maquila Externa",
     });
 
-    if (refErr) return { success: false, error: refErr.message };
-
-    await supabase
-      .from("ordenes_maquila_externa")
-      .update({ cargado_a_orden: true, updated_at: new Date().toISOString() })
-      .eq("id", params.maquila.id)
-      .eq("empresa_id", params.empresaId);
+    if (refErr) {
+      // Revertir claim si falló el insert
+      await supabase
+        .from("ordenes_maquila_externa")
+        .update({ cargado_a_orden: false, updated_at: new Date().toISOString() })
+        .eq("id", params.maquila.id)
+        .eq("empresa_id", params.empresaId);
+      return { success: false, error: refErr.message };
+    }
 
     return { success: true, error: null };
   },

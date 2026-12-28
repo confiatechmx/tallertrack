@@ -33,7 +33,7 @@ interface DraftKitItem {
 interface CatalogServiceOption {
   id: string;
   nombre: string;
-  precio_base: number;
+  precio: number;
 }
 
 export function KitsServicioPanel() {
@@ -70,7 +70,7 @@ export function KitsServicioPanel() {
         InsumosKitsService.listarInsumos(empresa.id),
         supabase
           .from("servicios_taller")
-          .select("id, nombre, precio_base")
+          .select("id, nombre, precio")
           .eq("empresa_id", empresa.id)
           .eq("activo", true)
           .order("nombre", { ascending: true }),
@@ -118,7 +118,7 @@ export function KitsServicioPanel() {
           servicio_id: firstSrv.id,
           descripcion: firstSrv.nombre,
           cantidad: 1,
-          precio_unitario: Number(firstSrv.precio_base || 0),
+          precio_unitario: Number(firstSrv.precio || 0),
           costo_unitario: 0,
         },
       ]);
@@ -341,7 +341,7 @@ export function KitsServicioPanel() {
                                     ...r,
                                     servicio_id: found.id,
                                     descripcion: found.nombre,
-                                    precio_unitario: Number(found.precio_base || 0),
+                                    precio_unitario: Number(found.precio || 0),
                                   }
                                 : r
                             )
@@ -352,7 +352,7 @@ export function KitsServicioPanel() {
                         <option value="">Servicio personalizado ({row.descripcion})</option>
                         {catalogoServicios.map((srv) => (
                           <option key={srv.id} value={srv.id}>
-                            {srv.nombre} (${Number(srv.precio_base || 0).toLocaleString("es-MX")})
+                            {srv.nombre} (${Number(srv.precio || 0).toLocaleString("es-MX")})
                           </option>
                         ))}
                       </select>
