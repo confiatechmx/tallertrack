@@ -326,7 +326,7 @@ export function OrderPrintSheet({
           <div>
             <div className="flex items-center gap-2">
               <h1 className="text-sm sm:text-base font-black text-slate-900 tracking-tight uppercase">
-                {activeEmpresa?.nombre_comercial || "Cova - Taller & Llantera"}
+                {activeEmpresa?.nombre_comercial || "Taller Automotriz"}
               </h1>
               {activeEmpresa?.eslogan && (
                 <span className="hidden sm:inline-block text-[10px] font-medium text-slate-500 border-l border-slate-300 pl-2">

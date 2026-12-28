@@ -849,7 +849,19 @@ export function OrderDetailsModal({
     return (orderCompras || []).reduce((acc: number, c: any) => acc + Number(c.monto_costo || 0), 0);
   }, [orderCompras]);
 
-  const costoRefaccionesOrden = totalComprasProveedores > 0 ? totalComprasProveedores : costoRefacciones;
+  const costoPartidasSinCompra = useMemo(() => {
+    return activeParts
+      .filter((r: any) => !r.compra_proveedor_id)
+      .reduce(
+        (acc: number, r: any) => acc + Number(r.costo_unitario || 0) * Number(r.cantidad || 1),
+        0
+      );
+  }, [activeParts]);
+
+  const costoRefaccionesOrden =
+    totalComprasProveedores > 0
+      ? totalComprasProveedores + costoPartidasSinCompra
+      : costoRefacciones;
 
   const subtotalLlantas = useMemo(() => {
     return activeTires.reduce((acc: number, t: any) => acc + Number(t.subtotal || 0), 0);
@@ -1899,11 +1911,12 @@ export function OrderDetailsModal({
 
     try {
       // 1. Update services
-      await supabase
+      const { error: srvBlockErr } = await supabase
         .from("orden_servicio_servicios")
         .update({ paquete_operacion: trimmedNew })
-        .eq("orden_id", orderId)
+        .eq("orden_servicio_id", orderId)
         .eq("paquete_operacion", oldName);
+      if (srvBlockErr) throw srvBlockErr;
 
       // 2. Update parts
       await supabase
@@ -2861,12 +2874,16 @@ export function OrderDetailsModal({
 
   const handleSendDviToDeferred = async (item: any) => {
     const v = order.vehiculos;
-    const c = v?.clientes;
-    if (!v?.id || !c?.id) return;
+    const c = order.clientes || v?.clientes;
+    if (!v?.id || !c?.id) {
+      toast.error("Esta orden no tiene vehículo/cliente asignado para registrar trabajos diferidos.");
+      return;
+    }
 
     const { data: newDif, error } = await supabase
       .from("trabajos_diferidos")
       .insert({
+        empresa_id: order.empresa_id || activeEmpresa?.id,
         vehiculo_id: v.id,
         cliente_id: c.id,
         orden_origen_id: orderId,
@@ -2880,10 +2897,14 @@ export function OrderDetailsModal({
       .select("*")
       .single();
 
-    if (!error && newDif) {
-      setDeferredWorks((prev) => [newDif, ...prev]);
-      await handleUpdateDviItem(item.id, { estatus_cliente: "Diferido" });
+    if (error || !newDif) {
+      toast.error("No se pudo enviar a Trabajos Diferidos: " + (error?.message || "Error en BD"));
+      return;
     }
+
+    setDeferredWorks((prev) => [newDif, ...prev]);
+    await handleUpdateDviItem(item.id, { estatus_cliente: "Diferido" });
+    toast.success("Hallazgo enviado a Trabajos Diferidos del cliente.");
   };
 
   const handleSaveReception = async () => {
@@ -3141,12 +3162,16 @@ export function OrderDetailsModal({
   );
 
   const handleSendWhatsApp = () => {
-    const cleanPhone = (c.telefono || "8112345678").replace(/\D/g, "");
+    const cleanPhone = String(c.telefono || "").replace(/\D/g, "");
+    if (cleanPhone.length < 10) {
+      toast.error("El cliente no tiene un número de teléfono válido registrado.");
+      return;
+    }
     const portalUrl = `${typeof window !== "undefined" ? window.location.origin : ""}/orden/${orderId}`;
     
     const unitDesc = v.marca ? `Tu unidad *${v.marca} ${v.modelo}* (${v.placas || "S/P"}) con Orden *${folioStr}*` : `Tu Orden *${folioStr}*`;
     let msg = `Hola *${c.nombre || "Cliente"}*, te saludamos de *${
-      activeEmpresa?.nombre_comercial || "Cova"
+      activeEmpresa?.nombre_comercial || "nuestro taller"
     }*. 🚗\n\n${unitDesc} tiene lista su cotización por *$${granTotal.toLocaleString(
       "es-MX",
       { minimumFractionDigits: 2 }
@@ -4674,7 +4699,10 @@ export function OrderDetailsModal({
                                             cantidad={qty}
                                             compact
                                           />
-                                          {!isDeferred && (
+                                          {!isDeferred &&
+                                            r.proveedor !== "Almacén Interno" &&
+                                            r.proveedor !== "Taller (Shop Supplies)" &&
+                                            r.paquete_operacion !== "Maquila Externa" && (
                                             <button
                                               type="button"
                                               onClick={() => openBuyoutReturnDrawer(r)}

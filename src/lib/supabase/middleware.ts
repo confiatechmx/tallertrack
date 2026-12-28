@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { parseTenantFromHost, getTenantCookieDomain } from '@/lib/tenantRouting'
+import { canRoleAccessPath } from '@/lib/rbac'
 
 export async function updateSession(request: NextRequest) {
   const host = request.headers.get('host') || ''
@@ -145,6 +146,7 @@ export async function updateSession(request: NextRequest) {
     let activeUser = user
 
     // Validación Zero-Trust: verificar que la sesión activa pertenezca realmente a este tenant (o sea SuperAdmin)
+    let tenantUserPerfil: { empresa_id: string | null; rol: string | null } | null = null
     if (activeUser) {
       const [{ data: domainRow }, { data: userPerfil }] = await Promise.all([
         supabase
@@ -160,6 +162,7 @@ export async function updateSession(request: NextRequest) {
           .maybeSingle(),
       ])
 
+      tenantUserPerfil = userPerfil
       const hostEmpresaId = domainRow?.empresa_id || null
       const isSuperAdmin =
         userPerfil?.rol === 'SuperAdmin' || userPerfil?.rol === 'SUPERADMIN'
@@ -175,6 +178,7 @@ export async function updateSession(request: NextRequest) {
         // Cerrar inmediatamente la sesión cruzada (ej. sesión Demo de tallertrack.com al abrir cova.tallertrack.com)
         await supabase.auth.signOut()
         activeUser = null
+        tenantUserPerfil = null
       }
     }
 
@@ -217,6 +221,15 @@ export async function updateSession(request: NextRequest) {
       return redirectWithCookies(url)
     }
 
+    // RBAC server-side por rol en rutas del dashboard
+    if (activeUser && !isPublicTenantRoute && tenantUserPerfil?.rol) {
+      if (!canRoleAccessPath(tenantUserPerfil.rol, pathname)) {
+        const url = request.nextUrl.clone()
+        url.pathname = '/tablero'
+        return redirectWithCookies(url)
+      }
+    }
+
     return supabaseResponse
   }
 
@@ -237,18 +250,15 @@ export async function updateSession(request: NextRequest) {
     return redirectWithCookies(url)
   }
 
-  // Bloquear acceso a /hq en dominio raíz para usuarios que no sean SuperAdmin
-  if (user && pathname.startsWith('/hq')) {
+  // RBAC server-side en dominio raíz (incluyendo /hq y todas las rutas del dashboard)
+  if (user && !isPublicRoute) {
     const { data: userPerfil } = await supabase
       .from('perfiles')
       .select('rol')
       .eq('id', user.id)
       .maybeSingle()
 
-    const isSuperAdmin =
-      userPerfil?.rol === 'SuperAdmin' || userPerfil?.rol === 'SUPERADMIN'
-
-    if (!isSuperAdmin) {
+    if (userPerfil?.rol && !canRoleAccessPath(userPerfil.rol, pathname)) {
       const url = request.nextUrl.clone()
       url.pathname = '/tablero'
       return redirectWithCookies(url)

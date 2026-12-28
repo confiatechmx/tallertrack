@@ -8,27 +8,7 @@ import { getTenantRedirectAfterLogin } from '@/lib/tenantServer'
 import { parseTenantFromHost } from '@/lib/tenantRouting'
 
 function normalizeLoginEmail(rawEmail: string): string {
-  const cleaned = (rawEmail || '').trim().toLowerCase()
-  const larissaAliases = new Set([
-    'larizaorozco',
-    'larizaorozco@gmail.com',
-    'lariza.orozco@gmail.com',
-    'lariza.orozcor@gmail.com',
-    'larizaorozcor@gmail.com',
-    'larissaorozco',
-    'larissaorozco@gmail.com',
-    'larissa.orozco@gmail.com',
-    'larissaorozcor',
-    'larissaorozcor@gmail.com',
-    'larissa.orozcor',
-    'larissa.orozcor@gmail.com',
-  ])
-
-  if (larissaAliases.has(cleaned)) {
-    return 'larissa.orozcor@gmail.com'
-  }
-
-  return cleaned
+  return (rawEmail || '').trim().toLowerCase()
 }
 
 export async function login(formData: FormData) {
@@ -155,9 +135,12 @@ export async function loginDemo() {
 
   const supabase = await createClient()
 
-  // Intento con credenciales oficiales TallerTrack (configurables vía env vars)
-  const demoEmail = process.env.DEMO_ACCOUNT_EMAIL || 'demo@tallertrack.com'
-  const demoPassword = process.env.DEMO_ACCOUNT_PASSWORD || 'TallerTrack2026!'
+  // Credenciales oficiales Demo (fail-closed si faltan env vars)
+  const demoEmail = process.env.DEMO_ACCOUNT_EMAIL?.trim()
+  const demoPassword = process.env.DEMO_ACCOUNT_PASSWORD?.trim()
+  if (!demoEmail || !demoPassword) {
+    redirect('/login?message=Modo+demo+no+disponible+en+este+entorno')
+  }
   const { error } = await supabase.auth.signInWithPassword({
     email: demoEmail,
     password: demoPassword,

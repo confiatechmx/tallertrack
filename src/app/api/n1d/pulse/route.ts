@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { emitTallerTrackPulse, type TallerPulseSeverity } from "@/lib/pulse";
+import { isOperationalCashierRole } from "@/lib/server/tenantGuard";
 
 const ALLOWED_EVENTS = new Set(["POS_CUT_CLOSED", "ERROR_P1", "SENTRY_ERROR", "CHURN_RISK"]);
 
@@ -63,6 +64,13 @@ export async function POST(req: NextRequest) {
       const rolUpper = String(perfil?.rol || "").toUpperCase();
       const isSuperAdmin = rolUpper === "SUPERADMIN";
 
+      if (tipo_evento === "CHURN_RISK" && !isSuperAdmin) {
+        return NextResponse.json({ ok: false, error: "Solo SuperAdmin puede emitir CHURN_RISK" }, { status: 403 });
+      }
+      if (tipo_evento === "POS_CUT_CLOSED" && !isOperationalCashierRole(perfil?.rol)) {
+        return NextResponse.json({ ok: false, error: "Permisos insuficientes para reportar corte de caja" }, { status: 403 });
+      }
+
       if (body.empresa_id && !isSuperAdmin && body.empresa_id !== perfil?.empresa_id) {
         return NextResponse.json({ ok: false, error: "Empresa no autorizada" }, { status: 403 });
       }
@@ -88,7 +96,11 @@ export async function POST(req: NextRequest) {
       body.nivel_severidad ||
       (tipo_evento === "ERROR_P1" || tipo_evento === "SENTRY_ERROR" ? "CRITICAL" : "INFO");
 
-    const payload = body.payload || {};
+    const rawPayload = body.payload && typeof body.payload === "object" ? body.payload : {};
+    const payload: Record<string, unknown> = {
+      ...rawPayload,
+      ...(userEmpresaId ? { empresa_id: userEmpresaId } : {}),
+    };
 
     // 1. Reenviar hacia N1D+
     const n1dResult = await emitTallerTrackPulse(tipo_evento, severidad, payload);

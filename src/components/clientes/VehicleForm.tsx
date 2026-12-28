@@ -179,16 +179,15 @@ export function VehicleForm({ clientId, initialData, onSuccess, onCancel }: Vehi
               />
             </div>
             <div>
-              <label className={labelClasses}>Año Modelo *</label>
+              <label className={labelClasses}>Año Modelo</label>
               <input
-                required
                 type="number"
                 min="1960"
                 max="2030"
                 name="anio"
                 value={formData.anio}
                 onChange={handleChange}
-                placeholder="Ej. 2022"
+                placeholder="Ej. 2022 (opcional)"
                 className={`${inputClasses} font-mono`}
               />
             </div>

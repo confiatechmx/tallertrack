@@ -4,7 +4,46 @@
  * Organización independiente con prefijo "[TT]" dentro de la cuenta ConfiaTech.
  */
 
+import { getMexicoYearMonth } from "@/lib/dateMx";
+
 const FACTURAPI_BASE = "https://www.facturapi.io/v2";
+
+const SAT_RFC_REGEX = /^[A-ZÑ&]{3,4}\d{6}[A-Z0-9]{3}$/;
+
+export function validateSatPreFlight(params: {
+  rfc: string;
+  regimenFiscal: string;
+  usoCfdi: string;
+  codigoPostal?: string | null;
+  isGlobal?: boolean;
+}): { ok: true } | { ok: false; error: string } {
+  if (params.isGlobal) return { ok: true };
+  const rfc = params.rfc.trim().toUpperCase();
+  if (!SAT_RFC_REGEX.test(rfc)) {
+    return {
+      ok: false,
+      error: "RFC inválido. Debe tener 12 caracteres (Persona Moral) o 13 (Persona Física) con formato SAT.",
+    };
+  }
+  const regimen = params.regimenFiscal.trim();
+  const uso = params.usoCfdi.trim().toUpperCase();
+  if (regimen === "616" && uso !== "S01" && uso !== "CP01") {
+    return {
+      ok: false,
+      error: "El régimen 616 (Sin obligaciones fiscales) solo admite Uso CFDI S01 (Sin efectos fiscales).",
+    };
+  }
+  if (rfc === "XAXX010101000" && uso !== "S01") {
+    return {
+      ok: false,
+      error: "El RFC genérico XAXX010101000 requiere Uso CFDI S01 (Sin efectos fiscales).",
+    };
+  }
+  if (params.codigoPostal && !/^\d{5}$/.test(params.codigoPostal.trim())) {
+    return { ok: false, error: "El Código Postal fiscal debe ser de 5 dígitos." };
+  }
+  return { ok: true };
+}
 
 export type CsdAlertLevel =
   | "MISSING"
@@ -102,12 +141,14 @@ export function buildCfdiInvoicePayload(params: {
   };
   usoCfdi: string;
   formaPago: string;
+  paymentMethod?: "PUE" | "PPD";
   serie?: string;
   ivaFrontera: boolean;
   items: Array<{
     description: string;
     quantity: number;
     unitPriceWithTax: number;
+    discount?: number;
     productKey?: string;
     unitKey?: string;
   }>;
@@ -115,7 +156,8 @@ export function buildCfdiInvoicePayload(params: {
 }) {
   const taxRate = computeTaxRate(params.ivaFrontera);
   const isGlobal = params.tipo === "GLOBAL";
-  const now = new Date();
+  const mxYm = getMexicoYearMonth();
+  const paymentMethod = params.paymentMethod || (params.formaPago === "99" ? "PPD" : "PUE");
 
   return {
     type: "I",
@@ -135,19 +177,20 @@ export function buildCfdiInvoicePayload(params: {
         },
     use: isGlobal ? "S01" : params.usoCfdi.trim().toUpperCase(),
     payment_form: params.formaPago,
-    payment_method: "PUE",
+    payment_method: paymentMethod,
     ...(params.serie ? { series: params.serie.trim().toUpperCase() } : {}),
     ...(isGlobal
       ? {
           global: {
             periodicity: params.globalPeriodicity || "month",
-            months: String(now.getMonth() + 1).padStart(2, "0"),
-            year: now.getFullYear(),
+            months: mxYm.month,
+            year: mxYm.year,
           },
         }
       : {}),
     items: params.items.map((item) => ({
       quantity: Math.max(1, Number(item.quantity) || 1),
+      ...(item.discount && item.discount > 0 ? { discount: Number(item.discount.toFixed(2)) } : {}),
       product: {
         description: item.description.slice(0, 1000),
         product_key: item.productKey || inferSatProductKey(item.description),
@@ -191,6 +234,7 @@ export async function facturapiRequest<T = Record<string, unknown>>(
     method: options.method || "GET",
     headers,
     body: bodyPayload,
+    signal: AbortSignal.timeout(20_000),
   });
 
   const text = await res.text();

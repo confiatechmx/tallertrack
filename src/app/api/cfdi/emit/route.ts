@@ -9,8 +9,10 @@ import {
   inferSatProductKey,
   mapPaymentMethodToSatForm,
   SAT_PRODUCT_KEYS,
+  validateSatPreFlight,
 } from "@/lib/facturapi";
 import { emitTallerTrackPulse } from "@/lib/pulse";
+import { getMexicoDateYmd, getMexicoYearMonth } from "@/lib/dateMx";
 import {
   assertTenantWritableServer,
   getFacturapiSecretKey,
@@ -51,7 +53,7 @@ function extractOrderCfdiLines(orden: any): { items: OrderCfdiLine[]; total: num
   }
 
   for (const r of orden.orden_servicio_refacciones || []) {
-    if (r.estatus_aprobacion === "Diferido" || r.es_cortesia) continue;
+    if (r.estatus_aprobacion === "Diferido" || r.estatus_aprobacion === "Rechazado" || r.es_cortesia) continue;
     const qty = Math.max(1, Number(r.cantidad || 1));
     const unit = Number(r.precio_unitario || 0);
     const sub = Number(r.subtotal ?? qty * unit);
@@ -72,7 +74,7 @@ function extractOrderCfdiLines(orden: any): { items: OrderCfdiLine[]; total: num
     : [];
   for (const c of cotList) {
     for (const det of c.detalles_cotizacion || []) {
-      if (det.estatus_aprobacion === "Diferido" || det.es_cortesia) continue;
+      if (det.estatus_aprobacion === "Diferido" || det.estatus_aprobacion === "Rechazado" || det.es_cortesia) continue;
       const qty = Math.max(1, Number(det.cantidad || 1));
       const sub = Number(det.subtotal || 0);
       if (sub <= 0) continue;
@@ -199,7 +201,7 @@ export async function POST(req: NextRequest) {
       const { data: orden, error: ordErr } = await admin
         .from("ordenes_servicio")
         .select(
-          `id, folio, empresa_id, estado, estatus_pago,
+          `id, folio, empresa_id, estado, estatus_pago, factura_global_id, descuento_efectivo_monto,
            orden_servicio_servicios ( cantidad, precio_cobrado, es_cortesia, concepto_personalizado, estatus_aprobacion, servicios_taller ( nombre ) ),
            orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
            cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
@@ -214,6 +216,13 @@ export async function POST(req: NextRequest) {
 
       if (orden.estado === "Cancelado") {
         return NextResponse.json({ error: "No se puede facturar una orden cancelada." }, { status: 409 });
+      }
+
+      if (orden.factura_global_id) {
+        return NextResponse.json(
+          { error: "Esta orden ya fue incluida en una Factura Global. Cancela la global antes de emitir factura individual." },
+          { status: 409 }
+        );
       }
 
       const { data: existingInvoice } = await admin
@@ -234,7 +243,8 @@ export async function POST(req: NextRequest) {
         .from("pagos_orden")
         .select("proveedor_pago, metodo_detalle, monto_total")
         .eq("orden_servicio_id", orden.id)
-        .is("deleted_at", null);
+        .is("deleted_at", null)
+        .order("monto_total", { ascending: false });
 
       if (!body.formaPago && pagos?.[0]) {
         formaPago = mapPaymentMethodToSatForm(pagos[0].metodo_detalle || pagos[0].proveedor_pago);
@@ -243,7 +253,21 @@ export async function POST(req: NextRequest) {
       ordenIdToLink = orden.id;
       const extracted = extractOrderCfdiLines(orden);
       if (extracted.items.length > 0) {
-        items = extracted.items;
+        const descEfectivo = Number(orden.descuento_efectivo_monto || 0);
+        if (descEfectivo > 0 && extracted.total > 0) {
+          let restante = descEfectivo;
+          items = extracted.items.map((it, idx) => {
+            const lineTotal = it.quantity * it.unitPriceWithTax;
+            const share =
+              idx === extracted.items.length - 1
+                ? Math.min(restante, lineTotal)
+                : Math.min(restante, Number(((lineTotal / extracted.total) * descEfectivo).toFixed(2)));
+            restante = Number(Math.max(0, restante - share).toFixed(2));
+            return share > 0 ? { ...it, discount: share } : it;
+          });
+        } else {
+          items = extracted.items;
+        }
       } else {
         const paidSum = (pagos || []).reduce((s, p) => s + Number(p.monto_total || 0), 0);
         if (paidSum <= 0) {
@@ -262,10 +286,9 @@ export async function POST(req: NextRequest) {
         ];
       }
     } else {
-      // Factura Global: agrupa ÚNICAMENTE órdenes PAGADAS y NO CANCELADAS del mes sin factura individual ni global previa
-      const monthStart = new Date();
-      monthStart.setDate(1);
-      monthStart.setHours(0, 0, 0, 0);
+      // Factura Global: agrupa ÚNICAMENTE órdenes PAGADAS y NO CANCELADAS del mes (en hora MX) sin factura individual ni global previa
+      const { monthStartIso } = getMexicoYearMonth();
+      const monthStart = new Date(monthStartIso);
 
       const [{ data: ordenesMes }, { data: facturadas }] = await Promise.all([
         admin
@@ -337,11 +360,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const resolvedUsoCfdi = body.usoCfdi || (tipo === "GLOBAL" ? "S01" : "S01");
+    const preFlight = validateSatPreFlight({
+      rfc: customer.rfc,
+      regimenFiscal: customer.regimenFiscal,
+      usoCfdi: resolvedUsoCfdi,
+      codigoPostal: customer.codigoPostal,
+      isGlobal: tipo === "GLOBAL",
+    });
+    if (!preFlight.ok) {
+      return NextResponse.json({ error: preFlight.error }, { status: 400 });
+    }
+
     const payload = buildCfdiInvoicePayload({
       tipo,
       customer,
-      usoCfdi: body.usoCfdi || (tipo === "GLOBAL" ? "S01" : "G03"),
+      usoCfdi: resolvedUsoCfdi,
       formaPago,
+      paymentMethod: formaPago === "99" ? "PPD" : "PUE",
       serie: fiscal.serie_cfdi,
       ivaFrontera: Boolean(fiscal.iva_frontera),
       items,
@@ -351,7 +387,7 @@ export async function POST(req: NextRequest) {
     const idempotencyKey =
       tipo === "INDIVIDUAL" && ordenIdToLink
         ? `tt_cfdi_${perfil.empresa_id}_${ordenIdToLink}`
-        : `tt_cfdi_global_${perfil.empresa_id}_${new Date().toISOString().slice(0, 10)}`;
+        : `tt_cfdi_global_${perfil.empresa_id}_${getMexicoDateYmd()}`;
 
     const invoice = await facturapiRequest<{
       id: string;
@@ -370,7 +406,7 @@ export async function POST(req: NextRequest) {
     const subtotalNum = Number((totalNum / (1 + taxRate)).toFixed(2));
     const ivaNum = Number((totalNum - subtotalNum).toFixed(2));
 
-    const { data: savedRow } = await admin
+    const { data: savedRow, error: insertErr } = await admin
       .from("facturas_cfdi")
       .insert({
         empresa_id: perfil.empresa_id,
@@ -384,7 +420,7 @@ export async function POST(req: NextRequest) {
         razon_social_receptor: customer.razonSocial,
         regimen_receptor: customer.regimenFiscal,
         cp_receptor: customer.codigoPostal,
-        uso_cfdi: tipo === "GLOBAL" ? "S01" : body.usoCfdi || "G03",
+        uso_cfdi: resolvedUsoCfdi,
         forma_pago: formaPago,
         subtotal: subtotalNum,
         iva: ivaNum,
@@ -401,13 +437,38 @@ export async function POST(req: NextRequest) {
       .select()
       .single();
 
+    if (insertErr) {
+      console.error("[cfdi/emit] CFDI timbrado en SAT pero falló insert local:", insertErr, {
+        facturapi_invoice_id: invoice.id,
+        uuid: invoice.uuid,
+      });
+      void emitTallerTrackPulse("ERROR_P1", "CRITICAL", {
+        empresa_id: perfil.empresa_id,
+        context: "cfdi_emit_db_insert_failed",
+        facturapi_invoice_id: invoice.id,
+        uuid_sat: invoice.uuid || null,
+      });
+      return NextResponse.json(
+        {
+          ok: false,
+          error: "El CFDI se timbró ante el SAT pero ocurrió un error guardando el registro local. Contacta soporte con el UUID para evitar doble timbrado.",
+          uuid_sat: invoice.uuid || null,
+          facturapi_invoice_id: invoice.id,
+        },
+        { status: 500 }
+      );
+    }
+
     // Marcar órdenes incluidas en Factura Global para impedir doble timbrado ante el SAT
     if (tipo === "GLOBAL" && savedRow?.id && globalOrderIds.length > 0) {
-      await admin
+      const { error: globUpdErr } = await admin
         .from("ordenes_servicio")
         .update({ factura_global_id: savedRow.id })
         .in("id", globalOrderIds)
         .eq("empresa_id", perfil.empresa_id);
+      if (globUpdErr) {
+        console.error("[cfdi/emit] Error marcando factura_global_id:", globUpdErr);
+      }
     }
 
     void emitTallerTrackPulse("FACTURAPI_USAGE_UPDATE", "INFO", {

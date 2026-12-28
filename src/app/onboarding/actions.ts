@@ -22,6 +22,24 @@ export async function createCompany(formData: FormData) {
     redirect('/onboarding?message=Faltan+datos')
   }
 
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  if (!user) {
+    redirect('/login?message=Inicia+sesi%C3%B3n+para+crear+tu+taller')
+  }
+
+  const { data: existingPerfil } = await supabase
+    .from('perfiles')
+    .select('empresa_id')
+    .eq('id', user.id)
+    .maybeSingle()
+
+  if (existingPerfil?.empresa_id) {
+    redirect('/tablero')
+  }
+
   const { error } = await supabase.rpc('crear_empresa_y_perfil', {
     p_nombre_empresa: empresaNombre,
     p_nombre_usuario: usuarioNombre,
@@ -32,31 +50,28 @@ export async function createCompany(formData: FormData) {
     redirect('/onboarding?message=Error+al+crear+la+empresa')
   }
 
-  // Persistir perfil de giro y preferencias iniciales en tenant_settings
-  const {
-    data: { user },
-  } = await supabase.auth.getUser()
-  if (user) {
-    const { data: perfil } = await supabase
-      .from('perfiles')
-      .select('empresa_id')
-      .eq('id', user.id)
-      .maybeSingle()
+  const { data: perfil } = await supabase
+    .from('perfiles')
+    .select('empresa_id')
+    .eq('id', user.id)
+    .maybeSingle()
 
-    if (perfil?.empresa_id) {
-      await supabase.from('tenant_settings').upsert(
-        {
-          empresa_id: perfil.empresa_id,
-          business_profile: businessProfile,
-          caja_mode: cajaMode,
-          print_format: 'THERMAL_80MM',
-          profeco_garantia_dias: 60,
-          profeco_garantia_km: 3000,
-          onboarding_completado: true,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'empresa_id' }
-      )
+  if (perfil?.empresa_id) {
+    const { error: settingsError } = await supabase.from('tenant_settings').upsert(
+      {
+        empresa_id: perfil.empresa_id,
+        business_profile: businessProfile,
+        caja_mode: cajaMode,
+        print_format: 'THERMAL_80MM',
+        profeco_garantia_dias: 60,
+        profeco_garantia_km: 3000,
+        onboarding_completado: true,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'empresa_id' }
+    )
+    if (settingsError) {
+      console.error('Error guardando tenant_settings en onboarding:', settingsError)
     }
   }
 

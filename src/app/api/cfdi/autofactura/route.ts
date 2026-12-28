@@ -45,7 +45,7 @@ function computeOrderLines(orden: any) {
     }
   }
   for (const r of orden.orden_servicio_refacciones || []) {
-    if (r.estatus_aprobacion === "Diferido" || r.es_cortesia) continue;
+    if (r.estatus_aprobacion === "Diferido" || r.estatus_aprobacion === "Rechazado" || r.es_cortesia) continue;
     const qty = Math.max(1, Number(r.cantidad || 1));
     const sub = Number(r.subtotal ?? qty * Number(r.precio_unitario || 0));
     if (sub > 0) {
@@ -65,7 +65,7 @@ function computeOrderLines(orden: any) {
     : [];
   for (const c of cotList) {
     for (const det of c.detalles_cotizacion || []) {
-      if (det.estatus_aprobacion === "Diferido" || det.es_cortesia) continue;
+      if (det.estatus_aprobacion === "Diferido" || det.estatus_aprobacion === "Rechazado" || det.es_cortesia) continue;
       const qty = Math.max(1, Number(det.cantidad || 1));
       const sub = Number(det.subtotal || 0);
       if (sub > 0) {
@@ -219,7 +219,7 @@ export async function POST(req: NextRequest) {
     const { data: orden } = await admin
       .from("ordenes_servicio")
       .select(
-        `id, folio, fecha_ingreso, empresa_id, estado, estatus_pago,
+        `id, folio, fecha_ingreso, empresa_id, estado, estatus_pago, factura_global_id, descuento_efectivo_monto,
          orden_servicio_servicios ( cantidad, precio_cobrado, es_cortesia, concepto_personalizado, estatus_aprobacion, servicios_taller ( nombre ) ),
          orden_servicio_refacciones ( nombre, cantidad, precio_unitario, subtotal, es_cortesia, estatus_aprobacion ),
          cotizaciones ( detalles_cotizacion ( cantidad, subtotal, notas, es_cortesia, estatus_aprobacion ) )`
@@ -234,6 +234,13 @@ export async function POST(req: NextRequest) {
     if (orden.estado === "Cancelado" || orden.estatus_pago !== "Pagado") {
       return NextResponse.json(
         { error: "Solo se pueden autofacturar notas liquidadas y activas." },
+        { status: 409 }
+      );
+    }
+
+    if (orden.factura_global_id) {
+      return NextResponse.json(
+        { error: "Esta nota ya fue facturada en el cierre global del periodo. Solicita apoyo en mostrador." },
         { status: 409 }
       );
     }
@@ -258,7 +265,8 @@ export async function POST(req: NextRequest) {
         .from("pagos_orden")
         .select("proveedor_pago, metodo_detalle, monto_total")
         .eq("orden_servicio_id", orden.id)
-        .is("deleted_at", null),
+        .is("deleted_at", null)
+        .order("monto_total", { ascending: false }),
     ]);
 
     if (existing) {

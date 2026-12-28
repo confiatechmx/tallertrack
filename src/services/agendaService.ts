@@ -152,12 +152,6 @@ export const AgendaService = {
         error: `No se puede hacer Check-in de una cita en estado "${params.cita.estado}".`,
       };
     }
-    if (!params.cita.vehiculo_id) {
-      return {
-        success: false,
-        error: "Asigna un vehículo a esta cita antes de hacer Check-in al Tablero.",
-      };
-    }
 
     const supabase = createClient();
 

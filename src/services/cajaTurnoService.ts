@@ -666,6 +666,7 @@ export const CajaTurnoService = {
       .filter(
         (m) =>
           ["Ingreso Extra", "Reposición de Fondo", "INGRESO"].includes(m.tipo) &&
+          (!m.metodo || m.metodo === "Efectivo") &&
           (!m.caja_fondo_id || m.caja_fondo_id === f1Id)
       )
       .reduce((sum, m) => sum + Number(m.monto || 0), 0);
@@ -674,6 +675,7 @@ export const CajaTurnoService = {
       .filter(
         (m) =>
           ["Gasto / Insumos", "Pago Proveedor", "Retiro de Efectivo", "Retiro Administrativo", "EGRESO"].includes(m.tipo) &&
+          (!m.metodo || m.metodo === "Efectivo") &&
           (!m.caja_fondo_id || m.caja_fondo_id === f1Id)
       )
       .reduce((sum, m) => sum + Number(m.monto || 0), 0);
@@ -699,6 +701,7 @@ export const CajaTurnoService = {
       .filter(
         (m) =>
           ["Ingreso Extra", "Reposición de Fondo", "INGRESO"].includes(m.tipo) &&
+          (!m.metodo || m.metodo === "Efectivo") &&
           m.caja_fondo_id === f2Id
       )
       .reduce((sum, m) => sum + Number(m.monto || 0), 0);
@@ -706,7 +709,8 @@ export const CajaTurnoService = {
     const salidasGastosF2 = movimientos
       .filter(
         (m) =>
-          ["Retiro de Efectivo", "Retiro Administrativo", "EGRESO"].includes(m.tipo) &&
+          ["Gasto / Insumos", "Pago Proveedor", "Retiro de Efectivo", "Retiro Administrativo", "EGRESO"].includes(m.tipo) &&
+          (!m.metodo || m.metodo === "Efectivo") &&
           m.caja_fondo_id === f2Id
       )
       .reduce((sum, m) => sum + Number(m.monto || 0), 0);

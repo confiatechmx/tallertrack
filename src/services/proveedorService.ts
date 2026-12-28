@@ -647,6 +647,7 @@ export const ProveedorService = {
       fuente_pago?: string;
       evidencia_url?: string | null;
       meses_garantia?: number;
+      monto_costo?: number;
     },
     refaccionIds: string[]
   ): Promise<{ success: boolean; error: string | null }> {
@@ -669,6 +670,37 @@ export const ProveedorService = {
         .in("id", refaccionIds);
 
       if (error) throw error;
+
+      // Si las refacciones vinculadas tenían costo_unitario = 0 y el ticket tiene monto_costo > 0, prorratear costo real
+      const ticketCost = Number(compra.monto_costo || 0);
+      if (ticketCost > 0) {
+        const { data: linkedParts } = await supabase
+          .from("orden_servicio_refacciones")
+          .select("id, cantidad, costo_unitario, precio_unitario, subtotal")
+          .in("id", refaccionIds);
+
+        const sinCosto = (linkedParts || []).filter((p: any) => Number(p.costo_unitario || 0) <= 0);
+        if (sinCosto.length > 0 && sinCosto.length === (linkedParts || []).length) {
+          const totalVenta = sinCosto.reduce(
+            (acc: number, p: any) => acc + Number(p.subtotal ?? Number(p.cantidad || 1) * Number(p.precio_unitario || 0)),
+            0
+          );
+          for (const p of sinCosto) {
+            const qty = Math.max(1, Number(p.cantidad || 1));
+            const partVenta = Number(p.subtotal ?? qty * Number(p.precio_unitario || 0));
+            const partTotalCost =
+              totalVenta > 0
+                ? (partVenta / totalVenta) * ticketCost
+                : ticketCost / sinCosto.length;
+            const unitCost = Math.round((partTotalCost / qty) * 100) / 100;
+            await supabase
+              .from("orden_servicio_refacciones")
+              .update({ costo_unitario: unitCost })
+              .eq("id", p.id);
+          }
+        }
+      }
+
       return { success: true, error: null };
     } catch (err: any) {
       console.error("Error al vincular refacciones a ticket:", err);

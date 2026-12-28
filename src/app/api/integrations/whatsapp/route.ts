@@ -9,8 +9,10 @@ import {
 } from "@/lib/whatsappDual";
 import {
   assertTenantWritableServer,
+  getTenantIntegrationSecret,
   isOperationalCashierRole,
   isTenantAdminRole,
+  saveTenantIntegrationSecret,
 } from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
@@ -41,6 +43,9 @@ export async function GET() {
 
     if (!perfil?.empresa_id) {
       return NextResponse.json({ error: "Perfil sin empresa." }, { status: 403 });
+    }
+    if (!isOperationalCashierRole(perfil.rol) && !isTenantAdminRole(perfil.rol)) {
+      return NextResponse.json({ error: "Permisos insuficientes." }, { status: 403 });
     }
 
     const { data: integration } = await supabase
@@ -91,6 +96,9 @@ export async function POST(req: NextRequest) {
     if (!perfil?.empresa_id) {
       return NextResponse.json({ error: "Perfil sin empresa." }, { status: 403 });
     }
+    if (!isOperationalCashierRole(perfil.rol) && !isTenantAdminRole(perfil.rol)) {
+      return NextResponse.json({ error: "Permisos insuficientes." }, { status: 403 });
+    }
 
     const body = (await req.json().catch(() => ({}))) as {
       action?: "save_config" | "disconnect" | "send_message";
@@ -139,27 +147,22 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const [{ data: integ }, { data: secretRow }] = await Promise.all([
+      const [{ data: integ }, wabaToken] = await Promise.all([
         admin
           .from("tenant_integrations")
           .select("estatus, config_publica")
           .eq("empresa_id", perfil.empresa_id)
           .eq("provider", "WHATSAPP_WABA")
           .maybeSingle(),
-        admin
-          .from("tenant_integration_secrets")
-          .select("access_token")
-          .eq("empresa_id", perfil.empresa_id)
-          .eq("provider", "WHATSAPP_WABA")
-          .maybeSingle(),
+        getTenantIntegrationSecret(admin, perfil.empresa_id, "WHATSAPP_WABA"),
       ]);
 
       const cfg = (integ?.config_publica || {}) as { phone_number_id?: string };
-      if (integ?.estatus === "CONECTADO" && cfg.phone_number_id && secretRow?.access_token) {
+      if (integ?.estatus === "CONECTADO" && cfg.phone_number_id && wabaToken) {
         const sent = templateName
           ? await sendMetaWabaTemplateMessage({
               phoneNumberId: cfg.phone_number_id,
-              accessToken: secretRow.access_token,
+              accessToken: wabaToken,
               toPhone,
               templateName,
               languageCode: templateLang,
@@ -167,7 +170,7 @@ export async function POST(req: NextRequest) {
             })
           : await sendMetaWabaTextMessage({
               phoneNumberId: cfg.phone_number_id,
-              accessToken: secretRow.access_token,
+              accessToken: wabaToken,
               toPhone,
               text,
             });
@@ -233,13 +236,7 @@ export async function POST(req: NextRequest) {
     let accessToken = String(body.accessToken || "").trim();
 
     if (!accessToken) {
-      const { data: existingSecret } = await admin
-        .from("tenant_integration_secrets")
-        .select("access_token")
-        .eq("empresa_id", perfil.empresa_id)
-        .eq("provider", "WHATSAPP_WABA")
-        .maybeSingle();
-      accessToken = existingSecret?.access_token || "";
+      accessToken = (await getTenantIntegrationSecret(admin, perfil.empresa_id, "WHATSAPP_WABA")) || "";
     }
 
     if (!phoneNumberId || !accessToken) {
@@ -249,18 +246,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    await admin.from("tenant_integration_secrets").upsert(
-      {
-        empresa_id: perfil.empresa_id,
-        provider: "WHATSAPP_WABA",
-        access_token: accessToken,
-        extra_secrets: { waba_id: wabaId || null },
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "empresa_id,provider" }
-    );
+    await saveTenantIntegrationSecret(admin, perfil.empresa_id, "WHATSAPP_WABA", accessToken);
 
-    await admin.from("tenant_integrations").upsert(
+    const { error: integErr } = await admin.from("tenant_integrations").upsert(
       {
         empresa_id: perfil.empresa_id,
         provider: "WHATSAPP_WABA",
@@ -276,6 +264,7 @@ export async function POST(req: NextRequest) {
       },
       { onConflict: "empresa_id,provider" }
     );
+    if (integErr) throw integErr;
 
     return NextResponse.json({ ok: true, mode: "META_WABA_CLOUD" });
   } catch (err: unknown) {

@@ -220,7 +220,7 @@ export function KanbanBoard() {
         )
         .eq("empresa_id", empresa?.id || "")
         .order("folio", { ascending: false })
-        .limit(100),
+        .limit(selectedEtapaFilter === "ACTIVAS" ? 500 : 200),
       supabase.from("empleados").select("id, nombre, color_avatar, rol").eq("empresa_id", empresa?.id || "").eq("activo", true),
     ]);
 
@@ -514,6 +514,18 @@ export function KanbanBoard() {
   const handleInlineStageChange = async (orderId: string, newStage: string) => {
     const previousOrder = orders.find((o) => o.id === orderId);
     const prevStage = previousOrder?.columnId;
+
+    if (
+      newStage === "Entregado" &&
+      previousOrder &&
+      previousOrder.totalAmount - previousOrder.paidAmount > 0.01
+    ) {
+      toast.warning(
+        `Esta orden tiene saldo pendiente ($${(previousOrder.totalAmount - previousOrder.paidAmount).toLocaleString("es-MX", { minimumFractionDigits: 2 })}). Abre la orden para cobrar o autorizar entrega a crédito.`
+      );
+      setSelectedOrderId(previousOrder.id);
+      return;
+    }
 
     setOrders((prev) =>
       prev.map((o) => (o.id === orderId ? { ...o, columnId: newStage } : o))

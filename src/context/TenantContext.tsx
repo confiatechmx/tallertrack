@@ -104,28 +104,28 @@ interface TenantContextValue {
 }
 
 export const DEFAULT_EMPRESA: EmpresaConfig = {
-  id: "b2ad09db-0a34-4876-9ca3-d584c40bd294",
-  nombre_comercial: "Cova",
-  rfc: "COV2105148A1",
-  direccion: "Río Aguanaval 1595, Col. Pascual Orozco, C.P. 80170, Culiacán Rosales, Sin.",
+  id: "",
+  nombre_comercial: "TallerTrack",
+  rfc: "",
+  direccion: "",
   tasa_iva: 16,
-  logo_url: "/branding/cova/cova-logo-light-trimmed.png",
-  logo_url_dark: "/branding/cova/cova-logo-dark-trimmed.png",
-  isotipo_url: "/branding/cova/cova-isotipo.png",
+  logo_url: "/brand/tallertrack-logo-horizontal-light.png",
+  logo_url_dark: "/brand/tallertrack-logo-horizontal-dark.png",
+  isotipo_url: "/favicon.svg",
   color_primario: "#1C3EFF",
   color_sidebar: "#0F172A",
-  eslogan: "Especialistas en Frenos, Suspensión, Mecánica y Llantas Multimarca",
-  telefono: "+526674125459",
-  email_contacto: "servicio@cova.mx",
-  sitio_web: "cova.tallertrack.com",
-  subdominio: "cova",
+  eslogan: "Gestión Inteligente para Talleres Automotrices y Llanteras",
+  telefono: "",
+  email_contacto: "",
+  sitio_web: "tallertrack.com",
+  subdominio: "",
   margen_refacciones_default: 35,
-  descuento_efectivo_habilitado: true,
-  descuento_efectivo_porcentaje: 3.0,
-  tarjeta_ajuste_porcentaje: 4.3,
+  descuento_efectivo_habilitado: false,
+  descuento_efectivo_porcentaje: 0,
+  tarjeta_ajuste_porcentaje: 0,
   terminos_condiciones:
-    "Garantía de 30 días o 1,000 km en mano de obra. Refacciones y neumáticos sujetos a garantía del fabricante.",
-  plan_suscripcion: "ENTERPRISE",
+    "Garantía sujeta a términos y condiciones del taller.",
+  plan_suscripcion: "STARTER",
   ambiente: "PRODUCTION",
   activo: true,
   custom_metadata: {},
@@ -261,13 +261,15 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           }
         }
       } else {
-        // Tolerancia a contingencia offline: si no hay respuesta de auth por falta de conexión,
-        // no expulsar al usuario; recuperar perfil persistido de la sesión activa previa.
+        // Tolerancia a contingencia offline: recuperar perfil persistido, pero nunca confiar en privilegios SuperAdmin desde localStorage.
         if (typeof window !== "undefined" && (!navigator.onLine || !authData)) {
           try {
             const cachedRaw = localStorage.getItem(CURRENT_USER_PROFILE_CACHE_KEY);
             if (cachedRaw) {
-              userProfile = JSON.parse(cachedRaw);
+              const parsed = JSON.parse(cachedRaw) as UserPerfil;
+              const safeRol =
+                parsed?.rol && /superadmin/i.test(parsed.rol) ? "Administrador" : parsed?.rol || "Cajero";
+              userProfile = { ...parsed, rol: safeRol };
               setPerfil(userProfile);
             } else {
               setPerfil(null);
@@ -325,18 +327,23 @@ export function TenantProvider({ children }: { children: React.ReactNode }) {
           null;
       }
 
-      // Consultar empresa y sucursales
-      let queryEmpresa = supabase.from("empresas").select("*").eq("id", targetEmpresaId || DEFAULT_EMPRESA.id);
-      if (targetEmpresaId) {
-        queryEmpresa = queryEmpresa.eq("id", targetEmpresaId);
-      }
-      const { data: empData } = await queryEmpresa.limit(1).maybeSingle();
+      // Consultar empresa y sucursales solo si hay targetEmpresaId válido
+      const { data: empData } = targetEmpresaId
+        ? await supabase
+            .from("empresas")
+            .select("*")
+            .eq("id", targetEmpresaId)
+            .limit(1)
+            .maybeSingle()
+        : { data: null };
 
-      let querySucursales = supabase.from("sucursales").select("*").order("es_matriz", { ascending: false });
-      if (empData?.id) {
-        querySucursales = querySucursales.eq("empresa_id", empData.id);
-      }
-      const { data: sucData } = await querySucursales;
+      const { data: sucData } = empData?.id
+        ? await supabase
+            .from("sucursales")
+            .select("*")
+            .eq("empresa_id", empData.id)
+            .order("es_matriz", { ascending: false })
+        : { data: [] };
 
       if (empData) {
         const isCovaEmp =

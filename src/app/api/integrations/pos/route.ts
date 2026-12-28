@@ -5,7 +5,9 @@ import { isBillingAdminRole } from "@/lib/stripe";
 import { MercadoPagoPointAdapter } from "@/lib/paymentTerminal";
 import {
   assertTenantWritableServer,
+  getTenantIntegrationSecret,
   isOperationalCashierRole,
+  saveTenantIntegrationSecret,
 } from "@/lib/server/tenantGuard";
 
 function getAdminSupabase() {
@@ -30,12 +32,15 @@ export async function GET() {
 
     const { data: perfil } = await supabase
       .from("perfiles")
-      .select("empresa_id")
+      .select("empresa_id, rol")
       .eq("id", user.id)
       .maybeSingle();
 
     if (!perfil?.empresa_id) {
       return NextResponse.json({ error: "Perfil sin empresa." }, { status: 403 });
+    }
+    if (!isOperationalCashierRole(perfil.rol)) {
+      return NextResponse.json({ error: "Permisos insuficientes." }, { status: 403 });
     }
 
     const { data: integ } = await supabase
@@ -117,23 +122,17 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      const [{ data: integ }, { data: secretRow }] = await Promise.all([
+      const [{ data: integ }, token] = await Promise.all([
         admin
           .from("tenant_integrations")
           .select("estatus, config_publica")
           .eq("empresa_id", perfil.empresa_id)
           .eq("provider", "MERCADO_PAGO_POINT")
           .maybeSingle(),
-        admin
-          .from("tenant_integration_secrets")
-          .select("access_token")
-          .eq("empresa_id", perfil.empresa_id)
-          .eq("provider", "MERCADO_PAGO_POINT")
-          .maybeSingle(),
+        getTenantIntegrationSecret(admin, perfil.empresa_id, "MERCADO_PAGO_POINT"),
       ]);
 
       const cfg = (integ?.config_publica || {}) as { device_id?: string };
-      const token = secretRow?.access_token;
       const targetDevice = isBillingAdminRole(perfil.rol) && body.deviceId ? body.deviceId : cfg.device_id;
 
       if (!token || !targetDevice) {
@@ -187,13 +186,7 @@ export async function POST(req: NextRequest) {
     if (action === "list_devices") {
       let token = String(body.accessToken || "").trim();
       if (!token) {
-        const { data: secretRow } = await admin
-          .from("tenant_integration_secrets")
-          .select("access_token")
-          .eq("empresa_id", perfil.empresa_id)
-          .eq("provider", "MERCADO_PAGO_POINT")
-          .maybeSingle();
-        token = secretRow?.access_token || "";
+        token = (await getTenantIntegrationSecret(admin, perfil.empresa_id, "MERCADO_PAGO_POINT")) || "";
       }
       if (!token) {
         return NextResponse.json({ error: "Ingresa tu Access Token de Mercado Pago." }, { status: 400 });
@@ -233,18 +226,10 @@ export async function POST(req: NextRequest) {
     }
 
     if (accessToken) {
-      await admin.from("tenant_integration_secrets").upsert(
-        {
-          empresa_id: perfil.empresa_id,
-          provider: "MERCADO_PAGO_POINT",
-          access_token: accessToken,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: "empresa_id,provider" }
-      );
+      await saveTenantIntegrationSecret(admin, perfil.empresa_id, "MERCADO_PAGO_POINT", accessToken);
     }
 
-    await admin.from("tenant_integrations").upsert(
+    const { error: integErr } = await admin.from("tenant_integrations").upsert(
       {
         empresa_id: perfil.empresa_id,
         provider: "MERCADO_PAGO_POINT",
@@ -258,6 +243,7 @@ export async function POST(req: NextRequest) {
       },
       { onConflict: "empresa_id,provider" }
     );
+    if (integErr) throw integErr;
 
     return NextResponse.json({ ok: true, deviceId });
   } catch (err: unknown) {

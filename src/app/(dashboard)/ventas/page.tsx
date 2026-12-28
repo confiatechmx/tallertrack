@@ -311,10 +311,10 @@ export default function VentasPipelinePage() {
                                   }),
                                 });
                                 const json = await res.json();
-                                if (json.mode === "META_WABA_CLOUD" && json.sent) {
+                                if (res.ok && json.ok && json.mode === "META_WABA_CLOUD") {
                                   toast.success("Mensaje enviado por WhatsApp Cloud API.");
-                                } else if (json.waMeUrl) {
-                                  window.open(json.waMeUrl, "_blank", "noopener,noreferrer");
+                                } else if (json.waMeUrl || json.fallbackWaMeUrl) {
+                                  window.open(json.waMeUrl || json.fallbackWaMeUrl, "_blank", "noopener,noreferrer");
                                 } else {
                                   const clean = String(opp.cliente?.telefono || "").replace(/\D/g, "");
                                   window.open(`https://wa.me/${clean.startsWith("52") ? clean : `52${clean}`}?text=${encodeURIComponent(msg)}`, "_blank", "noopener,noreferrer");

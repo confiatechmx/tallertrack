@@ -174,7 +174,11 @@ export const ConcurrencyService = {
         };
       }
 
-      return data as unknown as CajaMovimientoResult;
+      const parsed = data as unknown as CajaMovimientoResult & { movimiento_id?: string };
+      return {
+        ...parsed,
+        id: parsed?.id || parsed?.movimiento_id,
+      };
     } catch (err: any) {
       return {
         success: false,

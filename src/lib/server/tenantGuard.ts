@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { decryptSecret, encryptSecret } from "@/lib/server/crypto";
 
 export type TenantWriteGuardResult =
   | { ok: true }
@@ -53,7 +54,7 @@ export async function assertTenantWritableServer(
       .maybeSingle(),
     admin
       .from("tenant_subscriptions")
-      .select("estatus")
+      .select("estatus, gracia_hasta")
       .eq("empresa_id", empresaId)
       .maybeSingle(),
   ]);
@@ -91,7 +92,61 @@ export async function assertTenantWritableServer(
     };
   }
 
+  if (estatusSub === "GRACIA" && sub?.gracia_hasta) {
+    const graceEndMs = new Date(sub.gracia_hasta).getTime();
+    if (!Number.isNaN(graceEndMs) && graceEndMs < Date.now()) {
+      return {
+        ok: false,
+        status: 403,
+        error: "Tu periodo de gracia venció. Actualiza tu método de pago en Configuración → Suscripción para reactivar operaciones.",
+      };
+    }
+  }
+
   return { ok: true };
+}
+
+/**
+ * Retrieves and decrypts a tenant secret from server-only `tenant_integration_secrets`.
+ */
+export async function getTenantIntegrationSecret(
+  admin: SupabaseClient,
+  empresaId: string,
+  provider: string
+): Promise<string | null> {
+  const { data } = await admin
+    .from("tenant_integration_secrets")
+    .select("access_token")
+    .eq("empresa_id", empresaId)
+    .eq("provider", provider)
+    .maybeSingle();
+
+  if (!data?.access_token) return null;
+  return decryptSecret(String(data.access_token));
+}
+
+/**
+ * Encrypts and stores a tenant secret into server-only `tenant_integration_secrets`.
+ */
+export async function saveTenantIntegrationSecret(
+  admin: SupabaseClient,
+  empresaId: string,
+  provider: string,
+  plaintextSecret: string
+): Promise<void> {
+  const encrypted = encryptSecret(plaintextSecret);
+  const { error } = await admin
+    .from("tenant_integration_secrets")
+    .upsert(
+      {
+        empresa_id: empresaId,
+        provider,
+        access_token: encrypted,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: "empresa_id,provider" }
+    );
+  if (error) throw error;
 }
 
 /**
@@ -103,14 +158,7 @@ export async function getFacturapiSecretKey(
   modo: "LIVE" | "TEST"
 ): Promise<string | null> {
   const provider = modo === "LIVE" ? "FACTURAPI_LIVE" : "FACTURAPI_TEST";
-  const { data } = await admin
-    .from("tenant_integration_secrets")
-    .select("access_token")
-    .eq("empresa_id", empresaId)
-    .eq("provider", provider)
-    .maybeSingle();
-
-  return data?.access_token ? String(data.access_token) : null;
+  return getTenantIntegrationSecret(admin, empresaId, provider);
 }
 
 /**
@@ -123,16 +171,5 @@ export async function saveFacturapiSecretKey(
   apiKey: string
 ): Promise<void> {
   const provider = modo === "LIVE" ? "FACTURAPI_LIVE" : "FACTURAPI_TEST";
-  const { error } = await admin
-    .from("tenant_integration_secrets")
-    .upsert(
-      {
-        empresa_id: empresaId,
-        provider,
-        access_token: apiKey,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: "empresa_id,provider" }
-    );
-  if (error) throw error;
+  await saveTenantIntegrationSecret(admin, empresaId, provider, apiKey);
 }

@@ -61,6 +61,7 @@ export const MercadoPagoPointAdapter: PaymentTerminalProvider = {
     try {
       const res = await fetch(`${MP_API_BASE}/point/integration-api/devices`, {
         headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(10_000),
       });
       const json = (await res.json().catch(() => ({}))) as {
         devices?: Array<{
@@ -117,6 +118,7 @@ export const MercadoPagoPointAdapter: PaymentTerminalProvider = {
               print_on_terminal: true,
             },
           }),
+          signal: AbortSignal.timeout(10_000),
         }
       );
 
@@ -152,6 +154,7 @@ export const MercadoPagoPointAdapter: PaymentTerminalProvider = {
         `${MP_API_BASE}/point/integration-api/payment-intents/${encodeURIComponent(intentId)}`,
         {
           headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(10_000),
         }
       );
       const json = (await res.json().catch(() => ({}))) as {
@@ -186,6 +189,7 @@ export const MercadoPagoPointAdapter: PaymentTerminalProvider = {
         {
           method: "DELETE",
           headers: { Authorization: `Bearer ${accessToken}` },
+          signal: AbortSignal.timeout(10_000),
         }
       );
       if (!res.ok) {

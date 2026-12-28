@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import { Database } from "@/types/database.types";
+import { toMexicoDayBoundsIso } from "@/lib/dateMx";
 
 export type AuditLogRow = Database["public"]["Tables"]["audit_logs"]["Row"];
 
@@ -72,11 +73,11 @@ export const auditLogService = {
       }
 
       if (filters.dateFrom) {
-        query = query.gte("created_at", `${filters.dateFrom}T00:00:00Z`);
+        query = query.gte("created_at", toMexicoDayBoundsIso(filters.dateFrom).startIso);
       }
 
       if (filters.dateTo) {
-        query = query.lte("created_at", `${filters.dateTo}T23:59:59Z`);
+        query = query.lte("created_at", toMexicoDayBoundsIso(filters.dateTo).endIso);
       }
 
       if (filters.search && filters.search.trim() !== "") {

@@ -37,6 +37,9 @@ export function MercadoPagoPointBridge({
   const [intentState, setIntentState] = useState<string | null>(null);
   const [checking, setChecking] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const inFlightRef = useRef(false);
+  const consecutiveErrorsRef = useRef(0);
+  const pollStartedAtRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -44,11 +47,13 @@ export function MercadoPagoPointBridge({
       .then((r) => (r.ok ? r.json() : null))
       .then((json) => {
         if (!active || !json) return;
-        const cfg = json.integration?.config_publica || {};
+        const devId = json.deviceId || json.integration?.config_publica?.device_id || "";
+        const devName = json.deviceName || json.integration?.config_publica?.device_name || devId;
+        const status = json.estatus || json.integration?.estatus || "NO_CONFIGURADO";
         setConfig({
-          connected: json.integration?.estatus === "CONECTADO" && Boolean(cfg.device_id),
-          deviceId: cfg.device_id,
-          deviceName: cfg.device_name || cfg.device_id,
+          connected: status === "CONECTADO" && Boolean(devId),
+          deviceId: devId,
+          deviceName: devName,
         });
       })
       .catch(() => {
@@ -73,6 +78,13 @@ export function MercadoPagoPointBridge({
   };
 
   const checkIntentStatus = async (targetIntentId: string, silent = false) => {
+    if (inFlightRef.current) return;
+    if (silent && pollStartedAtRef.current > 0 && Date.now() - pollStartedAtRef.current > 90_000) {
+      stopPolling();
+      toast.warning("Tiempo de espera agotado en Terminal Point. Verifica en la terminal o captura el folio manualmente.");
+      return;
+    }
+    inFlightRef.current = true;
     if (!silent) setChecking(true);
     try {
       const res = await fetch("/api/integrations/pos", {
@@ -82,9 +94,16 @@ export function MercadoPagoPointBridge({
       });
       const json = await res.json();
       if (!res.ok || !json.ok) {
-        if (!silent) toast.error(json.error || "No se pudo consultar la terminal.");
+        consecutiveErrorsRef.current += 1;
+        if (!silent) {
+          toast.error(json.error || "No se pudo consultar la terminal.");
+        } else if (consecutiveErrorsRef.current >= 3) {
+          stopPolling();
+          toast.error("Se perdió comunicación con Mercado Pago Point. Puedes verificar manualmente o capturar el folio.");
+        }
         return;
       }
+      consecutiveErrorsRef.current = 0;
 
       const st = String(json.status || "OPEN").toUpperCase();
       setIntentState(st);
@@ -99,7 +118,14 @@ export function MercadoPagoPointBridge({
         toast.error(`Cobro ${st.toLowerCase()} en la terminal.`);
         setIntentId(null);
       }
+    } catch {
+      consecutiveErrorsRef.current += 1;
+      if (consecutiveErrorsRef.current >= 3) {
+        stopPolling();
+        toast.error("Error de red consultando la terminal Point.");
+      }
     } finally {
+      inFlightRef.current = false;
       if (!silent) setChecking(false);
     }
   };
@@ -133,6 +159,8 @@ export function MercadoPagoPointBridge({
       toast.success("Monto enviado a tu terminal Mercado Pago Point. Pide al cliente acercar su tarjeta.");
 
       stopPolling();
+      consecutiveErrorsRef.current = 0;
+      pollStartedAtRef.current = Date.now();
       pollRef.current = setInterval(() => {
         void checkIntentStatus(json.intentId, true);
       }, 3500);
@@ -147,15 +175,23 @@ export function MercadoPagoPointBridge({
     if (!intentId) return;
     stopPolling();
     try {
-      await fetch("/api/integrations/pos", {
+      const res = await fetch("/api/integrations/pos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "cancel_intent", intentId }),
       });
-      toast.info("Cobro cancelado en la terminal.");
-    } finally {
-      setIntentId(null);
-      setIntentState(null);
+      const json = await res.json().catch(() => ({}));
+      if (res.ok && json.ok) {
+        toast.info("Cobro cancelado en la terminal.");
+        setIntentId(null);
+        setIntentState(null);
+      } else {
+        toast.warning(
+          json.error || "No se pudo confirmar la cancelación en la terminal física. Cancela manualmente en el dispositivo Point."
+        );
+      }
+    } catch {
+      toast.warning("Error de red al cancelar. Verifica y cancela manualmente en la terminal Point.");
     }
   };
 

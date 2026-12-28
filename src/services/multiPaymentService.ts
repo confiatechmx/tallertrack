@@ -103,17 +103,25 @@ export const MultiPaymentService = {
     message?: string;
   }> {
     try {
-      const cleanVendedorId =
-        params.vendedorId === "admin-demo-id" || !params.vendedorId
-          ? "b001bc99-9c0b-4ef8-bb6d-6bb9bd380e51"
-          : params.vendedorId;
+      let cleanVendedorId: string | null =
+        params.vendedorId && params.vendedorId !== "admin-demo-id"
+          ? params.vendedorId
+          : null;
+      if (!cleanVendedorId && typeof supabase.auth?.getUser === "function") {
+        try {
+          const { data: authData } = await supabase.auth.getUser();
+          cleanVendedorId = authData?.user?.id || null;
+        } catch {
+          cleanVendedorId = null;
+        }
+      }
 
       const formattedPagos = formatSplitPagos(params.pagos);
 
       const { data, error } = await supabase.rpc("fn_registrar_venta_multi_pago", {
         p_cliente_id: params.clienteId,
         p_vehiculo_id: params.vehiculoId,
-        p_vendedor_id: cleanVendedorId,
+        p_vendedor_id: cleanVendedorId as string,
         p_sucursal_id: params.sucursalId || undefined,
         p_items: params.items,
         p_pagos: formattedPagos,

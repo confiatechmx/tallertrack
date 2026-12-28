@@ -55,21 +55,23 @@ export const InsumosKitsService = {
   },
 
   async reabastecerInsumo(
-    empresaId: string,
+    _empresaId: string,
     insumoId: string,
     cantidadSumar: number,
-    stockActual: number
+    _stockActual?: number
   ): Promise<{ nuevoStock: number | null; error: string | null }> {
     if (cantidadSumar <= 0) return { nuevoStock: null, error: "Cantidad debe ser mayor a 0." };
     const supabase = createClient();
-    const nuevoStock = Math.round((stockActual + cantidadSumar) * 1000) / 1000;
-    const { error } = await supabase
-      .from("inventario_insumos")
-      .update({ stock_actual: nuevoStock, updated_at: new Date().toISOString() })
-      .eq("id", insumoId)
-      .eq("empresa_id", empresaId);
+    const { data, error } = await supabase.rpc("fn_reabastecer_insumo", {
+      p_insumo_id: insumoId,
+      p_cantidad: cantidadSumar,
+    });
     if (error) return { nuevoStock: null, error: error.message };
-    return { nuevoStock, error: null };
+    const res = data as { success?: boolean; nuevo_stock?: number; message?: string } | null;
+    if (!res?.success) {
+      return { nuevoStock: null, error: res?.message || "No se pudo reabastecer el insumo." };
+    }
+    return { nuevoStock: Number(res.nuevo_stock ?? 0), error: null };
   },
 
   async despacharValeConPin(params: {

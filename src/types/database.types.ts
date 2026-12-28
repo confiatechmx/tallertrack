@@ -2781,6 +2781,7 @@ export type Database = {
           external_transaction_id: string | null
           fecha_pago: string
           id: string
+          idempotency_key: string | null
           metodo_detalle: string | null
           monto_neto: number | null
           monto_total: number
@@ -2807,6 +2808,7 @@ export type Database = {
           external_transaction_id?: string | null
           fecha_pago?: string
           id?: string
+          idempotency_key?: string | null
           metodo_detalle?: string | null
           monto_neto?: number | null
           monto_total: number
@@ -2832,6 +2834,7 @@ export type Database = {
           external_transaction_id?: string | null
           fecha_pago?: string
           id?: string
+          idempotency_key?: string | null
           metodo_detalle?: string | null
           monto_neto?: number | null
           monto_total?: number
@@ -4586,6 +4589,10 @@ export type Database = {
         }
         Returns: Json
       }
+      fn_anular_pago_orden: {
+        Args: { p_motivo?: string; p_pago_id: string }
+        Returns: Json
+      }
       fn_asegurar_cliente_publico_general: {
         Args: { p_empresa_id: string }
         Returns: string
@@ -4696,6 +4703,10 @@ export type Database = {
           telefono: string
         }[]
       }
+      fn_reabastecer_insumo: {
+        Args: { p_cantidad: number; p_insumo_id: string }
+        Returns: Json
+      }
       fn_registrar_abono_multi_ticket: {
         Args: {
           p_caja_fondo_id?: string
@@ -4711,62 +4722,36 @@ export type Database = {
         }
         Returns: Json
       }
-      fn_registrar_movimiento_caja:
-        | {
-            Args: {
-              p_concepto: string
-              p_idempotency_key?: string
-              p_metodo?: string
-              p_monto: number
-              p_responsable?: string
-              p_sucursal_id?: string
-              p_tipo: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_caja_fondo_id?: string
-              p_caja_turno_id?: string
-              p_concepto: string
-              p_idempotency_key?: string
-              p_metodo?: string
-              p_monto: number
-              p_responsable?: string
-              p_sucursal_id?: string
-              p_tipo: string
-            }
-            Returns: Json
-          }
+      fn_registrar_movimiento_caja: {
+        Args: {
+          p_caja_fondo_id?: string
+          p_caja_turno_id?: string
+          p_concepto: string
+          p_idempotency_key?: string
+          p_metodo?: string
+          p_monto: number
+          p_responsable?: string
+          p_sucursal_id?: string
+          p_tipo: string
+        }
+        Returns: Json
+      }
       fn_registrar_pagos_orden_multi: {
         Args: { p_orden_id: string; p_pagos: Json; p_sucursal_id?: string }
         Returns: Json
       }
-      fn_registrar_venta_multi_pago:
-        | {
-            Args: {
-              p_cliente_id: string
-              p_items: Json
-              p_pagos: Json
-              p_servicios_adicionales?: Json
-              p_sucursal_id?: string
-              p_vehiculo_id: string
-              p_vendedor_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_cliente_id: string
-              p_items: Json
-              p_pagos: Json
-              p_servicios_adicionales?: Json
-              p_sucursal_id: string
-              p_vehiculo_id: string
-              p_vendedor_id: string
-            }
-            Returns: Json
-          }
+      fn_registrar_venta_multi_pago: {
+        Args: {
+          p_cliente_id: string
+          p_items?: Json
+          p_pagos?: Json
+          p_servicios_adicionales?: Json
+          p_sucursal_id?: string
+          p_vehiculo_id: string
+          p_vendedor_id: string
+        }
+        Returns: Json
+      }
       fn_reset_password_usuario_tenant: {
         Args: { p_new_password: string; p_user_id: string }
         Returns: Json

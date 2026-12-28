@@ -10,7 +10,7 @@ import {
   type ReglaRecordatorioConfig,
   type TrabajoDiferidoRecordatorio,
 } from "@/lib/recordatoriosEngine";
-import { assertTenantWritableServer } from "@/lib/server/tenantGuard";
+import { assertTenantWritableServer, getTenantIntegrationSecret } from "@/lib/server/tenantGuard";
 import { sendMetaWabaTemplateMessage } from "@/lib/whatsappDual";
 
 export interface TenantReminderRunResult {
@@ -73,7 +73,7 @@ export async function runRemindersForTenant(
     { data: empresaRow },
     { data: reglasRows },
     { data: wabaInteg },
-    { data: wabaSecret },
+    wabaAccessToken,
   ] = await Promise.all([
     admin
       .from("empresas")
@@ -90,12 +90,7 @@ export async function runRemindersForTenant(
       .eq("empresa_id", empresaId)
       .eq("provider", "WHATSAPP_WABA")
       .maybeSingle(),
-    admin
-      .from("tenant_integration_secrets")
-      .select("access_token")
-      .eq("empresa_id", empresaId)
-      .eq("provider", "WHATSAPP_WABA")
-      .maybeSingle(),
+    getTenantIntegrationSecret(admin, empresaId, "WHATSAPP_WABA"),
   ]);
 
   const tallerNombre = String(empresaRow?.nombre_comercial || "tu taller");
@@ -103,7 +98,7 @@ export async function runRemindersForTenant(
   const hasWaba =
     wabaInteg?.estatus === "CONECTADO" &&
     Boolean(wabaCfg.phone_number_id) &&
-    Boolean(wabaSecret?.access_token);
+    Boolean(wabaAccessToken);
   const mode: "META_WABA_CLOUD" | "WA_ME_MANUAL" = hasWaba
     ? "META_WABA_CLOUD"
     : "WA_ME_MANUAL";
@@ -323,7 +318,7 @@ export async function runRemindersForTenant(
       dispatchWaba &&
       Boolean(cand.waba_template_name) &&
       Boolean(wabaCfg.phone_number_id) &&
-      Boolean(wabaSecret?.access_token);
+      Boolean(wabaAccessToken);
 
     // 3) CLAIM-FIRST atómico: reservar en DB ANTES de llamar a Meta WABA
     const { data: claimed, error: claimErr } = await admin
@@ -356,10 +351,10 @@ export async function runRemindersForTenant(
 
     enqueued++;
 
-    if (canAutoSendWaba && wabaCfg.phone_number_id && wabaSecret?.access_token && cand.waba_template_name) {
+    if (canAutoSendWaba && wabaCfg.phone_number_id && wabaAccessToken && cand.waba_template_name) {
       const sent = await sendMetaWabaTemplateMessage({
         phoneNumberId: wabaCfg.phone_number_id,
-        accessToken: wabaSecret.access_token,
+        accessToken: wabaAccessToken,
         toPhone: cand.telefono,
         templateName: cand.waba_template_name,
         languageCode: cand.waba_template_lang || "es_MX",
