@@ -7,16 +7,16 @@ export async function GET() {
   const startedAt = Date.now();
   try {
     const supabase = await createClient();
-    const { error } = await supabase
-      .from("tenant_domains")
-      .select("id", { head: true, count: "exact" })
-      .limit(1);
+    const { error } = await supabase.rpc("fn_get_public_tenant_branding", {
+      p_domain: "tallertrack.com",
+      p_subdomain: "",
+    });
 
     const latencyMs = Date.now() - startedAt;
 
     if (error) {
       return NextResponse.json(
-        { ok: false, status: "degraded", db: "error", latencyMs, error: error.message },
+        { ok: false, status: "degraded", db: "error", latencyMs },
         { status: 503 }
       );
     }
@@ -25,10 +25,9 @@ export async function GET() {
       { ok: true, status: "healthy", db: "ok", latencyMs, timestamp: new Date().toISOString() },
       { status: 200 }
     );
-  } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "unknown_error";
+  } catch {
     return NextResponse.json(
-      { ok: false, status: "unhealthy", latencyMs: Date.now() - startedAt, error: message },
+      { ok: false, status: "unhealthy", latencyMs: Date.now() - startedAt },
       { status: 503 }
     );
   }

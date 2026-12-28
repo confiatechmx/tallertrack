@@ -259,12 +259,16 @@ export function resolveSafeBillingOrigin(rawOrigin: string | null): string {
   try {
     const parsed = new URL(rawOrigin);
     const host = parsed.hostname.toLowerCase();
+    const vercelHost = process.env.VERCEL_URL?.trim().toLowerCase();
+    const isAllowedPreview =
+      (process.env.NODE_ENV !== "production" && host.endsWith(".vercel.app")) ||
+      (vercelHost && host === vercelHost);
     if (
       host === "localhost" ||
       host.endsWith(".localhost") ||
       host === "tallertrack.com" ||
       host.endsWith(".tallertrack.com") ||
-      host.endsWith(".vercel.app")
+      isAllowedPreview
     ) {
       return parsed.origin;
     }

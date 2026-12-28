@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getWhatsAppStatus, scanSixMonthReminders, logoutWhatsApp } from '@/lib/whatsapp';
 import { createClient } from '@/lib/supabase/server';
+import { createClient as createAdminClient } from '@supabase/supabase-js';
+import { assertTenantWritableServer, isTenantAdminRole } from '@/lib/server/tenantGuard';
 
 async function requireAuthenticatedTenant() {
   const supabase = await createClient();
@@ -48,6 +50,20 @@ export async function POST(request: Request) {
     if ('error' in auth) return auth.error;
 
     const { supabase, perfil } = auth;
+    if (!isTenantAdminRole(perfil.rol)) {
+      return NextResponse.json({ error: 'Permisos insuficientes' }, { status: 403 });
+    }
+
+    const serviceUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (serviceUrl && serviceKey) {
+      const admin = createAdminClient(serviceUrl, serviceKey, { auth: { persistSession: false } });
+      const writeCheck = await assertTenantWritableServer(admin, perfil.empresa_id);
+      if (!writeCheck.ok) {
+        return NextResponse.json({ error: writeCheck.error }, { status: writeCheck.status });
+      }
+    }
+
     const body = await request.json().catch(() => ({}));
     const { action, ruleId, active } = body as {
       action?: string;
@@ -78,25 +94,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, data });
     }
 
-    const rolUpper = String(perfil.rol || '').toUpperCase();
-    const isAdminOrOwner =
-      rolUpper === 'ADMIN' ||
-      rolUpper === 'OWNER' ||
-      rolUpper === 'SUPERADMIN' ||
-      rolUpper === 'DUENO';
-
     if (action === 'force_cron') {
-      if (!isAdminOrOwner) {
-        return NextResponse.json({ error: 'Permisos insuficientes' }, { status: 403 });
-      }
       const enqueuedCount = await scanSixMonthReminders(true);
       return NextResponse.json({ success: true, enqueuedCount });
     }
 
     if (action === 'logout') {
-      if (!isAdminOrOwner) {
-        return NextResponse.json({ error: 'Permisos insuficientes' }, { status: 403 });
-      }
       const result = await logoutWhatsApp();
       if (result.success) {
         return NextResponse.json({ success: true });

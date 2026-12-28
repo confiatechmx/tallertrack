@@ -4711,33 +4711,20 @@ export type Database = {
         }
         Returns: Json
       }
-      fn_registrar_movimiento_caja:
-        | {
-            Args: {
-              p_concepto: string
-              p_idempotency_key?: string
-              p_metodo?: string
-              p_monto: number
-              p_responsable?: string
-              p_sucursal_id?: string
-              p_tipo: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_caja_fondo_id?: string
-              p_caja_turno_id?: string
-              p_concepto: string
-              p_idempotency_key?: string
-              p_metodo?: string
-              p_monto: number
-              p_responsable?: string
-              p_sucursal_id?: string
-              p_tipo: string
-            }
-            Returns: Json
-          }
+      fn_registrar_movimiento_caja: {
+        Args: {
+          p_caja_fondo_id?: string
+          p_caja_turno_id?: string
+          p_concepto: string
+          p_idempotency_key?: string
+          p_metodo?: string
+          p_monto: number
+          p_responsable?: string
+          p_sucursal_id?: string
+          p_tipo: string
+        }
+        Returns: Json
+      }
       fn_registrar_pagos_orden_multi: {
         Args: { p_orden_id: string; p_pagos: Json; p_sucursal_id?: string }
         Returns: Json

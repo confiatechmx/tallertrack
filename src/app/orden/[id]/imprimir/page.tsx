@@ -46,14 +46,10 @@ export default function StandaloneOrderPrintPage() {
 
     try {
       const supabase = createClient();
-      const [{ data: rpcData, error: rpcErr }, { data: difData }] = await Promise.all([
-        supabase.rpc("obtener_orden_portal_publico", { p_orden_id: orderId }),
-        supabase
-          .from("trabajos_diferidos")
-          .select("*")
-          .eq("orden_origen_id", orderId)
-          .order("created_at", { ascending: false }),
-      ]);
+      const { data: rpcData, error: rpcErr } = await supabase.rpc(
+        "obtener_orden_portal_publico",
+        { p_orden_id: orderId }
+      );
 
       if (rpcErr) {
         throw new Error(rpcErr.message);
@@ -77,7 +73,7 @@ export default function StandaloneOrderPrintPage() {
         dvi: portal.dvi || [],
         fotos_inspeccion: portal.fotos_inspeccion || [],
         pagos: portal.pagos || [],
-        trabajos_diferidos: difData || [],
+        trabajos_diferidos: portal.trabajos_diferidos || [],
       };
 
       setOrderData(combined);

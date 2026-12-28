@@ -26,10 +26,11 @@ import {
 } from "lucide-react";
 import { useTenant } from "@/context/TenantContext";
 import TenantBrandLogo from "@/components/brand/TenantBrandLogo";
+import { canRoleAccessPath } from "@/lib/rbac";
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { empresa, isSuperAdmin } = useTenant();
+  const { empresa, perfil, isSuperAdmin } = useTenant();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [logoError, setLogoError] = useState(false);
@@ -43,7 +44,7 @@ export function Sidebar() {
     { href: "/caja", label: "Caja POS", icon: Receipt },
     { href: "/clientes", label: "Clientes", icon: Contact },
     { href: "/resumen", label: "Resumen", icon: LayoutDashboard },
-  ];
+  ].filter((item) => !perfil?.rol || canRoleAccessPath(perfil.rol, item.href));
 
   // 2. Catálogos, Stock & CRM
   const catalogAndStockItems = [
@@ -52,7 +53,7 @@ export function Sidebar() {
     { href: "/proveedores", label: "Proveedores", icon: Building2 },
     { href: "/ventas", label: "Ventas & CRM", icon: Target },
     { href: "/mensajes", label: "WhatsApp", icon: MessageSquare },
-  ];
+  ].filter((item) => !perfil?.rol || canRoleAccessPath(perfil.rol, item.href));
 
   // 3. Análisis & Sistema
   const systemItems = [
@@ -60,7 +61,7 @@ export function Sidebar() {
     { href: "/auditoria", label: "Bitácora", icon: ShieldAlert },
     { href: "/configuracion", label: "Configuración", icon: Settings },
     ...(isSuperAdmin ? [{ href: "/hq", label: "Control HQ", icon: ShieldCheck }] : []),
-  ];
+  ].filter((item) => !perfil?.rol || canRoleAccessPath(perfil.rol, item.href));
 
   const brandName = empresa?.nombre_comercial || "TallerTrack";
 
