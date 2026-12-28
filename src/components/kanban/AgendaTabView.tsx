@@ -15,6 +15,7 @@ import {
   Plus,
   RefreshCw,
   User,
+  UserPlus,
   Wrench,
   X,
 } from "lucide-react";
@@ -31,12 +32,26 @@ import {
   isPendingAppointmentForKanban,
 } from "@/lib/agendaEngine";
 import { getMexicoDateYmd, parseDateOnlyLocal } from "@/lib/dateMx";
+import { DatePicker } from "@/components/ui/DatePicker";
+import { Combobox } from "@/components/ui/Combobox";
+import { CustomSelect } from "@/components/ui/Select";
 
 interface AgendaTabViewProps {
   onOpenOrder: (orderId: string) => void;
   onDataChanged: () => void;
   externalOpenDrawerSignal?: number;
 }
+
+const TIME_SLOTS = Array.from({ length: 28 }, (_, idx) => {
+  const totalMin = 7 * 60 + idx * 30; // 07:00 a 20:30 cada 30 min
+  const hh = Math.floor(totalMin / 60);
+  const mm = totalMin % 60;
+  const value = `${String(hh).padStart(2, "0")}:${String(mm).padStart(2, "0")}`;
+  const period = hh >= 12 ? "PM" : "AM";
+  const h12 = hh % 12 === 0 ? 12 : hh % 12;
+  const label = `${String(h12).padStart(2, "0")}:${String(mm).padStart(2, "0")} ${period}`;
+  return { value, label, keywords: `${value} ${label} ${h12}` };
+});
 
 function addDaysYmd(baseYmd: string, days: number): string {
   const dt = parseDateOnlyLocal(baseYmd);
@@ -94,6 +109,15 @@ export function AgendaTabView({
   const [kitId, setKitId] = useState("");
   const [notas, setNotas] = useState("");
   const [saving, setSaving] = useState(false);
+
+  // Inline quick-create cliente (sin modales anidados)
+  const [creatingQuickClient, setCreatingQuickClient] = useState(false);
+  const [quickClientName, setQuickClientName] = useState("");
+  const [quickClientPhone, setQuickClientPhone] = useState("");
+  const [quickVehMarca, setQuickVehMarca] = useState("");
+  const [quickVehModelo, setQuickVehModelo] = useState("");
+  const [quickVehPlacas, setQuickVehPlacas] = useState("");
+  const [savingQuickClient, setSavingQuickClient] = useState(false);
 
   useEffect(() => {
     if (externalOpenDrawerSignal > 0) {
@@ -185,6 +209,66 @@ export function AgendaTabView({
       }),
     [citas, candidateFechaIso, duracionMin, bahiaRampa]
   );
+
+  const handleSaveQuickClient = async () => {
+    if (!empresa?.id || !quickClientName.trim()) {
+      toast.error("Escribe el nombre del cliente nuevo.");
+      return;
+    }
+    setSavingQuickClient(true);
+    try {
+      const supabase = createClient();
+      const { data: newClient, error: cliErr } = await supabase
+        .from("clientes")
+        .insert({
+          empresa_id: empresa.id,
+          nombre: quickClientName.trim(),
+          telefono: quickClientPhone.trim() || null,
+        })
+        .select("id, nombre, telefono")
+        .single();
+
+      if (cliErr || !newClient) {
+        toast.error(cliErr?.message || "No se pudo crear el cliente.");
+        return;
+      }
+
+      let createdVehId = "";
+      if (quickVehMarca.trim() || quickVehModelo.trim() || quickVehPlacas.trim()) {
+        const { data: newVeh, error: vehErr } = await supabase
+          .from("vehiculos")
+          .insert({
+            empresa_id: empresa.id,
+            cliente_id: newClient.id,
+            marca: quickVehMarca.trim() || "Por definir",
+            modelo: quickVehModelo.trim() || "General",
+            placas: quickVehPlacas.trim().toUpperCase() || null,
+          })
+          .select("id, cliente_id, marca, modelo, placas")
+          .single();
+
+        if (!vehErr && newVeh) {
+          createdVehId = newVeh.id;
+          setVehiculos((prev) => [newVeh, ...prev]);
+        }
+      }
+
+      setClientes((prev) =>
+        [...prev, newClient].sort((a, b) => a.nombre.localeCompare(b.nombre))
+      );
+      setClienteId(newClient.id);
+      setVehiculoId(createdVehId);
+      setCreatingQuickClient(false);
+      setQuickClientName("");
+      setQuickClientPhone("");
+      setQuickVehMarca("");
+      setQuickVehModelo("");
+      setQuickVehPlacas("");
+      toast.success(`Cliente "${newClient.nombre}" creado y seleccionado.`);
+    } finally {
+      setSavingQuickClient(false);
+    }
+  };
 
   const handleCreateCita = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -326,7 +410,6 @@ export function AgendaTabView({
     onDataChanged();
   };
 
-  // Agrupar cronológicamente por día MX
   const citasByDay = useMemo(() => {
     const groups = new Map<string, CitaConRelaciones[]>();
     for (const cita of citas) {
@@ -343,7 +426,7 @@ export function AgendaTabView({
 
   return (
     <div className="flex-1 flex flex-col gap-4 pb-6">
-      {/* Barra de fecha simple */}
+      {/* Barra de fecha simple con identidad TallerTrack */}
       <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 shadow-2xs">
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex items-center rounded-lg bg-slate-100 p-0.5 border border-slate-200">
@@ -388,14 +471,18 @@ export function AgendaTabView({
             </button>
           </div>
 
-          <input
-            type="date"
+          <DatePicker
             value={selectedDate}
-            onChange={(e) => {
-              setSelectedDate(e.target.value);
-              setViewRange("DAY");
+            onChange={(val) => {
+              if (val) {
+                setSelectedDate(val);
+                setViewRange("DAY");
+              }
             }}
-            className="min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-mono font-bold text-slate-800"
+            clearable={false}
+            variant="compact"
+            triggerClassName="min-h-[38px] border-slate-300 text-xs font-bold"
+            ariaLabel="Fecha de agenda"
           />
 
           <button
@@ -657,90 +744,193 @@ export function AgendaTabView({
               onSubmit={handleCreateCita}
               className="flex-1 overflow-y-auto p-5 space-y-4"
             >
+              {/* Cliente: Combobox buscable + alta rápida inline */}
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Cliente *
-                </label>
-                <select
-                  required
-                  value={clienteId}
-                  onChange={(e) => {
-                    setClienteId(e.target.value);
-                    setVehiculoId("");
-                  }}
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-                >
-                  <option value="">Seleccionar cliente...</option>
-                  {clientes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nombre} {c.telefono ? `(${c.telefono})` : ""}
-                    </option>
-                  ))}
-                </select>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-bold text-slate-700">
+                    Cliente *
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setCreatingQuickClient((v) => !v)}
+                    className="inline-flex items-center gap-1 text-[11px] font-bold text-blue-600 hover:text-blue-700 cursor-pointer"
+                  >
+                    <UserPlus size={12} />
+                    {creatingQuickClient ? "Cancelar alta rápida" : "+ Nuevo cliente"}
+                  </button>
+                </div>
+
+                {!creatingQuickClient ? (
+                  <Combobox
+                    value={clienteId}
+                    onChange={(val) => {
+                      setClienteId(val);
+                      setVehiculoId("");
+                    }}
+                    options={clientes.map((c) => ({
+                      value: c.id,
+                      label: c.nombre,
+                      description: c.telefono || undefined,
+                      keywords: `${c.nombre} ${c.telefono || ""}`,
+                    }))}
+                    placeholder="Buscar cliente por nombre o teléfono..."
+                    searchPlaceholder="Escribe nombre o teléfono..."
+                    emptyMessage="No se encontró el cliente"
+                    variant="touch"
+                    triggerClassName="w-full"
+                    actionFooter={
+                      <button
+                        type="button"
+                        onClick={() => setCreatingQuickClient(true)}
+                        className="w-full flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <UserPlus size={13} />
+                        Crear cliente nuevo
+                      </button>
+                    }
+                  />
+                ) : (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-3.5 space-y-2.5">
+                    <div className="text-xs font-bold text-blue-900 flex items-center gap-1.5">
+                      <UserPlus size={14} className="text-blue-600" />
+                      Alta rápida de cliente nuevo
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <input
+                        type="text"
+                        value={quickClientName}
+                        onChange={(e) => setQuickClientName(e.target.value)}
+                        placeholder="Nombre completo *"
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                      />
+                      <input
+                        type="tel"
+                        value={quickClientPhone}
+                        onChange={(e) => setQuickClientPhone(e.target.value)}
+                        placeholder="Teléfono / WhatsApp"
+                        className="w-full min-h-[42px] rounded-xl border border-slate-300 bg-white px-3 text-sm"
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <input
+                        type="text"
+                        value={quickVehMarca}
+                        onChange={(e) => setQuickVehMarca(e.target.value)}
+                        placeholder="Marca (opc.)"
+                        className="w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={quickVehModelo}
+                        onChange={(e) => setQuickVehModelo(e.target.value)}
+                        placeholder="Modelo (opc.)"
+                        className="w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
+                      />
+                      <input
+                        type="text"
+                        value={quickVehPlacas}
+                        onChange={(e) => setQuickVehPlacas(e.target.value)}
+                        placeholder="Placas (opc.)"
+                        className="w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2.5 text-xs uppercase font-mono"
+                      />
+                    </div>
+                    <div className="flex justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setCreatingQuickClient(false)}
+                        className="min-h-[36px] px-3 rounded-lg border border-slate-200 bg-white text-xs font-bold text-slate-600 cursor-pointer"
+                      >
+                        Cancelar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={savingQuickClient}
+                        onClick={() => void handleSaveQuickClient()}
+                        className="min-h-[36px] px-3.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        {savingQuickClient && <Loader2 size={13} className="animate-spin" />}
+                        Guardar y seleccionar
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
+              {/* Vehículo */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Vehículo (opcional)
                 </label>
-                <select
+                <CustomSelect
                   value={vehiculoId}
-                  onChange={(e) => setVehiculoId(e.target.value)}
+                  onChange={setVehiculoId}
                   disabled={!clienteId}
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white disabled:bg-slate-50"
-                >
-                  <option value="">Por confirmar al llegar</option>
-                  {vehiculosDelCliente.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.marca} {v.modelo} {v.placas ? `· ${v.placas}` : ""}
-                    </option>
-                  ))}
-                </select>
+                  options={[
+                    { value: "", label: "Por confirmar al llegar" },
+                    ...vehiculosDelCliente.map((v) => ({
+                      value: v.id,
+                      label: `${v.marca} ${v.modelo}${v.placas ? ` · ${v.placas}` : ""}`,
+                    })),
+                  ]}
+                  placeholder="Por confirmar al llegar"
+                  variant="touch"
+                  triggerClassName="w-full"
+                />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              {/* Fecha, Hora y Duración con identidad TallerTrack */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Fecha *
                   </label>
-                  <input
-                    type="date"
-                    required
+                  <DatePicker
                     value={fechaForm}
-                    onChange={(e) => setFechaForm(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-xs font-mono font-bold"
+                    onChange={(val) => {
+                      if (val) setFechaForm(val);
+                    }}
+                    clearable={false}
+                    variant="touch"
+                    triggerClassName="w-full"
+                    ariaLabel="Fecha de la cita"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Hora *
                   </label>
-                  <input
-                    type="time"
-                    required
+                  <Combobox
                     value={horaCita}
-                    onChange={(e) => setHoraCita(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm font-mono"
+                    onChange={setHoraCita}
+                    options={TIME_SLOTS}
+                    placeholder="Hora..."
+                    searchPlaceholder="Ej. 9:30 o 14:00..."
+                    variant="touch"
+                    triggerClassName="w-full font-mono"
+                    ariaLabel="Hora de la cita"
                   />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Duración
                   </label>
-                  <select
+                  <CustomSelect
                     value={duracionMin}
-                    onChange={(e) => setDuracionMin(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-2.5 text-sm bg-white"
-                  >
-                    <option value="30">30 min</option>
-                    <option value="60">1 hora</option>
-                    <option value="90">1.5 hrs</option>
-                    <option value="120">2 hrs</option>
-                    <option value="180">3 hrs</option>
-                  </select>
+                    onChange={setDuracionMin}
+                    options={[
+                      { value: "30", label: "30 min" },
+                      { value: "60", label: "1 hora" },
+                      { value: "90", label: "1.5 hrs" },
+                      { value: "120", label: "2 hrs" },
+                      { value: "180", label: "3 hrs" },
+                    ]}
+                    variant="touch"
+                    triggerClassName="w-full"
+                  />
                 </div>
               </div>
 
+              {/* Motivo */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
                   Motivo / Servicio solicitado *
@@ -751,44 +941,41 @@ export function AgendaTabView({
                   value={motivo}
                   onChange={(e) => setMotivo(e.target.value)}
                   placeholder="Ej. Afinación mayor, cambio de balatas, alineación y balanceo"
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm"
+                  className="w-full min-h-[48px] rounded-xl border border-zinc-200 px-3.5 text-sm text-zinc-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              {/* Bahía (opcional) y Técnico (opcional) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Bahía / Rampa (opcional)
                   </label>
-                  <select
+                  <CustomSelect
                     value={bahiaRampa}
-                    onChange={(e) => setBahiaRampa(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-                  >
-                    <option value="">Sin asignar</option>
-                    {bahias.map((b) => (
-                      <option key={b} value={b}>
-                        {b}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setBahiaRampa}
+                    options={[
+                      { value: "", label: "Sin asignar (al llegar)" },
+                      ...bahias.map((b) => ({ value: b, label: b })),
+                    ]}
+                    variant="touch"
+                    triggerClassName="w-full"
+                  />
                 </div>
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
                     Técnico (opcional)
                   </label>
-                  <select
+                  <CustomSelect
                     value={mecanicoId}
-                    onChange={(e) => setMecanicoId(e.target.value)}
-                    className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-                  >
-                    <option value="">Por asignar</option>
-                    {mecanicos.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.nombre}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setMecanicoId}
+                    options={[
+                      { value: "", label: "Por asignar" },
+                      ...mecanicos.map((m) => ({ value: m.id, label: m.nombre })),
+                    ]}
+                    variant="touch"
+                    triggerClassName="w-full"
+                  />
                 </div>
               </div>
 
@@ -797,32 +984,39 @@ export function AgendaTabView({
                   <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
                   <span>
                     <strong>Empalme detectado:</strong> Ya existe otra cita en{" "}
-                    <strong>{bahiaRampa}</strong> a esa hora. Puedes elegir otra bahía u horario,
-                    o continuar si es sobre-cupo autorizado.
+                    <strong>{bahiaRampa}</strong> a esa hora. Puedes dejar la bahía sin asignar,
+                    elegir otra u continuar si es sobre-cupo autorizado.
                   </span>
                 </div>
               )}
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Kit de Servicio pre-cargado (opcional)
-                </label>
-                <select
-                  value={kitId}
-                  onChange={(e) => setKitId(e.target.value)}
-                  className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3 text-sm bg-white"
-                >
-                  <option value="">Ninguno</option>
-                  {kits.map((k) => (
-                    <option key={k.id} value={k.id}>
-                      {k.nombre}
-                      {k.precio_paquete_sugerido
-                        ? ` ($${Number(k.precio_paquete_sugerido).toLocaleString("es-MX")})`
-                        : ""}
-                    </option>
-                  ))}
-                </select>
-              </div>
+              {/* Kit de servicio: solo mostrar si el taller tiene kits configurados */}
+              {kits.length > 0 && (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Paquete / Kit de Servicio (opcional)
+                  </label>
+                  <CustomSelect
+                    value={kitId}
+                    onChange={setKitId}
+                    options={[
+                      { value: "", label: "Ninguno" },
+                      ...kits.map((k) => ({
+                        value: k.id,
+                        label: k.nombre,
+                        description: k.precio_paquete_sugerido
+                          ? `$${Number(k.precio_paquete_sugerido).toLocaleString("es-MX")}`
+                          : undefined,
+                      })),
+                    ]}
+                    variant="touch"
+                    triggerClassName="w-full"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Si eliges un paquete, sus servicios y refacciones se cargan automáticamente a la orden al recibir el vehículo.
+                  </p>
+                </div>
+              )}
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -833,7 +1027,7 @@ export function AgendaTabView({
                   value={notas}
                   onChange={(e) => setNotas(e.target.value)}
                   placeholder="Indicaciones especiales del cliente..."
-                  className="w-full rounded-xl border border-slate-300 p-3 text-sm"
+                  className="w-full rounded-xl border border-zinc-200 p-3 text-sm text-zinc-900 shadow-xs focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
 
