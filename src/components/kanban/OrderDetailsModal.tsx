@@ -19,6 +19,7 @@ import {
   type BuyoutReturnTarget,
 } from "./order-details/BuyoutReturnDrawer";
 import { ApplyKitAndSuppliesBar } from "./order-details/ApplyKitAndSuppliesBar";
+import { OrderGarantiaMaquilaSection } from "./order-details/OrderGarantiaMaquilaSection";
 import { AuditTimeline } from "@/components/audit/AuditTimeline";
 import {
   ENABLE_PROMO_AND_CARD_DIFF_PRICING,
@@ -4185,6 +4186,20 @@ export function OrderDetailsModal({
                 laborSubtotal={subtotalServicios}
                 existingParts={activeParts}
                 onApplied={async () => {
+                  await loadWorkspaceData();
+                  onUpdate();
+                }}
+              />
+
+              {/* Garantías / Retrabajos (Comebacks) y Control de Maquila Externa */}
+              <OrderGarantiaMaquilaSection
+                empresaId={order.empresa_id || empresa?.id || ""}
+                sucursalId={order.sucursal_id || sucursalActiva?.id || null}
+                usuarioId={perfil?.id || null}
+                order={order}
+                mechanics={mechanics}
+                orderCompras={orderCompras}
+                onRefreshOrder={async () => {
                   await loadWorkspaceData();
                   onUpdate();
                 }}

@@ -2218,19 +2218,125 @@ export type Database = {
           },
         ]
       }
+      ordenes_maquila_externa: {
+        Row: {
+          cargado_a_orden: boolean
+          costo_maquila: number
+          created_at: string
+          created_by: string | null
+          empresa_id: string
+          estatus: string
+          fecha_envio: string
+          fecha_promesa: string | null
+          fecha_recepcion: string | null
+          id: string
+          notas: string | null
+          orden_servicio_id: string
+          pieza_descripcion: string
+          precio_cliente: number
+          proveedor_id: string | null
+          sucursal_id: string | null
+          taller_externo_nombre: string
+          trabajo_solicitado: string
+          updated_at: string
+        }
+        ComputedFields: never
+        Insert: {
+          cargado_a_orden?: boolean
+          costo_maquila?: number
+          created_at?: string
+          created_by?: string | null
+          empresa_id: string
+          estatus?: string
+          fecha_envio?: string
+          fecha_promesa?: string | null
+          fecha_recepcion?: string | null
+          id?: string
+          notas?: string | null
+          orden_servicio_id: string
+          pieza_descripcion: string
+          precio_cliente?: number
+          proveedor_id?: string | null
+          sucursal_id?: string | null
+          taller_externo_nombre: string
+          trabajo_solicitado: string
+          updated_at?: string
+        }
+        Update: {
+          cargado_a_orden?: boolean
+          costo_maquila?: number
+          created_at?: string
+          created_by?: string | null
+          empresa_id?: string
+          estatus?: string
+          fecha_envio?: string
+          fecha_promesa?: string | null
+          fecha_recepcion?: string | null
+          id?: string
+          notas?: string | null
+          orden_servicio_id?: string
+          pieza_descripcion?: string
+          precio_cliente?: number
+          proveedor_id?: string | null
+          sucursal_id?: string | null
+          taller_externo_nombre?: string
+          trabajo_solicitado?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordenes_maquila_externa_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "perfiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_maquila_externa_empresa_id_fkey"
+            columns: ["empresa_id"]
+            isOneToOne: false
+            referencedRelation: "empresas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_maquila_externa_orden_servicio_id_fkey"
+            columns: ["orden_servicio_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_maquila_externa_proveedor_id_fkey"
+            columns: ["proveedor_id"]
+            isOneToOne: false
+            referencedRelation: "proveedores"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_maquila_externa_sucursal_id_fkey"
+            columns: ["sucursal_id"]
+            isOneToOne: false
+            referencedRelation: "sucursales"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ordenes_servicio: {
         Row: {
           aprobado_cliente_at: string | null
           aprobado_cliente_nombre: string | null
           asesor_id: string | null
           bahia_rampa: string | null
+          causa_garantia: string | null
           checklist_recepcion: Json | null
           cliente_id: string | null
           cotizacion_id: string | null
+          descuento_comision_garantia_mxn: number
           descuento_efectivo_monto: number | null
           descuento_efectivo_porcentaje: number | null
           diagnostico_tecnico: string | null
           empresa_id: string
+          es_garantia: boolean
           estado: string
           estatus_pago: string
           factura_global_id: string | null
@@ -2241,8 +2347,11 @@ export type Database = {
           id: string
           kilometraje_ingreso: number
           mecanico_id: string | null
+          mecanico_responsable_garantia_id: string | null
           nivel_gasolina: string
+          notas_garantia: string | null
           notas_recepcion: string | null
+          orden_origen_id: string | null
           prioridad: string | null
           problema_reportado: string | null
           sub_estado: string | null
@@ -2258,13 +2367,16 @@ export type Database = {
           aprobado_cliente_nombre?: string | null
           asesor_id?: string | null
           bahia_rampa?: string | null
+          causa_garantia?: string | null
           checklist_recepcion?: Json | null
           cliente_id?: string | null
           cotizacion_id?: string | null
+          descuento_comision_garantia_mxn?: number
           descuento_efectivo_monto?: number | null
           descuento_efectivo_porcentaje?: number | null
           diagnostico_tecnico?: string | null
           empresa_id?: string
+          es_garantia?: boolean
           estado?: string
           estatus_pago?: string
           factura_global_id?: string | null
@@ -2275,8 +2387,11 @@ export type Database = {
           id?: string
           kilometraje_ingreso: number
           mecanico_id?: string | null
+          mecanico_responsable_garantia_id?: string | null
           nivel_gasolina: string
+          notas_garantia?: string | null
           notas_recepcion?: string | null
+          orden_origen_id?: string | null
           prioridad?: string | null
           problema_reportado?: string | null
           sub_estado?: string | null
@@ -2291,13 +2406,16 @@ export type Database = {
           aprobado_cliente_nombre?: string | null
           asesor_id?: string | null
           bahia_rampa?: string | null
+          causa_garantia?: string | null
           checklist_recepcion?: Json | null
           cliente_id?: string | null
           cotizacion_id?: string | null
+          descuento_comision_garantia_mxn?: number
           descuento_efectivo_monto?: number | null
           descuento_efectivo_porcentaje?: number | null
           diagnostico_tecnico?: string | null
           empresa_id?: string
+          es_garantia?: boolean
           estado?: string
           estatus_pago?: string
           factura_global_id?: string | null
@@ -2308,8 +2426,11 @@ export type Database = {
           id?: string
           kilometraje_ingreso?: number
           mecanico_id?: string | null
+          mecanico_responsable_garantia_id?: string | null
           nivel_gasolina?: string
+          notas_garantia?: string | null
           notas_recepcion?: string | null
+          orden_origen_id?: string | null
           prioridad?: string | null
           problema_reportado?: string | null
           sub_estado?: string | null
@@ -2360,6 +2481,20 @@ export type Database = {
             columns: ["mecanico_id"]
             isOneToOne: false
             referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_servicio_mecanico_responsable_garantia_id_fkey"
+            columns: ["mecanico_responsable_garantia_id"]
+            isOneToOne: false
+            referencedRelation: "empleados"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordenes_servicio_orden_origen_id_fkey"
+            columns: ["orden_origen_id"]
+            isOneToOne: false
+            referencedRelation: "ordenes_servicio"
             referencedColumns: ["id"]
           },
           {

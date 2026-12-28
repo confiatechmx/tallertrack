@@ -165,6 +165,8 @@ export function KanbanBoard() {
           mecanico_id,
           aprobado_cliente_nombre,
           checklist_recepcion,
+          es_garantia,
+          causa_garantia,
           cliente_id,
           clientes (
             id,
@@ -359,6 +361,8 @@ export function KanbanBoard() {
           paidAmount,
           aprobadoClienteNombre: d.aprobado_cliente_nombre || null,
           isExpress: d.checklist_recepcion?.tipo_recepcion === "express" || d.checklist_recepcion?.dvi_omitido === true,
+          esGarantia: Boolean(d.es_garantia),
+          causaGarantia: d.causa_garantia || null,
           visualPhotoCount,
           dviCounts,
         };
