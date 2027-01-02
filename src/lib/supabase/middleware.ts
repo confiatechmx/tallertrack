@@ -83,13 +83,21 @@ export async function updateSession(request: NextRequest) {
     }
   }
 
-  // Helper para preservar cookies actualizadas/limpiadas al redirigir
+  // Helper para preservar cookies actualizadas/limpiadas al redirigir o reescribir
   const redirectWithCookies = (url: URL) => {
     const redirectRes = NextResponse.redirect(url)
     supabaseResponse.cookies.getAll().forEach((cookie) => {
       redirectRes.cookies.set(cookie)
     })
     return redirectRes
+  }
+
+  const rewriteWithCookies = (url: URL) => {
+    const rewriteRes = NextResponse.rewrite(url)
+    supabaseResponse.cookies.getAll().forEach((cookie) => {
+      rewriteRes.cookies.set(cookie)
+    })
+    return rewriteRes
   }
 
   const pathname = request.nextUrl.pathname
@@ -129,16 +137,32 @@ export async function updateSession(request: NextRequest) {
         request.cookies.get('tt_impersonate_empresa_id')?.value
       )
 
-      if (isSuperAdmin && (pathname === '/' || pathname === '/login')) {
-        const url = request.nextUrl.clone()
-        url.pathname = isImpersonating ? '/tablero' : '/hq'
-        return redirectWithCookies(url)
+      if (isSuperAdmin && !isImpersonating) {
+        // URL limpia en admin.tallertrack.com/: reescribir internamente a /hq sin mostrar /hq en el navegador
+        if (pathname === '/') {
+          const url = request.nextUrl.clone()
+          url.pathname = '/hq'
+          return rewriteWithCookies(url)
+        }
+        // Si alguien entra a /hq, /login o cualquier otra ruta sin impersonar, normalizar a /
+        if (!isPublicHqRoute) {
+          const url = request.nextUrl.clone()
+          url.pathname = '/'
+          return redirectWithCookies(url)
+        }
+        if (pathname === '/login') {
+          const url = request.nextUrl.clone()
+          url.pathname = '/'
+          return redirectWithCookies(url)
+        }
       }
 
-      if (isSuperAdmin && !isImpersonating && !pathname.startsWith('/hq') && !isPublicHqRoute) {
-        const url = request.nextUrl.clone()
-        url.pathname = '/hq'
-        return redirectWithCookies(url)
+      if (isSuperAdmin && isImpersonating) {
+        if (pathname === '/' || pathname === '/login' || pathname.startsWith('/hq')) {
+          const url = request.nextUrl.clone()
+          url.pathname = '/tablero'
+          return redirectWithCookies(url)
+        }
       }
     }
 
@@ -251,6 +275,13 @@ export async function updateSession(request: NextRequest) {
   if (!user && !isPublicRoute) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
+    return redirectWithCookies(url)
+  }
+
+  // Bloquear acceso a /hq fuera del host dedicado admin.tallertrack.com
+  if (pathname.startsWith('/hq')) {
+    const url = request.nextUrl.clone()
+    url.pathname = '/tablero'
     return redirectWithCookies(url)
   }
 

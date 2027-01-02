@@ -13,6 +13,7 @@ import {
   Globe,
   Loader2,
   LogIn,
+  LogOut,
   Activity,
   ChevronRight,
   TrendingUp,
@@ -25,6 +26,7 @@ import {
   Download,
 } from "lucide-react";
 import { saasHqService, EmpresaHqRecord } from "@/services/saasHqService";
+import { createClient } from "@/lib/supabase/client";
 import { toast } from "sonner";
 import { CustomSelect } from "@/components/ui/Select";
 import ConciliarPagoModal from "./ConciliarPagoModal";
@@ -269,6 +271,16 @@ export default function TallerTrackHQView() {
     }
   };
 
+  const handleSignOutHq = async () => {
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      window.location.href = "/login";
+    } catch {
+      toast.error("No se pudo cerrar sesión.");
+    }
+  };
+
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
       {/* Top Banner Control Plane */}
@@ -308,6 +320,16 @@ export default function TallerTrackHQView() {
             >
               <Plus className="h-4 w-4" />
               <span>Nuevo Taller</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSignOutHq}
+              title="Cerrar sesión de Control HQ"
+              className="px-3 py-2.5 rounded-xl border border-slate-700 bg-slate-800/80 hover:bg-rose-500/20 hover:border-rose-500/40 text-slate-300 hover:text-rose-200 text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <LogOut className="h-4 w-4" />
+              <span className="hidden sm:inline">Salir</span>
             </button>
           </div>
         </div>
@@ -563,7 +585,17 @@ export default function TallerTrackHQView() {
                   const isEnterprise = plan === "ENTERPRISE";
                   const isPro = plan === "PRO";
 
-                  return (
+                  const handleSignOutHq = async () => {
+    try {
+      const supabase = createClient();
+      await supabase.auth.signOut();
+      window.location.href = "/login";
+    } catch {
+      toast.error("No se pudo cerrar sesión.");
+    }
+  };
+
+  return (
                     <tr key={emp.id} className="hover:bg-slate-950/40 transition-colors">
                       {/* Empresa / Info */}
                       <td className="py-3.5 px-4">

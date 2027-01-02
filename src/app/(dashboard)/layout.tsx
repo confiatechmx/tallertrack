@@ -6,7 +6,7 @@ import { DashboardContentWrapper } from "@/components/layout/DashboardContentWra
 import { BillingStatusBanner } from "@/components/layout/BillingStatusBanner";
 import { TenantEnforcementGate } from "@/components/layout/TenantEnforcementGate";
 import { redirect } from "next/navigation";
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createClient } from "@/lib/supabase/server";
 import { parseTenantFromHost } from "@/lib/tenantRouting";
 
@@ -40,8 +40,16 @@ export default async function DashboardLayout({
     }
   }
 
-  // En admin.tallertrack.com renderizar un shell limpio exclusivo de Control Plane HQ (sin sidebar de taller)
-  if (hostInfo.isHqHost) {
+  let isImpersonating = false;
+  try {
+    const cookieStore = await cookies();
+    isImpersonating = Boolean(cookieStore.get("tt_impersonate_empresa_id")?.value);
+  } catch {
+    // Sin cookies
+  }
+
+  // En admin.tallertrack.com sin impersonación activa: shell limpio exclusivo de Control Plane HQ (sin sidebar de taller)
+  if (hostInfo.isHqHost && !isImpersonating) {
     return (
       <TenantProvider>
         <div className="min-h-screen w-full bg-slate-950 text-slate-100 p-4 sm:p-6 lg:p-8">

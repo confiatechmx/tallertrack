@@ -23,7 +23,7 @@ export default function ImpersonationBanner({ impersonation, onExit }: Impersona
       if (onExit) {
         onExit();
       } else {
-        window.location.href = "/hq";
+        window.location.href = "/";
       }
     } catch (e: any) {
       toast.error("Error al salir de soporte: " + (e.message || "Inténtalo de nuevo"));

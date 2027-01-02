@@ -19,7 +19,6 @@ import {
   Target,
   MessageSquare,
   Receipt,
-  ShieldCheck,
   ShieldAlert,
   Building2,
 } from "lucide-react";
@@ -29,7 +28,7 @@ import { canRoleAccessPath } from "@/lib/rbac";
 
 export function Sidebar() {
   const pathname = usePathname();
-  const { empresa, perfil, isSuperAdmin } = useTenant();
+  const { empresa, perfil } = useTenant();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [logoError, setLogoError] = useState(false);
@@ -58,7 +57,6 @@ export function Sidebar() {
     { href: "/reportes", label: "Reportes", icon: TrendingUp },
     { href: "/auditoria", label: "Bitácora", icon: ShieldAlert },
     { href: "/configuracion", label: "Configuración", icon: Settings },
-    ...(isSuperAdmin ? [{ href: "/hq", label: "Control HQ", icon: ShieldCheck }] : []),
   ].filter((item) => !perfil?.rol || canRoleAccessPath(perfil.rol, item.href));
 
   const brandName = empresa?.nombre_comercial || "TallerTrack";

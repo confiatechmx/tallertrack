@@ -114,7 +114,7 @@ describe("Etapa 2 — HQ Isolation (admin.tallertrack.com), Health/Billing & Off
       expect(res.headers.get("location")).toContain("/login?error=unauthorized_hq");
     });
 
-    it("redirige SuperAdmin de admin.tallertrack.com/ hacia /hq", async () => {
+    it("reescribe internamente admin.tallertrack.com/ hacia /hq manteniendo URL limpia /", async () => {
       mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u-super" } } });
       mockSupabase.from.mockReturnValue({
         select: () => ({
@@ -128,8 +128,35 @@ describe("Etapa 2 — HQ Isolation (admin.tallertrack.com), Health/Billing & Off
         headers: { host: "admin.tallertrack.com" },
       });
       const res = await updateSession(req);
-      expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toContain("/hq");
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-middleware-rewrite")).toContain("/hq");
+    });
+
+    it("normaliza admin.tallertrack.com/hq hacia / y permite /tablero solo con cookie de impersonación", async () => {
+      mockSupabase.auth.getUser.mockResolvedValue({ data: { user: { id: "u-super" } } });
+      mockSupabase.from.mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({ data: { rol: "SuperAdmin" } }),
+          }),
+        }),
+      });
+
+      const reqHq = new NextRequest("https://admin.tallertrack.com/hq", {
+        headers: { host: "admin.tallertrack.com" },
+      });
+      const resHq = await updateSession(reqHq);
+      expect(resHq.status).toBe(307);
+      expect(resHq.headers.get("location")).toBe("https://admin.tallertrack.com/");
+
+      const reqImp = new NextRequest("https://admin.tallertrack.com/tablero", {
+        headers: {
+          host: "admin.tallertrack.com",
+          cookie: "tt_impersonate_empresa_id=emp-cova",
+        },
+      });
+      const resImp = await updateSession(reqImp);
+      expect(resImp.status).toBe(200);
     });
 
     it("bloquea acceso a /hq desde subdominio de tenant (cova.tallertrack.com)", async () => {
