@@ -27,6 +27,7 @@ import {
 } from "@/services/pricingEngineService";
 import { TicketEvidenceLightbox } from "@/components/proveedores/TicketEvidenceLightbox";
 import { ProveedorEvidenceModal } from "@/components/proveedores/ProveedorEvidenceModal";
+import { RowActionsMenu, type RowActionItem } from "@/components/ui/RowActionsMenu";
 import { ProveedorService, type Proveedor } from "@/services/proveedorService";
 import { TenantEstacionesService } from "@/services/tenantEstacionesService";
 import { TenantGarantiasService } from "@/services/tenantGarantiasService";
@@ -250,6 +251,7 @@ export function OrderDetailsModal({
 
   // Labor state
   const [isAddingService, setIsAddingService] = useState(false);
+  const [editingCompraTicket, setEditingCompraTicket] = useState<any | null>(null);
   const [hasActiveCfdi, setHasActiveCfdi] = useState(false);
   const [isAdminReopened, setIsAdminReopened] = useState(false);
   const [isReopenConfirmOpen, setIsReopenConfirmOpen] = useState(false);
@@ -4690,16 +4692,22 @@ export function OrderDetailsModal({
                                         ${sub.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                                       </td>
                                       <td className="py-2 px-3 text-right">
-                                        {lockState.canModifyOrDeleteItems && (
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemoveTire(t)}
-                                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                                            title="Eliminar neumático"
-                                          >
-                                            <Trash2 size={13} />
-                                          </button>
-                                        )}
+                                        <RowActionsMenu
+                                          ariaLabel="Acciones para neumático"
+                                          items={
+                                            lockState.canModifyOrDeleteItems
+                                              ? [
+                                                  {
+                                                    id: "delete-tire",
+                                                    label: "Eliminar neumático",
+                                                    icon: <Trash2 size={13} />,
+                                                    variant: "danger",
+                                                    onClick: () => handleRemoveTire(t),
+                                                  },
+                                                ]
+                                              : []
+                                          }
+                                        />
                                       </td>
                                     </tr>
                                   );
@@ -4740,6 +4748,13 @@ export function OrderDetailsModal({
                                               {r.nombre}
                                             </span>
                                           )}
+                                          {/* Alerta compacta de pérdida/margen en línea junto al concepto */}
+                                          <BuyoutMarginBadge
+                                            costoUnitario={Number(r.costo_unitario || 0)}
+                                            precioUnitario={unit}
+                                            cantidad={qty}
+                                            compact
+                                          />
                                           {/* Garantía discreta: solo si existe y no es 'Sin garantía' */}
                                           {r.garantia_especifica && r.garantia_especifica !== "Sin garantía" && (
                                             <span className="text-[10px] text-slate-400 font-mono">
@@ -4838,48 +4853,49 @@ export function OrderDetailsModal({
                                         ${sub.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                                       </td>
                                       <td className="py-2 px-3 text-right">
-                                        <div className="inline-flex items-center gap-1 flex-wrap justify-end">
-                                          <BuyoutMarginBadge
-                                            costoUnitario={Number(r.costo_unitario || 0)}
-                                            precioUnitario={unit}
-                                            cantidad={qty}
-                                            compact
-                                          />
-                                          {!isDeferred &&
+                                        {(() => {
+                                          const partActions: RowActionItem[] = [];
+                                          if (
+                                            !isDeferred &&
                                             lockState.canReturnBuyout &&
                                             r.proveedor !== "Almacén Interno" &&
                                             r.proveedor !== "Taller (Shop Supplies)" &&
-                                            r.paquete_operacion !== "Maquila Externa" && (
-                                            <button
-                                              type="button"
-                                              onClick={() => openBuyoutReturnDrawer(r)}
-                                              title="Devolver parcial o totalmente a refaccionaria (ajusta CxP / Caja)"
-                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-blue-50 hover:bg-blue-100 text-blue-800 border border-blue-200 cursor-pointer"
-                                            >
-                                              <RotateCcw size={10} /> Devolver
-                                            </button>
-                                          )}
-                                          {!isDeferred && lockState.canDeferItems && (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleDeferPart(r)}
-                                              title="Posponer para próxima visita (deslinde legal)"
-                                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
-                                            >
-                                              <Clock size={10} /> Posponer
-                                            </button>
-                                          )}
-                                          {lockState.canModifyOrDeleteItems && (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleRemovePart(r.id)}
-                                              className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                                              title="Eliminar refacción"
-                                            >
-                                              <Trash2 size={13} />
-                                            </button>
-                                          )}
-                                        </div>
+                                            r.paquete_operacion !== "Maquila Externa"
+                                          ) {
+                                            partActions.push({
+                                              id: "return-part",
+                                              label: "Devolver a refaccionaria",
+                                              icon: <RotateCcw size={13} />,
+                                              variant: "info",
+                                              onClick: () => openBuyoutReturnDrawer(r),
+                                            });
+                                          }
+                                          if (!isDeferred && lockState.canDeferItems) {
+                                            partActions.push({
+                                              id: "defer-part",
+                                              label: "Posponer para próxima visita",
+                                              icon: <Clock size={13} />,
+                                              variant: "warning",
+                                              onClick: () => handleDeferPart(r),
+                                            });
+                                          }
+                                          if (lockState.canModifyOrDeleteItems) {
+                                            partActions.push({
+                                              id: "delete-part",
+                                              label: "Eliminar refacción",
+                                              icon: <Trash2 size={13} />,
+                                              variant: "danger",
+                                              dividerBefore: partActions.length > 0,
+                                              onClick: () => handleRemovePart(r.id),
+                                            });
+                                          }
+                                          return (
+                                            <RowActionsMenu
+                                              ariaLabel={`Acciones para ${r.nombre}`}
+                                              items={partActions}
+                                            />
+                                          );
+                                        })()}
                                       </td>
                                     </tr>
                                   );
@@ -5020,42 +5036,45 @@ export function OrderDetailsModal({
                                         )}
                                       </td>
                                       <td className="py-2 px-3 text-right">
-                                        <div className="inline-flex items-center gap-1">
-                                          {lockState.canToggleCortesia && (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleToggleCortesia(s)}
-                                              title={isCortesia ? "Restaurar precio normal de catálogo" : "Hacer gratis / cortesía ($0.00)"}
-                                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                                                isCortesia
-                                                  ? "bg-emerald-600 text-white border-emerald-700"
-                                                  : "bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300"
-                                              }`}
-                                            >
-                                              <Gift size={11} />
-                                            </button>
-                                          )}
-                                          {!isDeferred && lockState.canDeferItems && (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleDeferService(s)}
-                                              title="Posponer para próxima visita (deslinde legal)"
-                                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 cursor-pointer"
-                                            >
-                                              <Clock size={10} /> Posponer
-                                            </button>
-                                          )}
-                                          {lockState.canModifyOrDeleteItems && (
-                                            <button
-                                              type="button"
-                                              onClick={() => handleRemoveService(s.id)}
-                                              className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                                              title="Eliminar mano de obra"
-                                            >
-                                              <Trash2 size={13} />
-                                            </button>
-                                          )}
-                                        </div>
+                                        {(() => {
+                                          const srvActions: RowActionItem[] = [];
+                                          if (lockState.canToggleCortesia) {
+                                            srvActions.push({
+                                              id: "cortesia-srv",
+                                              label: isCortesia
+                                                ? "Restaurar precio normal"
+                                                : "Marcar como cortesía ($0)",
+                                              icon: <Gift size={13} />,
+                                              variant: "success",
+                                              onClick: () => handleToggleCortesia(s),
+                                            });
+                                          }
+                                          if (!isDeferred && lockState.canDeferItems) {
+                                            srvActions.push({
+                                              id: "defer-srv",
+                                              label: "Posponer para próxima visita",
+                                              icon: <Clock size={13} />,
+                                              variant: "warning",
+                                              onClick: () => handleDeferService(s),
+                                            });
+                                          }
+                                          if (lockState.canModifyOrDeleteItems) {
+                                            srvActions.push({
+                                              id: "delete-srv",
+                                              label: "Eliminar mano de obra",
+                                              icon: <Trash2 size={13} />,
+                                              variant: "danger",
+                                              dividerBefore: srvActions.length > 0,
+                                              onClick: () => handleRemoveService(s.id),
+                                            });
+                                          }
+                                          return (
+                                            <RowActionsMenu
+                                              ariaLabel={`Acciones para ${srvName}`}
+                                              items={srvActions}
+                                            />
+                                          );
+                                        })()}
                                       </td>
                                     </tr>
                                   );
@@ -5382,14 +5401,28 @@ export function OrderDetailsModal({
                           </td>
                           <td className="py-2.5 px-3 text-right">
                             {lockState.canDeleteTickets ? (
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteCompraProveedor(compra.id)}
-                                className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                                title="Eliminar comprobante"
-                              >
-                                <Trash2 size={13} />
-                              </button>
+                              <div className="inline-flex items-center gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setAttachingPartForEvidence(null);
+                                    setEditingCompraTicket(compra);
+                                    setIsRegistrarTicketModalOpen(true);
+                                  }}
+                                  className="p-1.5 rounded-md text-slate-500 hover:text-blue-700 hover:bg-blue-50 cursor-pointer transition-colors"
+                                  title="Editar ticket (folio, monto, PDF o refacciones)"
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handleDeleteCompraProveedor(compra.id)}
+                                  className="p-1.5 rounded-md text-slate-400 hover:text-red-600 hover:bg-rose-50 cursor-pointer transition-colors"
+                                  title="Eliminar comprobante"
+                                >
+                                  <Trash2 size={13} />
+                                </button>
+                              </div>
                             ) : (
                               <span className="text-[10px] text-slate-400">—</span>
                             )}
@@ -6371,8 +6404,10 @@ export function OrderDetailsModal({
             isOpen={!!attachingPartForEvidence || isRegistrarTicketModalOpen}
             onClose={() => {
               setAttachingPartForEvidence(null);
+              setEditingCompraTicket(null);
               setIsRegistrarTicketModalOpen(false);
             }}
+            editingCompra={editingCompraTicket}
             empresaId={empresa?.id || ""}
             sucursalId={sucursalActiva?.id}
             ordenServicioId={orderId}
@@ -6397,7 +6432,8 @@ export function OrderDetailsModal({
                   Number(attachingPartForEvidence.cantidad || 1)
                 : 0
             }
-            onCompraRegistrada={async (compra, refaccionIds) => {
+            onCompraRegistrada={async (compra, refaccionIds, _srvIds, unlinkedIds) => {
+              const wasEdit = Boolean(editingCompraTicket?.id);
               setOrderCompras((prev: any[]) => [compra, ...prev.filter((c) => c.id !== compra.id)]);
 
               const idsToUpdate = refaccionIds && refaccionIds.length > 0
@@ -6405,8 +6441,9 @@ export function OrderDetailsModal({
                 : attachingPartForEvidence?.id
                 ? [attachingPartForEvidence.id]
                 : [];
+              const idsToUnlink = unlinkedIds || [];
 
-              if (idsToUpdate.length > 0) {
+              if (idsToUpdate.length > 0 || idsToUnlink.length > 0) {
                 setOrder((prev: any) => {
                   const allParts = prev.orden_servicio_refacciones || [];
                   const targetParts = allParts.filter((p: any) => idsToUpdate.includes(p.id));
@@ -6422,28 +6459,40 @@ export function OrderDetailsModal({
 
                   return {
                     ...prev,
-                    orden_servicio_refacciones: allParts.map((p: any) =>
-                      idsToUpdate.includes(p.id)
-                        ? {
-                            ...p,
-                            compra_proveedor_id: compra.id,
-                            proveedor_id: compra.proveedor_id || p.proveedor_id,
-                            folio_ticket_nota: compra.folio_ticket_nota,
-                            evidencia_url: compra.evidencia_url || p.evidencia_url,
-                            garantia_especifica: compra.meses_garantia
-                              ? `${compra.meses_garantia} meses`
-                              : p.garantia_especifica,
-                            ...(proratedUnitCost !== null ? { costo_unitario: proratedUnitCost } : {}),
-                            compras_proveedores: compra,
-                          }
-                        : p
-                    ),
+                    orden_servicio_refacciones: allParts.map((p: any) => {
+                      if (idsToUnlink.includes(p.id)) {
+                        return {
+                          ...p,
+                          compra_proveedor_id: null,
+                          folio_ticket_nota: null,
+                          compras_proveedores: null,
+                        };
+                      }
+                      if (idsToUpdate.includes(p.id)) {
+                        return {
+                          ...p,
+                          compra_proveedor_id: compra.id,
+                          proveedor_id: compra.proveedor_id || p.proveedor_id,
+                          folio_ticket_nota: compra.folio_ticket_nota,
+                          evidencia_url: compra.evidencia_url || p.evidencia_url,
+                          garantia_especifica: compra.meses_garantia
+                            ? `${compra.meses_garantia} meses`
+                            : p.garantia_especifica,
+                          ...(proratedUnitCost !== null ? { costo_unitario: proratedUnitCost } : {}),
+                          compras_proveedores: compra,
+                        };
+                      }
+                      return p;
+                    }),
                   };
                 });
               }
               setAttachingPartForEvidence(null);
+              setEditingCompraTicket(null);
               setIsRegistrarTicketModalOpen(false);
-              toast.success(`Ticket #${compra.folio_ticket_nota} registrado exitosamente`);
+              if (!wasEdit) {
+                toast.success(`Ticket #${compra.folio_ticket_nota} registrado exitosamente`);
+              }
               onUpdate();
             }}
           />

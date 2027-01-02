@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { createPortal } from "react-dom";
 import {
   X,
   Camera,
@@ -14,10 +15,11 @@ import {
   Square,
   Wand2,
   Receipt,
-  Link as LinkIcon,
   Package,
+  Lock,
 } from "lucide-react";
 import { toast } from "sonner";
+import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/Button";
 import { CustomSelect, SelectOption } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -56,7 +58,13 @@ interface ProveedorEvidenceModalProps {
   refaccionesDisponibles?: RefaccionItemParaTicket[];
   serviciosDisponibles?: Array<{ id: string; nombre: string; precio?: number; cantidad?: number }>;
   preselectedRefaccionId?: string;
-  onCompraRegistrada?: (compra: any, refaccionIdsSeleccionadas?: string[], servicioIdsSeleccionados?: string[]) => void;
+  editingCompra?: any | null;
+  onCompraRegistrada?: (
+    compra: any,
+    refaccionIdsSeleccionadas?: string[],
+    servicioIdsSeleccionados?: string[],
+    refaccionIdsDesvinculadas?: string[]
+  ) => void;
 }
 
 type FuentePago = "CAJA_CHICA" | "FONDO_RESERVA" | "TRANSFERENCIA" | "CREDITO_PENDIENTE";
@@ -91,13 +99,12 @@ export function ProveedorEvidenceModal({
   refaccionesDisponibles = [],
   serviciosDisponibles = [],
   preselectedRefaccionId,
+  editingCompra = null,
   onCompraRegistrada,
 }: ProveedorEvidenceModalProps) {
-  const [activeTab, setActiveTab] = useState<"NUEVO" | "EXISTENTE">("NUEVO");
+  const isEditMode = Boolean(editingCompra?.id);
   const [proveedores, setProveedores] = useState<Proveedor[]>(proveedoresIniciales || []);
   const [loadingProveedores, setLoadingProveedores] = useState(false);
-  const [comprasOrden, setComprasOrden] = useState<any[]>([]);
-  const [selectedTicketExistenteId, setSelectedTicketExistenteId] = useState<string>("");
 
   const [proveedorId, setProveedorId] = useState<string>(defaultProveedorId || "");
   const [folioTicket, setFolioTicket] = useState<string>("");
@@ -108,6 +115,11 @@ export function ProveedorEvidenceModal({
   const [fechaCompra, setFechaCompra] = useState<string>(() => getLocalDateString());
   const [mesesGarantia, setMesesGarantia] = useState<number>(1);
   const [notasGarantia, setNotasGarantia] = useState<string>("");
+  const [motivoEdicion, setMotivoEdicion] = useState<string>("");
+  const [isAmountLocked, setIsAmountLocked] = useState<boolean>(false);
+  const [amountLockReason, setAmountLockReason] = useState<string | null>(null);
+  const [initialLinkedRefIds, setInitialLinkedRefIds] = useState<string[]>([]);
+  const [mounted, setMounted] = useState(false);
 
   const [selectedRefaccionIds, setSelectedRefaccionIds] = useState<string[]>([]);
   const [selectedServicioIds, setSelectedServicioIds] = useState<string[]>([]);
@@ -122,6 +134,10 @@ export function ProveedorEvidenceModal({
     onClose,
     disabled: isSubmitting,
   });
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   // Limpiar ObjectURL para evitar fugas de memoria
   useEffect(() => {
@@ -156,27 +172,78 @@ export function ProveedorEvidenceModal({
     if (!isOpen || !empresaId) return;
 
     setErrorMsg(null);
-    setFolioTicket("");
-    setFechaCompra(getLocalDateString());
-    setNotasGarantia("");
     setSelectedFile(null);
     setPreviewUrl(null);
-    setActiveTab("NUEVO");
-    setIsDescripcionCustom(false);
+    setMotivoEdicion("");
+    setIsAmountLocked(false);
+    setAmountLockReason(null);
 
     if (proveedoresIniciales && proveedoresIniciales.length > 0) {
       setProveedores(proveedoresIniciales);
-      const targetId = defaultProveedorId || proveedoresIniciales[0].id;
-      setProveedorId(targetId);
-      applyProveedorDefaults(proveedoresIniciales.find((p) => p.id === targetId));
     } else {
       cargarProveedores();
     }
 
-    if (ordenServicioId) {
-      cargarComprasOrden();
-    } else {
-      setComprasOrden([]);
+    if (editingCompra?.id) {
+      setProveedorId(editingCompra.proveedor_id || defaultProveedorId || "");
+      setFolioTicket(editingCompra.folio_ticket_nota || "");
+      setDescripcion(editingCompra.descripcion || "");
+      setIsDescripcionCustom(true);
+      setMontoCosto(String(Number(editingCompra.monto_costo || 0)));
+      setFuentePago((editingCompra.fuente_pago as FuentePago) || "CAJA_CHICA");
+      setFechaCompra(editingCompra.fecha_compra || getLocalDateString());
+      setMesesGarantia(Number(editingCompra.meses_garantia || 1));
+      setNotasGarantia("");
+
+      const currentlyLinked = refaccionesDisponibles
+        .filter((r) => r.compra_proveedor_id === editingCompra.id)
+        .map((r) => r.id);
+      setInitialLinkedRefIds(currentlyLinked);
+      setSelectedRefaccionIds(currentlyLinked);
+      setSelectedServicioIds([]);
+
+      // Verificar si el monto está bloqueado (crédito con abonos o turno de caja cerrado)
+      if (
+        editingCompra.fuente_pago === "CREDITO_PENDIENTE" &&
+        (editingCompra.estatus_pago === "PAGADO" ||
+          Number(editingCompra.monto_pagado || 0) > 0.009 ||
+          Number(editingCompra.monto_saldo_pendiente || 0) < Number(editingCompra.monto_costo || 0) - 0.009)
+      ) {
+        setIsAmountLocked(true);
+        setAmountLockReason("Compra a crédito con abonos aplicados: solo puedes editar folio, PDF, garantía o refacciones.");
+      } else if (editingCompra.caja_movimiento_id) {
+        void (async () => {
+          const { data: mov } = await supabase
+            .from("caja_movimientos")
+            .select("turno_id")
+            .eq("id", editingCompra.caja_movimiento_id)
+            .maybeSingle();
+          if (mov?.turno_id) {
+            const { data: turno } = await supabase
+              .from("caja_turnos")
+              .select("estatus")
+              .eq("id", mov.turno_id)
+              .maybeSingle();
+            if (turno?.estatus && String(turno.estatus).toUpperCase() !== "ABIERTO") {
+              setIsAmountLocked(true);
+              setAmountLockReason("Pago registrado en un turno de caja cerrado (Corte Z): solo puedes editar folio, PDF, garantía o refacciones.");
+            }
+          }
+        })();
+      }
+      return;
+    }
+
+    setFolioTicket("");
+    setFechaCompra(getLocalDateString());
+    setNotasGarantia("");
+    setIsDescripcionCustom(false);
+    setInitialLinkedRefIds([]);
+
+    if (proveedoresIniciales && proveedoresIniciales.length > 0) {
+      const targetId = defaultProveedorId || proveedoresIniciales[0].id;
+      setProveedorId(targetId);
+      applyProveedorDefaults(proveedoresIniciales.find((p) => p.id === targetId));
     }
 
     let initialRefIds: string[] = [];
@@ -210,27 +277,19 @@ export function ProveedorEvidenceModal({
     defaultMonto,
     defaultProveedorId,
     preselectedRefaccionId,
+    editingCompra?.id,
   ]);
 
   const cargarProveedores = async () => {
     setLoadingProveedores(true);
     const { data } = await ProveedorService.obtenerProveedores(empresaId);
     setProveedores(data);
-    if (data.length > 0) {
+    if (data.length > 0 && !editingCompra?.id) {
       const targetId = defaultProveedorId || proveedorId || data[0].id;
       setProveedorId(targetId);
       applyProveedorDefaults(data.find((p) => p.id === targetId) || data[0]);
     }
     setLoadingProveedores(false);
-  };
-
-  const cargarComprasOrden = async () => {
-    if (!ordenServicioId) return;
-    const { data } = await ProveedorService.obtenerComprasPorOrden(ordenServicioId);
-    setComprasOrden(data);
-    if (data.length > 0) {
-      setSelectedTicketExistenteId(data[0].id);
-    }
   };
 
   const handleProveedorChange = (id: string) => {
@@ -350,11 +409,50 @@ export function ProveedorEvidenceModal({
         evidenciaTipo = selectedFile.type.includes("pdf") ? "PDF" : "IMAGE";
       }
 
+      const fechaCompraVal = fechaCompra || getLocalDateString();
+      const fechaVencGarantia = addMonthsLocal(fechaCompraVal, mesesGarantia);
+
+      if (isEditMode && editingCompra?.id) {
+        const montoChanged =
+          Math.abs(numericMonto - Number(editingCompra.monto_costo || 0)) > 0.009;
+        const folioChanged =
+          folioTicket.trim() !== String(editingCompra.folio_ticket_nota || "").trim();
+        if ((montoChanged || folioChanged) && !motivoEdicion.trim()) {
+          setErrorMsg("Indica el motivo del cambio de monto o folio para dejar registro en bitácora.");
+          setIsSubmitting(false);
+          return;
+        }
+
+        const unlinkedIds = initialLinkedRefIds.filter((id) => !selectedRefaccionIds.includes(id));
+
+        const editRes = await ProveedorService.editarCompraProveedor({
+          compraId: editingCompra.id,
+          folioTicketNota: folioTicket.trim(),
+          descripcion: descripcion.trim() || editingCompra.descripcion || `Ticket #${folioTicket.trim()}`,
+          montoCosto: isAmountLocked ? Number(editingCompra.monto_costo || 0) : numericMonto,
+          mesesGarantia,
+          fechaVencimientoGarantia: fechaVencGarantia,
+          evidenciaUrl: evidenciaUrl ?? undefined,
+          evidenciaStoragePath: storagePath ?? undefined,
+          evidenciaTipo: evidenciaTipo ?? undefined,
+          motivo: motivoEdicion.trim() || null,
+          refaccionIdsVinculadas: selectedRefaccionIds,
+          refaccionIdsDesvinculadas: unlinkedIds,
+        });
+
+        if (!editRes.success || !editRes.data) {
+          throw new Error(editRes.error || "No se pudo actualizar el comprobante.");
+        }
+
+        toast.success(`Ticket #${folioTicket.trim()} actualizado correctamente`);
+        onCompraRegistrada?.(editRes.data, selectedRefaccionIds, selectedServicioIds, unlinkedIds);
+        onClose();
+        return;
+      }
+
       const prov = proveedores.find((p) => p.id === proveedorId);
       const diasCredito = prov?.dias_credito || 0;
-      const fechaCompraVal = fechaCompra || getLocalDateString();
       const fechaLimitePago = addDaysLocal(fechaCompraVal, diasCredito);
-      const fechaVencGarantia = addMonthsLocal(fechaCompraVal, mesesGarantia);
 
       const totalItemsCount = selectedRefaccionIds.length + selectedServicioIds.length;
       const defaultDesc = `Ticket #${folioTicket.trim()} (${totalItemsCount} conceptos)`;
@@ -392,57 +490,22 @@ export function ProveedorEvidenceModal({
       }
 
       toast.success(`Ticket #${folioTicket.trim()} registrado correctamente`);
-      onCompraRegistrada?.(res.data, selectedRefaccionIds, selectedServicioIds);
+      onCompraRegistrada?.(res.data, selectedRefaccionIds, selectedServicioIds, []);
       onClose();
     } catch (err: any) {
       console.error("Error al registrar evidencia:", err);
-      setErrorMsg(err.message || "No se pudo registrar la compra y evidencia.");
+      setErrorMsg(err.message || "No se pudo guardar el comprobante.");
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleVincularExistente = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedTicketExistenteId) {
-      setErrorMsg("Selecciona un ticket de compra existente.");
-      return;
-    }
-    if (selectedRefaccionIds.length === 0 && selectedServicioIds.length === 0) {
-      setErrorMsg("Selecciona al menos una refacción o servicio para vincular a este ticket.");
-      return;
-    }
+  if (!isOpen || !mounted || typeof document === "undefined") return null;
 
-    const compra = comprasOrden.find((c) => c.id === selectedTicketExistenteId);
-    if (!compra) {
-      setErrorMsg("Ticket seleccionado no encontrado.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    setErrorMsg(null);
-
-    try {
-      if (selectedRefaccionIds.length > 0) {
-        await ProveedorService.vincularRefaccionesATicket(compra, selectedRefaccionIds);
-      }
-      toast.success("Conceptos vinculados al ticket");
-      onCompraRegistrada?.(compra, selectedRefaccionIds, selectedServicioIds);
-      onClose();
-    } catch (err: any) {
-      console.error("Error al vincular a ticket existente:", err);
-      setErrorMsg(err.message || "No se pudo vincular al ticket seleccionado.");
-    } finally {
-      setIsSubmitting(false);
-    }
-  };
-
-  if (!isOpen) return null;
-
-  return (
+  return createPortal(
     <div
       onClick={handleBackdropClick}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-zinc-950/75"
+      className="fixed inset-0 z-[105] flex items-center justify-center p-3 sm:p-4 bg-zinc-950/75"
       role="dialog"
       aria-modal="true"
       aria-labelledby="evidence-modal-title"
@@ -456,10 +519,14 @@ export function ProveedorEvidenceModal({
             </div>
             <div>
               <h3 id="evidence-modal-title" className="font-bold text-zinc-900 text-sm sm:text-base">
-                Comprobante de Compra y Garantía
+                {isEditMode
+                  ? `Editar Comprobante #${editingCompra?.folio_ticket_nota || ""}`
+                  : "Comprobante de Compra y Garantía"}
               </h3>
               <p className="text-xs text-zinc-600">
-                1 Ticket ampara múltiples refacciones con su póliza de garantía
+                {isEditMode
+                  ? "Actualiza folio, evidencia, refacciones amparadas o monto (queda rastro en bitácora)"
+                  : "1 Ticket ampara múltiples refacciones con su póliza de garantía"}
               </p>
             </div>
           </div>
@@ -474,38 +541,7 @@ export function ProveedorEvidenceModal({
           </button>
         </div>
 
-        {/* Pestañas de Modo */}
-        {ordenServicioId && comprasOrden.length > 0 && (
-          <div className="flex border-b border-zinc-200 bg-zinc-100 p-1.5 gap-1.5 px-6 shrink-0">
-            <button
-              type="button"
-              onClick={() => setActiveTab("NUEVO")}
-              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                activeTab === "NUEVO"
-                  ? "bg-white text-blue-700 shadow-xs"
-                  : "text-zinc-600 hover:text-zinc-900"
-              }`}
-            >
-              <Receipt className="w-3.5 h-3.5" />
-              <span>Registrar Nuevo Ticket</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab("EXISTENTE")}
-              className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                activeTab === "EXISTENTE"
-                  ? "bg-white text-blue-700 shadow-xs"
-                  : "text-zinc-600 hover:text-zinc-900"
-              }`}
-            >
-              <LinkIcon className="w-3.5 h-3.5" />
-              <span>Vincular a Ticket de la Orden ({comprasOrden.length})</span>
-            </button>
-          </div>
-        )}
-
-        {activeTab === "NUEVO" ? (
-          <form onSubmit={handleSubmitNuevoTicket} className="p-5 sm:p-6 overflow-y-auto space-y-4">
+        <form onSubmit={handleSubmitNuevoTicket} className="p-5 sm:p-6 overflow-y-auto space-y-4">
             {errorMsg && (
               <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center gap-2 font-medium">
                 <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
@@ -642,7 +678,7 @@ export function ProveedorEvidenceModal({
                   value={proveedorId}
                   onChange={handleProveedorChange}
                   options={proveedorOptions}
-                  disabled={loadingProveedores}
+                  disabled={loadingProveedores || isEditMode}
                   searchable
                   searchPlaceholder="Buscar proveedor..."
                   placeholder={loadingProveedores ? "Cargando catálogo..." : "Selecciona proveedor..."}
@@ -677,6 +713,7 @@ export function ProveedorEvidenceModal({
                   value={fechaCompra}
                   onChange={(val) => setFechaCompra(val || getLocalDateString())}
                   clearable={false}
+                  disabled={isEditMode}
                   variant="touch"
                   className="w-full"
                   ariaLabel="Fecha de Compra"
@@ -721,8 +758,9 @@ export function ProveedorEvidenceModal({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-zinc-800 mb-1.5">
-                  Monto Total ($) *
+                <label className="block text-xs font-bold text-zinc-800 mb-1.5 flex items-center gap-1">
+                  <span>Monto Total ($) *</span>
+                  {isAmountLocked && <Lock className="w-3.5 h-3.5 text-amber-600" />}
                 </label>
                 <div className="relative">
                   <DollarSign className="w-4 h-4 text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -731,14 +769,22 @@ export function ProveedorEvidenceModal({
                     step="0.01"
                     min="0.01"
                     required
+                    disabled={isAmountLocked}
                     placeholder="0.00"
                     value={montoCosto}
                     onChange={(e) => setMontoCosto(e.target.value)}
-                    className="w-full h-12 pl-9 pr-3 text-base bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-blue-600 font-mono font-black text-zinc-900"
+                    className="w-full h-12 pl-9 pr-3 text-base bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-blue-600 font-mono font-black text-zinc-900 disabled:opacity-60 disabled:cursor-not-allowed"
                   />
                 </div>
               </div>
             </div>
+
+            {isAmountLocked && amountLockReason && (
+              <div className="p-2.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-900 text-[11px] flex items-start gap-2 font-medium">
+                <Lock className="w-3.5 h-3.5 shrink-0 text-amber-600 mt-0.5" />
+                <span>{amountLockReason}</span>
+              </div>
+            )}
 
             {/* Fuente de Pago y Garantía */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -749,6 +795,7 @@ export function ProveedorEvidenceModal({
                 <CustomSelect
                   value={fuentePago}
                   onChange={setFuentePago}
+                  disabled={isEditMode}
                   options={FUENTE_PAGO_OPTIONS}
                   variant="touch"
                   className="w-full"
@@ -824,6 +871,21 @@ export function ProveedorEvidenceModal({
               </div>
             </div>
 
+            {isEditMode && (
+              <div>
+                <label className="block text-xs font-bold text-zinc-800 mb-1.5">
+                  Motivo de la edición (obligatorio si cambia monto o folio)
+                </label>
+                <input
+                  type="text"
+                  value={motivoEdicion}
+                  onChange={(e) => setMotivoEdicion(e.target.value)}
+                  placeholder="Ej. Error de captura en monto, cambio de folio de factura por proveedor..."
+                  className="w-full h-11 px-3.5 text-xs bg-zinc-50 border border-zinc-300 rounded-xl focus:outline-none focus:border-blue-600 text-zinc-900"
+                />
+              </div>
+            )}
+
             {/* Botones */}
             <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-200">
               <Button
@@ -843,146 +905,16 @@ export function ProveedorEvidenceModal({
                 loading={isSubmitting}
                 leftIcon={!isSubmitting ? <CheckCircle2 className="w-4 h-4" /> : undefined}
               >
-                {selectedRefaccionIds.length > 0
+                {isEditMode
+                  ? "Guardar Cambios del Ticket"
+                  : selectedRefaccionIds.length > 0
                   ? `Guardar Ticket y Vincular (${selectedRefaccionIds.length})`
                   : "Guardar Compra / Ticket"}
               </Button>
             </div>
           </form>
-        ) : (
-          <form onSubmit={handleVincularExistente} className="p-5 sm:p-6 overflow-y-auto space-y-4">
-            {errorMsg && (
-              <div className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-800 text-xs flex items-center gap-2 font-medium">
-                <AlertCircle className="w-4 h-4 shrink-0 text-rose-600" />
-                <span>{errorMsg}</span>
-              </div>
-            )}
-
-            <div>
-              <label className="block text-xs font-bold text-zinc-800 mb-2">
-                Selecciona el Ticket Registrado en esta Orden:
-              </label>
-              <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
-                {comprasOrden.map((c) => {
-                  const isSelected = selectedTicketExistenteId === c.id;
-                  return (
-                    <div
-                      key={c.id}
-                      onClick={() => setSelectedTicketExistenteId(c.id)}
-                      className={`p-3 rounded-xl border cursor-pointer transition-all flex items-center justify-between ${
-                        isSelected
-                          ? "bg-blue-50 border-blue-500 shadow-xs ring-1 ring-blue-300"
-                          : "bg-white border-zinc-200 hover:bg-zinc-50"
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold text-xs ${
-                            isSelected ? "bg-blue-600 text-white" : "bg-zinc-100 text-zinc-700"
-                          }`}
-                        >
-                          <Receipt className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <div className="flex items-center gap-2">
-                            <span className="font-bold text-xs text-zinc-900">
-                              Ticket #{c.folio_ticket_nota}
-                            </span>
-                            <span className="px-1.5 py-0.2 rounded text-[10px] font-semibold bg-zinc-100 text-zinc-700">
-                              {c.proveedores?.nombre_comercial || "Proveedor"}
-                            </span>
-                          </div>
-                          <span className="text-[11px] text-zinc-600">
-                            {c.descripcion} • Garantía: {c.meses_garantia} meses
-                          </span>
-                        </div>
-                      </div>
-
-                      <div className="text-right">
-                        <span className="text-xs font-black font-mono text-zinc-900 block">
-                          ${Number(c.monto_costo || 0).toLocaleString("es-MX", { minimumFractionDigits: 2 })}
-                        </span>
-                        <span className="text-[10px] text-zinc-600">{c.fecha_compra}</span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {refaccionesDisponibles.length > 0 && (
-              <div className="bg-zinc-50 border border-zinc-200 rounded-xl p-3.5 space-y-2.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-zinc-900 flex items-center gap-1.5">
-                    <Package className="w-4 h-4 text-blue-600" />
-                    Marcar refacciones ({selectedRefaccionIds.length}/{refaccionesDisponibles.length})
-                  </span>
-                  <button
-                    type="button"
-                    onClick={toggleSelectAll}
-                    className="text-xs font-bold text-blue-700 hover:underline cursor-pointer"
-                  >
-                    {selectedRefaccionIds.length === refaccionesDisponibles.length
-                      ? "Deseleccionar todas"
-                      : "Marcar todas"}
-                  </button>
-                </div>
-
-                <div className="max-h-40 overflow-y-auto space-y-1.5 divide-y divide-zinc-200/70 pr-1">
-                  {refaccionesDisponibles.map((r) => {
-                    const isSelected = selectedRefaccionIds.includes(r.id);
-                    return (
-                      <div
-                        key={r.id}
-                        onClick={() => toggleRefaccion(r.id)}
-                        className={`pt-1.5 first:pt-0 flex items-center justify-between p-2 rounded-lg cursor-pointer transition-colors ${
-                          isSelected ? "bg-blue-50 border border-blue-200" : "hover:bg-zinc-100"
-                        }`}
-                      >
-                        <div className="flex items-center gap-2 min-w-0">
-                          {isSelected ? (
-                            <CheckSquare className="w-4 h-4 text-blue-600 shrink-0" />
-                          ) : (
-                            <Square className="w-4 h-4 text-zinc-400 shrink-0" />
-                          )}
-                          <span className="text-xs font-semibold text-zinc-900 truncate">
-                            {r.nombre} {r.numero_parte ? `(${r.numero_parte})` : ""}
-                          </span>
-                        </div>
-                        <span className="text-xs font-mono font-bold text-zinc-700">
-                          x{r.cantidad || 1}
-                        </span>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-zinc-200">
-              <Button
-                type="button"
-                variant="outline"
-                size="lg"
-                disabled={isSubmitting}
-                onClick={onClose}
-                className="h-12 px-5"
-              >
-                Cancelar
-              </Button>
-              <Button
-                type="submit"
-                variant="default"
-                size="touch"
-                loading={isSubmitting}
-                leftIcon={!isSubmitting ? <CheckCircle2 className="w-4 h-4" /> : undefined}
-              >
-                Vincular Refacciones al Ticket ({selectedRefaccionIds.length})
-              </Button>
-            </div>
-          </form>
-        )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

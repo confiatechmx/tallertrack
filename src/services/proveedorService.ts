@@ -536,6 +536,124 @@ export const ProveedorService = {
   },
 
   /**
+   * Edita un comprobante de compra de proveedor de forma atómica vía fn_editar_compra_proveedor,
+   * sincroniza las refacciones vinculadas/desvinculadas (recalculando costo_unitario prorrateado)
+   * y deja rastro en audit_logs.
+   */
+  async editarCompraProveedor(params: {
+    compraId: string;
+    folioTicketNota: string;
+    descripcion: string;
+    montoCosto: number;
+    mesesGarantia: number;
+    fechaVencimientoGarantia: string;
+    evidenciaUrl?: string | null;
+    evidenciaStoragePath?: string | null;
+    evidenciaTipo?: "IMAGE" | "PDF" | "OTHER" | null;
+    motivo?: string | null;
+    refaccionIdsVinculadas?: string[];
+    refaccionIdsDesvinculadas?: string[];
+  }): Promise<{
+    success: boolean;
+    data: any | null;
+    error: string | null;
+  }> {
+    try {
+      const { data: rpcRes, error: rpcErr } = await (supabase.rpc as any)(
+        "fn_editar_compra_proveedor",
+        {
+          p_compra_id: params.compraId,
+          p_folio_ticket_nota: params.folioTicketNota.trim(),
+          p_descripcion: params.descripcion.trim(),
+          p_monto_costo: Number(params.montoCosto.toFixed(2)),
+          p_meses_garantia: params.mesesGarantia,
+          p_fecha_vencimiento_garantia: params.fechaVencimientoGarantia,
+          p_evidencia_url: params.evidenciaUrl ?? null,
+          p_evidencia_storage_path: params.evidenciaStoragePath ?? null,
+          p_evidencia_tipo: params.evidenciaTipo ?? null,
+          p_motivo: params.motivo?.trim() || null,
+        }
+      );
+
+      if (rpcErr) throw rpcErr;
+
+      // 1. Desvincular refacciones desmarcadas
+      if (params.refaccionIdsDesvinculadas && params.refaccionIdsDesvinculadas.length > 0) {
+        await supabase
+          .from("orden_servicio_refacciones")
+          .update({
+            compra_proveedor_id: null,
+            folio_ticket_nota: null,
+          })
+          .in("id", params.refaccionIdsDesvinculadas)
+          .eq("compra_proveedor_id", params.compraId);
+      }
+
+      // 2. Obtener fila actualizada de compras_proveedores (con relación proveedor)
+      const { data: updatedCompra, error: fetchErr } = await supabase
+        .from("compras_proveedores")
+        .select("*, proveedores(nombre_comercial)")
+        .eq("id", params.compraId)
+        .single();
+
+      if (fetchErr || !updatedCompra) {
+        throw fetchErr || new Error("No se pudo leer el comprobante actualizado.");
+      }
+
+      // 3. Vincular y recalcular costo_unitario prorrateado de refacciones marcadas
+      if (params.refaccionIdsVinculadas && params.refaccionIdsVinculadas.length > 0) {
+        await this.vincularRefaccionesATicket(
+          {
+            id: updatedCompra.id,
+            proveedor_id: updatedCompra.proveedor_id,
+            folio_ticket_nota: updatedCompra.folio_ticket_nota,
+            fuente_pago: updatedCompra.fuente_pago,
+            evidencia_url: updatedCompra.evidencia_url,
+            meses_garantia: updatedCompra.meses_garantia,
+            monto_costo: Number(updatedCompra.monto_costo || 0),
+          },
+          params.refaccionIdsVinculadas
+        );
+      }
+
+      // 4. Registrar diff explícito en audit_logs
+      const montoAnt = Number((rpcRes as any)?.monto_anterior ?? 0);
+      const montoNew = Number((rpcRes as any)?.monto_nuevo ?? params.montoCosto);
+      const folioAnt = String((rpcRes as any)?.folio_anterior || "");
+      const folioNew = String((rpcRes as any)?.folio_nuevo || params.folioTicketNota);
+      const diffParts: string[] = [];
+      if (Math.abs(montoAnt - montoNew) > 0.009) {
+        diffParts.push(`Monto: $${montoAnt.toFixed(2)} → $${montoNew.toFixed(2)}`);
+      }
+      if (folioAnt !== folioNew) {
+        diffParts.push(`Folio: #${folioAnt} → #${folioNew}`);
+      }
+      if (params.motivo?.trim()) {
+        diffParts.push(`Motivo: ${params.motivo.trim()}`);
+      }
+
+      auditLogService
+        .logCustomEvent({
+          entityType: "compras_proveedores",
+          entityId: params.compraId,
+          action: "UPDATE",
+          severity: Math.abs(montoAnt - montoNew) > 0.009 ? "WARNING" : "INFO",
+          summary: `Edición de ticket #${folioNew}${diffParts.length > 0 ? ` (${diffParts.join(" | ")})` : ""}`,
+        })
+        .catch(() => {});
+
+      return { success: true, data: updatedCompra, error: null };
+    } catch (err: any) {
+      console.error("Error al editar compra a proveedor:", err);
+      return {
+        success: false,
+        data: null,
+        error: err.message || "Error al actualizar comprobante",
+      };
+    }
+  },
+
+  /**
    * Obtiene la lista de abonos realizados a proveedores
    */
   async obtenerAbonos(params?: {
