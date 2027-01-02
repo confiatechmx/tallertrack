@@ -11,6 +11,7 @@ export interface TenantSettings {
   print_format: PrintFormatSetting;
   portal_dvi_enabled: boolean;
   firmas_recibo_enabled: boolean;
+  mostrar_diferidos_en_nota: boolean;
   tolerancia_arqueo_mxn: number;
   profeco_rpca_numero: string | null;
   profeco_garantia_dias: number;
@@ -32,6 +33,7 @@ export const DEFAULT_TENANT_SETTINGS: Omit<TenantSettings, "empresa_id"> = {
   print_format: "THERMAL_80MM",
   portal_dvi_enabled: false,
   firmas_recibo_enabled: false,
+  mostrar_diferidos_en_nota: false,
   tolerancia_arqueo_mxn: 50,
   profeco_rpca_numero: null,
   profeco_garantia_dias: 60,
@@ -92,6 +94,7 @@ export const tenantSettingsService = {
       print_format: (row.print_format as PrintFormatSetting) || DEFAULT_TENANT_SETTINGS.print_format,
       portal_dvi_enabled: Boolean(row.portal_dvi_enabled),
       firmas_recibo_enabled: Boolean(row.firmas_recibo_enabled),
+      mostrar_diferidos_en_nota: Boolean(row.mostrar_diferidos_en_nota),
       tolerancia_arqueo_mxn: Number(row.tolerancia_arqueo_mxn ?? DEFAULT_TENANT_SETTINGS.tolerancia_arqueo_mxn),
       profeco_rpca_numero: (row.profeco_rpca_numero as string) || null,
       profeco_garantia_dias: Number(row.profeco_garantia_dias ?? DEFAULT_TENANT_SETTINGS.profeco_garantia_dias),

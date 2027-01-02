@@ -4077,6 +4077,7 @@ export type Database = {
           caja_mode: string
           empresa_id: string
           firmas_recibo_enabled: boolean
+          mostrar_diferidos_en_nota: boolean
           onboarding_completado: boolean
           portal_dvi_enabled: boolean
           print_format: string
@@ -4099,6 +4100,7 @@ export type Database = {
           caja_mode?: string
           empresa_id: string
           firmas_recibo_enabled?: boolean
+          mostrar_diferidos_en_nota?: boolean
           onboarding_completado?: boolean
           portal_dvi_enabled?: boolean
           print_format?: string
@@ -4120,6 +4122,7 @@ export type Database = {
           caja_mode?: string
           empresa_id?: string
           firmas_recibo_enabled?: boolean
+          mostrar_diferidos_en_nota?: boolean
           onboarding_completado?: boolean
           portal_dvi_enabled?: boolean
           print_format?: string

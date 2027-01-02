@@ -63,7 +63,8 @@ export function OrderPrintSheet({
   initialDocType,
   initialViewMode,
 }: OrderPrintSheetProps) {
-  const { empresa: tenantEmpresa, sucursales: tenantSucursales } = useTenant();
+  const { empresa: tenantEmpresa, settings: tenantSettings, sucursales: tenantSucursales } = useTenant();
+  const showDeferredInNote = Boolean(tenantSettings?.mostrar_diferidos_en_nota);
   const [mounted, setMounted] = useState(false);
   const [docType, setDocType] = useState<"nota_venta" | "cotizacion">(() => {
     if (initialDocType) return initialDocType;
@@ -82,14 +83,12 @@ export function OrderPrintSheet({
     setMounted(true);
   }, []);
 
-  if (!order) return null;
-
   // Resilient resolution supporting both modal format and portal/standalone format
-  const activeEmpresa = order.empresa || tenantEmpresa;
+  const activeEmpresa = order?.empresa || tenantEmpresa;
   const sucursales = tenantSucursales || [];
   const activeSucursal =
-    order.sucursal ||
-    sucursales.find((s) => s.id === order.sucursal_id) ||
+    order?.sucursal ||
+    sucursales.find((s) => s.id === order?.sucursal_id) ||
     sucursales[0] ||
     null;
 
@@ -100,98 +99,44 @@ export function OrderPrintSheet({
   );
   const [mostrarInspeccion, setMostrarInspeccion] = useState<boolean>(tenantDefaultInspeccion);
 
-  const v = order.vehiculo || order.vehiculos || order.checklist_recepcion?.vehiculo_ocasional || {};
-  const c = order.cliente || order.clientes || order.vehiculos?.clientes || v.clientes || {};
-  const folioFormatted = `#${1000 + Number(order.folio || 1)}`;
-  const primaryColor = activeEmpresa?.color_primario || "#1C3EFF";
-
-  const checklist: Record<string, boolean> =
-    typeof order.checklist_recepcion === "object" && order.checklist_recepcion !== null
-      ? order.checklist_recepcion
-      : {
-          llanta_refaccion: true,
-          gato_herramienta: true,
-          tarjeta_circulacion: true,
-          objetos_valor: false,
-          birlo_seguridad: true,
-        };
-
-  // Raw items resolution
-  const rawServices = order.servicios || order.orden_servicio_servicios || [];
-  const rawParts = order.refacciones || order.orden_servicio_refacciones || [];
-  const rawTires = order.llantas || order.cotizaciones?.detalles_cotizacion || [];
-  const rawDvi = order.dvi || order.inspecciones_dvi || [];
-  const rawDeferredWorks = order.trabajos_diferidos || [];
-  const fotosInspeccionCount: number =
-    typeof order.fotos_inspeccion_count === "number"
-      ? order.fotos_inspeccion_count
-      : Array.isArray(order.fotos_inspeccion)
-      ? order.fotos_inspeccion.filter((f: any) => !f.purgado_at).length
-      : 0;
+  // Raw items resolution (safe when order is null so all hooks run unconditionally)
+  const rawServices = useMemo(
+    () => order?.servicios || order?.orden_servicio_servicios || [],
+    [order]
+  );
+  const rawParts = useMemo(
+    () => order?.refacciones || order?.orden_servicio_refacciones || [],
+    [order]
+  );
+  const rawTires = useMemo(
+    () => order?.llantas || order?.cotizaciones?.detalles_cotizacion || [],
+    [order]
+  );
 
   // Authorized / Executed Items
-  const services = rawServices.filter(
-    (s: any) => s.estatus_aprobacion !== "Diferido" && s.estatus_aprobacion !== "Rechazado"
+  const services = useMemo(
+    () =>
+      rawServices.filter(
+        (s: any) => s.estatus_aprobacion !== "Diferido" && s.estatus_aprobacion !== "Rechazado"
+      ),
+    [rawServices]
   );
-  const parts = rawParts.filter(
-    (r: any) => r.estatus_aprobacion !== "Diferido" && r.estatus_aprobacion !== "Rechazado"
+  const parts = useMemo(
+    () =>
+      rawParts.filter(
+        (r: any) => r.estatus_aprobacion !== "Diferido" && r.estatus_aprobacion !== "Rechazado"
+      ),
+    [rawParts]
   );
-  const tires = rawTires.filter(
-    (t: any) => t.estatus_aprobacion !== "Diferido" && t.estatus_aprobacion !== "Rechazado"
+  const tires = useMemo(
+    () =>
+      rawTires.filter(
+        (t: any) => t.estatus_aprobacion !== "Diferido" && t.estatus_aprobacion !== "Rechazado"
+      ),
+    [rawTires]
   );
 
-  // Deferred / Quoted but Not Authorized Items
-  const deferredServices = rawServices.filter(
-    (s: any) => s.estatus_aprobacion === "Diferido" || s.estatus_aprobacion === "Rechazado"
-  );
-  const deferredParts = rawParts.filter(
-    (r: any) => r.estatus_aprobacion === "Diferido" || r.estatus_aprobacion === "Rechazado"
-  );
-  const deferredTires = rawTires.filter(
-    (t: any) => t.estatus_aprobacion === "Diferido" || t.estatus_aprobacion === "Rechazado"
-  );
-
-  // Totals for Authorized Work
-  const subtotalServicios = services.reduce(
-    (acc: number, s: any) => acc + Number(s.precio_cobrado || 0) * Number(s.cantidad || 1),
-    0
-  );
-  const subtotalRefacciones = parts.reduce((acc: number, r: any) => {
-    const val = r.subtotal != null ? Number(r.subtotal) : Number(r.precio_unitario || 0) * Number(r.cantidad || 1);
-    return acc + val;
-  }, 0);
-  const subtotalLlantas = tires.reduce((acc: number, t: any) => {
-    const val = t.subtotal != null ? Number(t.subtotal) : Number(t.precio_unitario || 0) * Number(t.cantidad || 1);
-    return acc + val;
-  }, 0);
-  const granTotal = subtotalServicios + subtotalRefacciones + subtotalLlantas;
-
-  // Totals for Deferred Work
-  const subtotalDiferidoServicios = deferredServices.reduce(
-    (acc: number, s: any) => acc + Number(s.precio_cobrado || 0) * Number(s.cantidad || 1),
-    0
-  );
-  const subtotalDiferidoRefacciones = deferredParts.reduce((acc: number, r: any) => {
-    const val = r.subtotal != null ? Number(r.subtotal) : Number(r.precio_unitario || 0) * Number(r.cantidad || 1);
-    return acc + val;
-  }, 0);
-  const subtotalDiferidoLlantas = deferredTires.reduce((acc: number, t: any) => {
-    const val = t.subtotal != null ? Number(t.subtotal) : Number(t.precio_unitario || 0) * Number(t.cantidad || 1);
-    return acc + val;
-  }, 0);
-  const subtotalDiferidoItems = subtotalDiferidoServicios + subtotalDiferidoRefacciones + subtotalDiferidoLlantas;
-
-  const hasDeferred =
-    deferredServices.length > 0 ||
-    deferredParts.length > 0 ||
-    deferredTires.length > 0 ||
-    rawDeferredWorks.length > 0;
-
-  const totalDiferidoDisplay = subtotalDiferidoItems > 0
-    ? subtotalDiferidoItems
-    : rawDeferredWorks.reduce((acc: number, dw: any) => acc + Number(dw.costo_estimado || 0), 0);
-
-  // Payments & Balance
+  // Payments & Balance (safe when order is null)
   const pagos = order?.pagos || order?.pagos_orden || [];
   const pagosAprobados = pagos.filter(
     (p: any) => (p.estatus === "Aprobado" || !p.estatus || p.estatus.toLowerCase() !== "cancelado") && !p.deleted_at
@@ -209,13 +154,6 @@ export function OrderPrintSheet({
 
   const tieneRefacciones = (parts.length + tires.length) > 0;
   const tarjetaAjustePct = Number(activeEmpresa?.tarjeta_ajuste_porcentaje ?? 4.3);
-  const precioTarjetaCotizado = ENABLE_PROMO_AND_CARD_DIFF_PRICING
-    ? calcularTotalTarjeta({
-        monto: granTotal,
-        porcentaje: tarjetaAjustePct,
-        tieneRefacciones,
-      })
-    : granTotal;
 
   const engineItems: PricingEngineItem[] = useMemo(() => [
     ...services.map((s: any) => ({
@@ -281,6 +219,92 @@ export function OrderPrintSheet({
       return acc + val;
     }, 0);
   }, [displayTires]);
+
+  if (!order) return null;
+
+  const v = order.vehiculo || order.vehiculos || order.checklist_recepcion?.vehiculo_ocasional || {};
+  const c = order.cliente || order.clientes || order.vehiculos?.clientes || v.clientes || {};
+  const folioFormatted = `#${1000 + Number(order.folio || 1)}`;
+  const primaryColor = activeEmpresa?.color_primario || "#1C3EFF";
+
+  const checklist: Record<string, boolean> =
+    typeof order.checklist_recepcion === "object" && order.checklist_recepcion !== null
+      ? order.checklist_recepcion
+      : {
+          llanta_refaccion: true,
+          gato_herramienta: true,
+          tarjeta_circulacion: true,
+          objetos_valor: false,
+          birlo_seguridad: true,
+        };
+
+  const rawDvi = order.dvi || order.inspecciones_dvi || [];
+  const rawDeferredWorks = order.trabajos_diferidos || [];
+  const fotosInspeccionCount: number =
+    typeof order.fotos_inspeccion_count === "number"
+      ? order.fotos_inspeccion_count
+      : Array.isArray(order.fotos_inspeccion)
+      ? order.fotos_inspeccion.filter((f: any) => !f.purgado_at).length
+      : 0;
+
+  // Deferred / Quoted but Not Authorized Items
+  const deferredServices = rawServices.filter(
+    (s: any) => s.estatus_aprobacion === "Diferido" || s.estatus_aprobacion === "Rechazado"
+  );
+  const deferredParts = rawParts.filter(
+    (r: any) => r.estatus_aprobacion === "Diferido" || r.estatus_aprobacion === "Rechazado"
+  );
+  const deferredTires = rawTires.filter(
+    (t: any) => t.estatus_aprobacion === "Diferido" || t.estatus_aprobacion === "Rechazado"
+  );
+
+  // Totals for Authorized Work
+  const subtotalServicios = services.reduce(
+    (acc: number, s: any) => acc + Number(s.precio_cobrado || 0) * Number(s.cantidad || 1),
+    0
+  );
+  const subtotalRefacciones = parts.reduce((acc: number, r: any) => {
+    const val = r.subtotal != null ? Number(r.subtotal) : Number(r.precio_unitario || 0) * Number(r.cantidad || 1);
+    return acc + val;
+  }, 0);
+  const subtotalLlantas = tires.reduce((acc: number, t: any) => {
+    const val = t.subtotal != null ? Number(t.subtotal) : Number(t.precio_unitario || 0) * Number(t.cantidad || 1);
+    return acc + val;
+  }, 0);
+  const granTotal = subtotalServicios + subtotalRefacciones + subtotalLlantas;
+
+  // Totals for Deferred Work
+  const subtotalDiferidoServicios = deferredServices.reduce(
+    (acc: number, s: any) => acc + Number(s.precio_cobrado || 0) * Number(s.cantidad || 1),
+    0
+  );
+  const subtotalDiferidoRefacciones = deferredParts.reduce((acc: number, r: any) => {
+    const val = r.subtotal != null ? Number(r.subtotal) : Number(r.precio_unitario || 0) * Number(r.cantidad || 1);
+    return acc + val;
+  }, 0);
+  const subtotalDiferidoLlantas = deferredTires.reduce((acc: number, t: any) => {
+    const val = t.subtotal != null ? Number(t.subtotal) : Number(t.precio_unitario || 0) * Number(t.cantidad || 1);
+    return acc + val;
+  }, 0);
+  const subtotalDiferidoItems = subtotalDiferidoServicios + subtotalDiferidoRefacciones + subtotalDiferidoLlantas;
+
+  const hasDeferred =
+    deferredServices.length > 0 ||
+    deferredParts.length > 0 ||
+    deferredTires.length > 0 ||
+    rawDeferredWorks.length > 0;
+
+  const totalDiferidoDisplay = subtotalDiferidoItems > 0
+    ? subtotalDiferidoItems
+    : rawDeferredWorks.reduce((acc: number, dw: any) => acc + Number(dw.costo_estimado || 0), 0);
+
+  const precioTarjetaCotizado = ENABLE_PROMO_AND_CARD_DIFF_PRICING
+    ? calcularTotalTarjeta({
+        monto: granTotal,
+        porcentaje: tarjetaAjustePct,
+        tieneRefacciones,
+      })
+    : granTotal;
 
   const displayGranTotal = pricingProrrateo ? pricingProrrateo.granTotalTarjeta : granTotal;
   const operationGroups = groupItemsByOperation(displayTires, displayServices, displayParts);
@@ -1006,8 +1030,8 @@ export function OrderPrintSheet({
         </div>
       </div>
 
-      {/* ─── 5. TABLA 2: TRABAJOS RECOMENDADOS / COTIZADOS NO AUTORIZADOS (DIFERIDOS) (SÓLO EN COTIZACIÓN) ─── */}
-      {docType === "cotizacion" && hasDeferred && (
+      {/* ─── 5. TABLA 2: TRABAJOS RECOMENDADOS / COTIZADOS NO AUTORIZADOS (DIFERIDOS) ─── */}
+      {(docType === "cotizacion" || showDeferredInNote) && hasDeferred && (
         <div className="border border-amber-300/80 rounded-md overflow-hidden mb-2 bg-amber-50/20">
           <div className="bg-amber-100/70 px-3 py-1 border-b border-amber-200 flex items-center justify-between">
             <div className="flex items-center gap-1.5">
@@ -1184,7 +1208,9 @@ export function OrderPrintSheet({
               </h4>
               <p className="text-[11px] text-slate-300">
                 {docType === "nota_venta"
-                  ? "Solo incluye partidas autorizadas/pagadas, desglose de pagos y descuentos. Excluye trabajos diferidos."
+                  ? showDeferredInNote
+                    ? "Incluye partidas autorizadas/pagadas, desglose de pagos y bloque de trabajos diferidos (deslinde técnico)."
+                    : "Solo incluye partidas autorizadas/pagadas, desglose de pagos y descuentos. Excluye trabajos diferidos."
                   : "Muestra presupuesto completo, trabajos adicionales sugeridos y promoción por pago en efectivo."}
               </p>
             </div>

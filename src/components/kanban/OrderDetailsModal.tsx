@@ -223,7 +223,7 @@ export function OrderDetailsModal({
   onClose,
   onUpdate,
 }: OrderDetailsModalProps) {
-  const { empresa, sucursalActiva, perfil } = useTenant();
+  const { empresa, settings, sucursalActiva, perfil } = useTenant();
   const [activeTab, setActiveTab] = useState<WorkspaceTab>(initialTab);
   const [visualPhotoCount, setVisualPhotoCount] = useState<number>(0);
   const [, startTransition] = useTransition();
@@ -4987,7 +4987,11 @@ export function OrderDetailsModal({
               <div className="p-3 bg-amber-50/50 border-b border-amber-200/60 text-[11px] text-slate-700 flex items-start gap-2">
                 <AlertTriangle size={14} className="text-amber-600 shrink-0 mt-0.5" />
                 <span>
-                  <strong>Nota de Deslinde de Responsabilidad:</strong> El cliente fue informado del desgaste o falla en estas partidas y decidió posponer la reparación para una fecha posterior. Aparecen registradas en la nota de servicio como evidencia técnica y quedan archivadas en el historial del vehículo.
+                  <strong>Nota de Deslinde de Responsabilidad:</strong> El cliente fue informado del desgaste o falla en estas partidas y decidió posponer la reparación para una fecha posterior. Quedan excluidas del total a cobrar,{" "}
+                  {settings?.mostrar_diferidos_en_nota
+                    ? "se incluyen como evidencia técnica en la Cotización y en la Nota de Venta impresa,"
+                    : "se muestran en la Cotización previa (excluidas de la Nota de Venta)"}{" "}
+                  y quedan archivadas en el historial del vehículo para su próxima visita.
                 </span>
               </div>
 

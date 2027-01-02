@@ -38,6 +38,7 @@ export function TenantAutogestionConfig({ empresaId }: TenantAutogestionConfigPr
           print_format: s.print_format,
           portal_dvi_enabled: s.portal_dvi_enabled,
           firmas_recibo_enabled: s.firmas_recibo_enabled,
+          mostrar_diferidos_en_nota: s.mostrar_diferidos_en_nota,
           tolerancia_arqueo_mxn: s.tolerancia_arqueo_mxn,
           profeco_rpca_numero: s.profeco_rpca_numero,
           profeco_garantia_dias: s.profeco_garantia_dias,
@@ -228,6 +229,25 @@ export function TenantAutogestionConfig({ empresaId }: TenantAutogestionConfigPr
             </span>
             <span className="text-[11px] text-slate-500">
               Útil para flotillas corporativas o servicios a crédito con firma autógrafa.
+            </span>
+          </div>
+        </label>
+
+        <label className="flex items-start gap-3 rounded-lg border border-slate-200 p-3 cursor-pointer hover:bg-slate-50">
+          <input
+            type="checkbox"
+            checked={form.mostrar_diferidos_en_nota}
+            onChange={(e) =>
+              setForm((prev) => ({ ...prev, mostrar_diferidos_en_nota: e.target.checked }))
+            }
+            className="mt-0.5 h-4 w-4 accent-[#1C3EFF]"
+          />
+          <div>
+            <span className="text-xs font-bold text-slate-900 block">
+              Mostrar Trabajos Pospuestos (Diferidos) en Nota de Venta Impresa
+            </span>
+            <span className="text-[11px] text-slate-500">
+              Por defecto solo aparecen en la Cotización y en el historial del vehículo. Actívalo si deseas imprimirlos también en la Nota de Venta como deslinde técnico.
             </span>
           </div>
         </label>
