@@ -31,6 +31,9 @@ import { ProveedorService, type Proveedor } from "@/services/proveedorService";
 import { TenantEstacionesService } from "@/services/tenantEstacionesService";
 import { TenantGarantiasService } from "@/services/tenantGarantiasService";
 import { offlineSyncService, isNetworkError } from "@/services/offlineSyncService";
+import { auditLogService } from "@/services/auditLogService";
+import { evaluateOrderLockState } from "@/lib/orderLockEngine";
+import { normalizeUserRole } from "@/lib/rbac";
 import { localDB } from "@/lib/offline/db";
 import { toast } from "sonner";
 import {
@@ -247,6 +250,10 @@ export function OrderDetailsModal({
 
   // Labor state
   const [isAddingService, setIsAddingService] = useState(false);
+  const [hasActiveCfdi, setHasActiveCfdi] = useState(false);
+  const [isAdminReopened, setIsAdminReopened] = useState(false);
+  const [isReopenConfirmOpen, setIsReopenConfirmOpen] = useState(false);
+  const [reopenReason, setReopenReason] = useState("");
   const [selectedServiceId, setSelectedServiceId] = useState("");
   const [serviceCustomNombre, setServiceCustomNombre] = useState("");
   const [guardarEnCatalogo, setGuardarEnCatalogo] = useState(false);
@@ -570,6 +577,7 @@ export function OrderDetailsModal({
       { data: dviData },
       { data: cuentasBancariasData },
       { data: comprasProveedoresData },
+      { count: activeCfdiCount },
     ] = await Promise.all([
       supabase
         .from("ordenes_servicio")
@@ -640,8 +648,16 @@ export function OrderDetailsModal({
         .from("compras_proveedores")
         .select("*, proveedores(nombre_comercial)")
         .eq("orden_servicio_id", orderId)
+        .neq("estatus_pago", "CANCELADO")
         .order("created_at", { ascending: false }),
+      supabase
+        .from("facturas_cfdi")
+        .select("id", { count: "exact", head: true })
+        .eq("orden_servicio_id", orderId)
+        .eq("estatus", "VIGENTE"),
     ]);
+
+    setHasActiveCfdi(Number(activeCfdiCount || 0) > 0);
 
     if (comprasProveedoresData) {
       setOrderCompras(comprasProveedoresData);
@@ -910,6 +926,41 @@ export function OrderDetailsModal({
 
   const totalDescuentoOrden = Math.max(Number(order?.descuento_efectivo_monto || 0), totalDescuentosEnPagos);
   const saldoPendiente = Math.max(0, granTotal - totalPagado - totalDescuentoOrden);
+
+  const normalizedRole = normalizeUserRole(perfil?.rol);
+  const isAdminUser = normalizedRole === "SUPERADMIN" || normalizedRole === "ADMIN";
+  const lockState = useMemo(
+    () =>
+      evaluateOrderLockState({
+        estado: order?.estado,
+        estatusPago: order?.estatus_pago,
+        totalPagado,
+        hasActiveCfdi,
+        isAdminReopened,
+        isAdmin: isAdminUser,
+      }),
+    [order?.estado, order?.estatus_pago, totalPagado, hasActiveCfdi, isAdminReopened, isAdminUser]
+  );
+
+  const handleConfirmAdminReopen = async () => {
+    if (!reopenReason.trim()) {
+      toast.error("Indica el motivo para reabrir esta orden cerrada.");
+      return;
+    }
+    setIsAdminReopened(true);
+    setIsReopenConfirmOpen(false);
+    await auditLogService
+      .logCustomEvent({
+        entityType: "ordenes_servicio",
+        entityId: orderId,
+        action: "UPDATE",
+        severity: "WARNING",
+        summary: `Reapertura administrativa de orden cerrada (#${1000 + Number(order?.folio || 0)}): ${reopenReason.trim()}`,
+      })
+      .catch(() => {});
+    toast.warning("Orden reabierta temporalmente por Administrador (registrado en bitácora).");
+    setReopenReason("");
+  };
 
   // Motor de Precios Modo Cova (Sobretasa Tarjeta +4.3% redondeada a la decena superior en refacciones)
   const tieneRefacciones = (activeParts.length + activeTires.length) > 0;
@@ -2000,6 +2051,11 @@ export function OrderDetailsModal({
   }) => {
     const target = targetOverride || inlineEdit;
     if (!target) return;
+    if (!lockState.canModifyOrDeleteItems && target.field !== "notas") {
+      setInlineEdit(null);
+      toast.error("Esta orden está protegida por pagos o cierre y no permite editar precios ni cantidades.");
+      return;
+    }
     const { itemType, itemId, field, value } = target;
     setInlineEdit(null);
 
@@ -4216,6 +4272,88 @@ export function OrderDetailsModal({
                 }}
               />
 
+              {/* Banner de Bloqueo Financiero Estructural (3 Niveles) */}
+              {lockState.level !== "OPEN" && (
+                <div
+                  className={`rounded-xl border p-3.5 shadow-2xs space-y-2.5 ${
+                    lockState.level === "LOCKED"
+                      ? "bg-slate-900 text-slate-100 border-slate-700"
+                      : "bg-amber-50 text-amber-950 border-amber-300"
+                  }`}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div className="flex items-start gap-2.5 text-xs">
+                      <Lock
+                        size={15}
+                        className={`shrink-0 mt-0.5 ${
+                          lockState.level === "LOCKED" ? "text-emerald-400" : "text-amber-600"
+                        }`}
+                      />
+                      <div>
+                        <p className="font-bold">
+                          {lockState.level === "LOCKED"
+                            ? hasActiveCfdi
+                              ? "Orden Facturada (CFDI Vigente) — Solo Lectura"
+                              : "Orden Cerrada / Liquidada — Solo Lectura Financiera"
+                            : "Orden con Pago Parcial — Edición Protegida"}
+                        </p>
+                        {lockState.lockReason && (
+                          <p
+                            className={`text-[11px] mt-0.5 ${
+                              lockState.level === "LOCKED" ? "text-slate-300" : "text-amber-900"
+                            }`}
+                          >
+                            {lockState.lockReason}
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    {lockState.canAdminReopen && !isReopenConfirmOpen && (
+                      <button
+                        type="button"
+                        onClick={() => setIsReopenConfirmOpen(true)}
+                        className="shrink-0 min-h-[36px] inline-flex items-center gap-1.5 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-slate-600 text-xs font-bold cursor-pointer"
+                      >
+                        <Unlock size={13} />
+                        Reabrir Orden (Admin)
+                      </button>
+                    )}
+                  </div>
+
+                  {isReopenConfirmOpen && (
+                    <div className="pt-2 border-t border-slate-700 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                      <input
+                        type="text"
+                        value={reopenReason}
+                        onChange={(e) => setReopenReason(e.target.value)}
+                        placeholder="Motivo obligatorio para reabrir (queda en bitácora)..."
+                        className="flex-1 min-h-[38px] rounded-lg bg-slate-800 border border-slate-600 px-3 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-amber-400"
+                      />
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setIsReopenConfirmOpen(false);
+                            setReopenReason("");
+                          }}
+                          className="min-h-[38px] px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleConfirmAdminReopen()}
+                          className="min-h-[38px] px-3.5 rounded-lg bg-amber-500 hover:bg-amber-600 text-slate-950 text-xs font-bold cursor-pointer"
+                        >
+                          Confirmar Reapertura
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {/* Garantías / Retrabajos (Comebacks) y Control de Maquila Externa */}
               <OrderGarantiaMaquilaSection
                 empresaId={order.empresa_id || empresa?.id || ""}
@@ -4224,6 +4362,8 @@ export function OrderDetailsModal({
                 order={order}
                 mechanics={mechanics}
                 orderCompras={orderCompras}
+                canOpenWarranty={lockState.canOpenWarranty}
+                canCreateMaquila={lockState.canAddItems}
                 onRefreshOrder={async () => {
                   await loadWorkspaceData();
                   onUpdate();
@@ -4269,13 +4409,15 @@ export function OrderDetailsModal({
                               Est: ${Number(dif.costo_estimado).toLocaleString("es-MX")}
                             </span>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => handleAddDeferredToOrder(dif)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
-                          >
-                            <Plus size={12} /> Agregar a esta Orden
-                          </button>
+                          {lockState.canAddItems && (
+                            <button
+                              type="button"
+                              onClick={() => handleAddDeferredToOrder(dif)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-bold transition-colors cursor-pointer"
+                            >
+                              <Plus size={12} /> Agregar a esta Orden
+                            </button>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -4293,6 +4435,7 @@ export function OrderDetailsModal({
                     Desglose por Paquetes y Operaciones ({operationGroups.length})
                   </span>
                 </div>
+                {lockState.canAddItems && (
                 <div className="flex items-center gap-2 flex-wrap">
                   <button
                     type="button"
@@ -4337,6 +4480,7 @@ export function OrderDetailsModal({
                     <CircleDot size={13} className="text-emerald-600" /> + Neumático
                   </button>
                 </div>
+                )}
               </div>
 
               {/* RENDER DIRECTO DE PAQUETES / OPERACIONES */}
@@ -4546,14 +4690,16 @@ export function OrderDetailsModal({
                                         ${sub.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
                                       </td>
                                       <td className="py-2 px-3 text-right">
-                                        <button
-                                          type="button"
-                                          onClick={() => handleRemoveTire(t)}
-                                          className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                                          title="Eliminar neumático"
-                                        >
-                                          <Trash2 size={13} />
-                                        </button>
+                                        {lockState.canModifyOrDeleteItems && (
+                                          <button
+                                            type="button"
+                                            onClick={() => handleRemoveTire(t)}
+                                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                            title="Eliminar neumático"
+                                          >
+                                            <Trash2 size={13} />
+                                          </button>
+                                        )}
                                       </td>
                                     </tr>
                                   );
@@ -4700,6 +4846,7 @@ export function OrderDetailsModal({
                                             compact
                                           />
                                           {!isDeferred &&
+                                            lockState.canReturnBuyout &&
                                             r.proveedor !== "Almacén Interno" &&
                                             r.proveedor !== "Taller (Shop Supplies)" &&
                                             r.paquete_operacion !== "Maquila Externa" && (
@@ -4712,7 +4859,7 @@ export function OrderDetailsModal({
                                               <RotateCcw size={10} /> Devolver
                                             </button>
                                           )}
-                                          {!isDeferred && (
+                                          {!isDeferred && lockState.canDeferItems && (
                                             <button
                                               type="button"
                                               onClick={() => handleDeferPart(r)}
@@ -4722,14 +4869,16 @@ export function OrderDetailsModal({
                                               <Clock size={10} /> Posponer
                                             </button>
                                           )}
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemovePart(r.id)}
-                                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                                            title="Eliminar refacción"
-                                          >
-                                            <Trash2 size={13} />
-                                          </button>
+                                          {lockState.canModifyOrDeleteItems && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRemovePart(r.id)}
+                                              className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                              title="Eliminar refacción"
+                                            >
+                                              <Trash2 size={13} />
+                                            </button>
+                                          )}
                                         </div>
                                       </td>
                                     </tr>
@@ -4872,19 +5021,21 @@ export function OrderDetailsModal({
                                       </td>
                                       <td className="py-2 px-3 text-right">
                                         <div className="inline-flex items-center gap-1">
-                                          <button
-                                            type="button"
-                                            onClick={() => handleToggleCortesia(s)}
-                                            title={isCortesia ? "Restaurar precio normal de catálogo" : "Hacer gratis / cortesía ($0.00)"}
-                                            className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
-                                              isCortesia
-                                                ? "bg-emerald-600 text-white border-emerald-700"
-                                                : "bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300"
-                                            }`}
-                                          >
-                                            <Gift size={11} />
-                                          </button>
-                                          {!isDeferred && (
+                                          {lockState.canToggleCortesia && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleToggleCortesia(s)}
+                                              title={isCortesia ? "Restaurar precio normal de catálogo" : "Hacer gratis / cortesía ($0.00)"}
+                                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold border cursor-pointer ${
+                                                isCortesia
+                                                  ? "bg-emerald-600 text-white border-emerald-700"
+                                                  : "bg-white hover:bg-emerald-50 text-emerald-700 border-emerald-300"
+                                              }`}
+                                            >
+                                              <Gift size={11} />
+                                            </button>
+                                          )}
+                                          {!isDeferred && lockState.canDeferItems && (
                                             <button
                                               type="button"
                                               onClick={() => handleDeferService(s)}
@@ -4894,14 +5045,16 @@ export function OrderDetailsModal({
                                               <Clock size={10} /> Posponer
                                             </button>
                                           )}
-                                          <button
-                                            type="button"
-                                            onClick={() => handleRemoveService(s.id)}
-                                            className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                                            title="Eliminar mano de obra"
-                                          >
-                                            <Trash2 size={13} />
-                                          </button>
+                                          {lockState.canModifyOrDeleteItems && (
+                                            <button
+                                              type="button"
+                                              onClick={() => handleRemoveService(s.id)}
+                                              className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                              title="Eliminar mano de obra"
+                                            >
+                                              <Trash2 size={13} />
+                                            </button>
+                                          )}
                                         </div>
                                       </td>
                                     </tr>
@@ -4913,6 +5066,7 @@ export function OrderDetailsModal({
 
                           {/* Operation Card Footer with Quick Add to this package */}
                           <div className="px-4 py-2.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                            {lockState.canAddItems ? (
                             <div className="flex items-center gap-1.5 text-xs text-slate-600">
                               <span className="font-semibold text-slate-700 text-[11px]">Añadir a {group.nombre}:</span>
                               <button
@@ -4952,6 +5106,11 @@ export function OrderDetailsModal({
                                 <CircleDot size={11} className="inline mr-1 text-blue-600" /> + Neumático
                               </button>
                             </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 font-medium">
+                                Solo lectura
+                              </span>
+                            )}
 
                             <div className="text-xs font-mono font-bold text-slate-900">
                               Subtotal {group.nombre}: ${group.subtotal.toLocaleString("es-MX", { minimumFractionDigits: 2 })}
@@ -5222,14 +5381,18 @@ export function OrderDetailsModal({
                             )}
                           </td>
                           <td className="py-2.5 px-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleDeleteCompraProveedor(compra.id)}
-                              className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                              title="Eliminar comprobante"
-                            >
-                              <Trash2 size={13} />
-                            </button>
+                            {lockState.canDeleteTickets ? (
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCompraProveedor(compra.id)}
+                                className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
+                                title="Eliminar comprobante"
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            ) : (
+                              <span className="text-[10px] text-slate-400">—</span>
+                            )}
                           </td>
                         </tr>
                       );
@@ -6244,22 +6407,39 @@ export function OrderDetailsModal({
                 : [];
 
               if (idsToUpdate.length > 0) {
-                setOrder((prev: any) => ({
-                  ...prev,
-                  orden_servicio_refacciones: (prev.orden_servicio_refacciones || []).map((p: any) =>
-                    idsToUpdate.includes(p.id)
-                      ? {
-                          ...p,
-                          compra_proveedor_id: compra.id,
-                          proveedor_id: compra.proveedor_id || p.proveedor_id,
-                          folio_ticket_nota: compra.folio_ticket_nota,
-                          evidencia_url: compra.evidencia_url || p.evidencia_url,
-                          garantia_especifica: compra.meses_garantia ? `${compra.meses_garantia} meses` : p.garantia_especifica,
-                          compras_proveedores: compra,
-                        }
-                      : p
-                  ),
-                }));
+                setOrder((prev: any) => {
+                  const allParts = prev.orden_servicio_refacciones || [];
+                  const targetParts = allParts.filter((p: any) => idsToUpdate.includes(p.id));
+                  const totalUnits = targetParts.reduce(
+                    (acc: number, p: any) => acc + Math.max(1, Number(p.cantidad || 1)),
+                    0
+                  );
+                  const montoCompra = Number(compra.monto_costo || 0);
+                  const proratedUnitCost =
+                    montoCompra > 0 && totalUnits > 0
+                      ? Math.round((montoCompra / totalUnits) * 100) / 100
+                      : null;
+
+                  return {
+                    ...prev,
+                    orden_servicio_refacciones: allParts.map((p: any) =>
+                      idsToUpdate.includes(p.id)
+                        ? {
+                            ...p,
+                            compra_proveedor_id: compra.id,
+                            proveedor_id: compra.proveedor_id || p.proveedor_id,
+                            folio_ticket_nota: compra.folio_ticket_nota,
+                            evidencia_url: compra.evidencia_url || p.evidencia_url,
+                            garantia_especifica: compra.meses_garantia
+                              ? `${compra.meses_garantia} meses`
+                              : p.garantia_especifica,
+                            ...(proratedUnitCost !== null ? { costo_unitario: proratedUnitCost } : {}),
+                            compras_proveedores: compra,
+                          }
+                        : p
+                    ),
+                  };
+                });
               }
               setAttachingPartForEvidence(null);
               setIsRegistrarTicketModalOpen(false);

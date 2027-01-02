@@ -1,6 +1,7 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { X, Download, ExternalLink, ShieldCheck, Calendar, Hash, FileText } from "lucide-react";
 
 interface TicketEvidenceLightboxProps {
@@ -28,13 +29,19 @@ export function TicketEvidenceLightbox({
   fechaVencimientoGarantia,
   estatusGarantia,
 }: TicketEvidenceLightboxProps) {
-  if (!isOpen || !evidenciaUrl) return null;
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  if (!isOpen || !evidenciaUrl || !mounted || typeof document === "undefined") return null;
 
   const isPdf = evidenciaUrl.toLowerCase().includes(".pdf");
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 animate-in fade-in">
-      <div className="bg-white w-full max-w-4xl max-h-[92vh] rounded-2xl shadow-2xl border border-slate-700/50 flex flex-col overflow-hidden">
+  return createPortal(
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-3 sm:p-6 bg-slate-950/80 animate-in fade-in">
+      <div className="bg-white w-full max-w-5xl h-[92vh] rounded-2xl shadow-2xl border border-slate-700/50 flex flex-col overflow-hidden">
         {/* Header */}
         <div className="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between border-b border-slate-800">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -81,19 +88,19 @@ export function TicketEvidenceLightbox({
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-auto bg-slate-950/50 p-4 flex items-center justify-center min-h-[350px]">
+        <div className="flex-1 overflow-auto bg-slate-950/50 p-3 sm:p-4 flex items-center justify-center min-h-0">
           {isPdf ? (
             <iframe
               src={evidenciaUrl}
               title={`Ticket PDF ${folio}`}
-              className="w-full h-[65vh] rounded-lg border border-slate-800 bg-white"
+              className="w-full h-full min-h-[60vh] rounded-lg border border-slate-800 bg-white"
             />
           ) : (
-            <div className="relative max-h-[70vh] flex items-center justify-center">
+            <div className="relative max-h-full flex items-center justify-center">
               <img
                 src={evidenciaUrl}
                 alt={`Evidencia Ticket ${folio}`}
-                className="max-h-[70vh] max-w-full object-contain rounded-lg shadow-lg"
+                className="max-h-[75vh] max-w-full object-contain rounded-lg shadow-lg"
               />
             </div>
           )}
@@ -135,6 +142,7 @@ export function TicketEvidenceLightbox({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

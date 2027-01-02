@@ -34,6 +34,8 @@ interface OrderGarantiaMaquilaSectionProps {
   order: any;
   mechanics: Array<{ id: string; nombre: string }>;
   orderCompras: any[];
+  canOpenWarranty?: boolean;
+  canCreateMaquila?: boolean;
   onRefreshOrder: () => Promise<void> | void;
 }
 
@@ -55,6 +57,8 @@ export function OrderGarantiaMaquilaSection({
   order,
   mechanics,
   orderCompras,
+  canOpenWarranty = true,
+  canCreateMaquila = true,
   onRefreshOrder,
 }: OrderGarantiaMaquilaSectionProps) {
   const [garantiasHijas, setGarantiasHijas] = useState<GarantiaRelacionada[]>([]);
@@ -241,26 +245,30 @@ export function OrderGarantiaMaquilaSection({
       )}
 
       {/* Barra compacta de acciones: Garantía + Maquila Externa */}
-      <div className="flex flex-wrap items-center gap-2">
-        {!order?.es_garantia && (
-          <button
-            type="button"
-            onClick={() => setGarantiaOpen(true)}
-            className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 px-3 text-xs font-bold text-purple-900 cursor-pointer active:scale-95"
-          >
-            <ShieldCheck className="h-3.5 w-3.5 text-purple-700" />
-            Abrir Garantía / Retrabajo
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setMaquilaOpen(true)}
-          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 text-xs font-bold text-slate-800 cursor-pointer active:scale-95"
-        >
-          <Cog className="h-3.5 w-3.5 text-slate-600" />
-          + Maquila Externa (Torno / Rectificadora)
-        </button>
-      </div>
+      {(canOpenWarranty || canCreateMaquila) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {!order?.es_garantia && canOpenWarranty && (
+            <button
+              type="button"
+              onClick={() => setGarantiaOpen(true)}
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-purple-200 bg-purple-50 hover:bg-purple-100 px-3 text-xs font-bold text-purple-900 cursor-pointer active:scale-95"
+            >
+              <ShieldCheck className="h-3.5 w-3.5 text-purple-700" />
+              Abrir Garantía / Retrabajo
+            </button>
+          )}
+          {canCreateMaquila && (
+            <button
+              type="button"
+              onClick={() => setMaquilaOpen(true)}
+              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 px-3 text-xs font-bold text-slate-800 cursor-pointer active:scale-95"
+            >
+              <Cog className="h-3.5 w-3.5 text-slate-600" />
+              + Maquila Externa (Torno / Rectificadora)
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Garantías hijas asociadas a esta orden */}
       {garantiasHijas.length > 0 && (
