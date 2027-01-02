@@ -261,7 +261,7 @@ export default function TallerTrackHQView() {
       toast.success(`Iniciando soporte técnico para ${empresa.nombre_comercial}...`, {
         description: "Redirigiendo al espacio de trabajo del taller.",
       });
-      router.push("/tablero");
+      window.location.href = "/tablero";
     } catch (e: any) {
       toast.error("No se pudo iniciar la sesión de soporte: " + e.message);
     } finally {

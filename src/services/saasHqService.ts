@@ -368,6 +368,16 @@ export const saasHqService = {
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.setItem(STORAGE_KEY_IMPERSONATION, JSON.stringify(impersonationData))
     }
+    if (typeof document !== 'undefined') {
+      document.cookie = `tt_impersonate_empresa_id=${encodeURIComponent(targetEmpresaId)}; path=/; max-age=1800; SameSite=Lax`
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem('tallertrack_cached_empresa')
+      } catch {
+        // ignore
+      }
+    }
 
     await this.logAudit({
       superadmin_id: user?.id,
@@ -408,6 +418,16 @@ export const saasHqService = {
 
     if (typeof sessionStorage !== 'undefined') {
       sessionStorage.removeItem(STORAGE_KEY_IMPERSONATION)
+    }
+    if (typeof document !== 'undefined') {
+      document.cookie = 'tt_impersonate_empresa_id=; path=/; max-age=0; SameSite=Lax'
+    }
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.removeItem('tallertrack_cached_empresa')
+      } catch {
+        // ignore
+      }
     }
 
     if (typeof window !== 'undefined') {

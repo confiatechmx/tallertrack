@@ -20,7 +20,11 @@ export default function ImpersonationBanner({ impersonation, onExit }: Impersona
       toast.success("Sesión de soporte finalizada", {
         description: "Has vuelto a tu cuenta administrativa de SuperAdmin.",
       });
-      if (onExit) onExit();
+      if (onExit) {
+        onExit();
+      } else {
+        window.location.href = "/hq";
+      }
     } catch (e: any) {
       toast.error("Error al salir de soporte: " + (e.message || "Inténtalo de nuevo"));
     } finally {

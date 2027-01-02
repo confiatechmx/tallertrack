@@ -125,13 +125,17 @@ export async function updateSession(request: NextRequest) {
         return redirectWithCookies(url)
       }
 
+      const isImpersonating = Boolean(
+        request.cookies.get('tt_impersonate_empresa_id')?.value
+      )
+
       if (isSuperAdmin && (pathname === '/' || pathname === '/login')) {
         const url = request.nextUrl.clone()
-        url.pathname = '/hq'
+        url.pathname = isImpersonating ? '/tablero' : '/hq'
         return redirectWithCookies(url)
       }
 
-      if (isSuperAdmin && !pathname.startsWith('/hq') && !isPublicHqRoute) {
+      if (isSuperAdmin && !isImpersonating && !pathname.startsWith('/hq') && !isPublicHqRoute) {
         const url = request.nextUrl.clone()
         url.pathname = '/hq'
         return redirectWithCookies(url)
